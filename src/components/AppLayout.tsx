@@ -1,0 +1,159 @@
+import { Link, useRouter } from '@tanstack/react-router'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { version } from '../../package.json'
+import { authClient } from '../lib/auth-client'
+
+type Props = {
+  children: ReactNode
+  username: string
+  eventCount: number
+  policy: { days: number; maxEvents: number }
+}
+
+function Brand({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <Link className="sidebar-brand" to="/" search={{}} onClick={onNavigate}>
+      <img src="/logo-mark.svg" width="16" height="16" alt="" />
+      <span>AgentPot</span>
+    </Link>
+  )
+}
+
+function SidebarContent({
+  username,
+  eventCount,
+  policy,
+  onNavigate,
+}: Omit<Props, 'children'> & { onNavigate?: () => void }) {
+  const router = useRouter()
+  const [error, setError] = useState('')
+
+  async function signOut() {
+    try {
+      setError('')
+      const result = await authClient.signOut()
+      if (result.error) throw new Error('Sign out failed')
+      await router.navigate({ to: '/login' })
+      await router.invalidate()
+    } catch {
+      setError('Could not sign out. Please try again.')
+    }
+  }
+
+  return (
+    <>
+      <nav className="sidebar-nav" aria-label="Primary">
+        <Link to="/" search={{}} aria-current="page" onClick={onNavigate}>
+          <span>Events</span>
+          <span className="sidebar-count">{eventCount.toLocaleString('en-US')}</span>
+        </Link>
+        {['Sessions', 'Lures', 'Evaluation', 'Retention'].map((name) => (
+          <span className="nav-unavailable" key={name}>
+            {name}
+            <span className="sr-only"> (not available yet)</span>
+          </span>
+        ))}
+      </nav>
+      <section className="sidebar-section" aria-label="Listeners">
+        <h2>Listeners</h2>
+        <p>Decoy status unavailable</p>
+      </section>
+      <section className="sidebar-section" aria-label="Capture">
+        <h2>Capture</h2>
+        <dl className="capture-details">
+          <div>
+            <dt>Retention</dt>
+            <dd>{policy.days} days</dd>
+          </div>
+          <div>
+            <dt>Cap</dt>
+            <dd>{policy.maxEvents.toLocaleString('en-US')} events</dd>
+          </div>
+        </dl>
+        <p className="capture-warning">Forwarded headers ignored. Free text is not scanned for secrets.</p>
+      </section>
+      <div className="sidebar-account">
+        <span>{username}</span>
+        <button className="button button-secondary" type="button" onClick={() => void signOut()}>
+          Sign out
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </>
+  )
+}
+
+export function AppLayout({ children, username, eventCount, policy }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const closeOnDesktop = () => {
+      if (desktop.matches && dialog.current?.open) dialog.current.close()
+    }
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => desktop.removeEventListener('change', closeOnDesktop)
+  }, [])
+
+  const content = { username, eventCount, policy }
+  return (
+    <div className="app-shell">
+      <aside className="app-sidebar">
+        <div className="sidebar-header">
+          <Brand />
+          <span className="sidebar-version">{version}</span>
+        </div>
+        <SidebarContent {...content} />
+      </aside>
+      <div className="app-main">
+        <header className="mobile-header">
+          <Brand />
+          <span className="mobile-status">Decoy status unavailable</span>
+          <button
+            className="menu-toggle"
+            type="button"
+            aria-label="Open menu"
+            aria-controls="mobile-menu"
+            aria-expanded={open}
+            onClick={() => {
+              dialog.current?.showModal()
+              dialog.current?.querySelector<HTMLButtonElement>('[aria-label="Close menu"]')?.focus()
+              setOpen(true)
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          </button>
+        </header>
+        <main className="workspace">{children}</main>
+      </div>
+      <dialog
+        id="mobile-menu"
+        ref={dialog}
+        className="mobile-menu"
+        aria-label="Navigation"
+        onClose={() => setOpen(false)}
+      >
+        <div className="mobile-menu-content">
+          <div className="sidebar-header">
+            <Brand onNavigate={() => dialog.current?.close()} />
+            <span className="sidebar-version">{version}</span>
+            <button
+              type="button"
+              className="menu-toggle"
+              aria-label="Close menu"
+              onClick={() => dialog.current?.close()}
+            >
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="1.5" />
+              </svg>
+            </button>
+          </div>
+          <SidebarContent {...content} onNavigate={() => dialog.current?.close()} />
+        </div>
+      </dialog>
+    </div>
+  )
+}

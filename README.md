@@ -68,8 +68,8 @@ and limited to the most recent 10,000 rows. Individual strings are limited to
 marked. These limits do not bound the physical SQLite file size, and deletion
 does not guarantee secure erasure from the database, WAL, filesystem or backups.
 Network source addresses are the directly connected peer; proxy headers are not
-trusted. Visitor-reported details are unverified claims. The operator page can
-delete an event and its correlated events, or clear all events.
+trusted. Visitor-reported details are unverified claims. Event deletion is not
+currently exposed in the operator interface; the Retention page is planned.
 The Events list filters and pages across the retained store. Conversation
 details currently show related events on the selected page only.
 
