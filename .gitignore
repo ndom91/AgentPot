@@ -1,0 +1,28 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+.output/
+.nitro/
+.tanstack/
+.vinxi/
+coverage/
+*.tsbuildinfo
+
+# Local configuration and secrets
+.env*
+!.env.example
+*.local
+
+# Logs and caches
+*.log
+.cache/
+.pnpm-store/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
