@@ -1,25 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const getSession = vi.fn()
+const { getSession, countOperators } = vi.hoisted(() => ({ getSession: vi.fn(), countOperators: vi.fn() }))
 const headers = new Headers()
 
 vi.mock('@tanstack/react-start/server', () => ({ getRequestHeaders: () => headers }))
-vi.mock('./auth', () => ({ getAuth: async () => ({ api: { getSession } }) }))
+vi.mock('./auth', () => ({ getAuth: async () => ({ api: { getSession } }), countOperators }))
 
 describe('operator session guard', () => {
-  beforeEach(() => getSession.mockReset())
+  beforeEach(() => {
+    getSession.mockReset()
+    countOperators.mockReset()
+  })
 
-  it('rejects requests without a session', async () => {
+  it.each([0, 1])('reports setup or login when the request has no session and %i operators', async (count) => {
     getSession.mockResolvedValue(null)
-    const { requireSession } = await import('./auth-guard.server')
-    await expect(requireSession()).rejects.toThrow('Unauthorized')
+    countOperators.mockResolvedValue(count)
+    const { readAuthState } = await import('./auth-guard.server')
+    await expect(readAuthState()).resolves.toEqual({ user: null, hasOperator: count > 0 })
     expect(getSession).toHaveBeenCalledWith({ headers })
   })
 
-  it('returns the authenticated session', async () => {
+  it('returns the authenticated operator after one session lookup', async () => {
     const session = { user: { id: 'user-id' } }
     getSession.mockResolvedValue(session)
-    const { requireSession } = await import('./auth-guard.server')
-    await expect(requireSession()).resolves.toEqual(session)
+    const { readAuthState } = await import('./auth-guard.server')
+    await expect(readAuthState()).resolves.toEqual({ user: session.user, hasOperator: true })
+    expect(getSession).toHaveBeenCalledExactlyOnceWith({ headers })
+    expect(countOperators).not.toHaveBeenCalled()
   })
 })

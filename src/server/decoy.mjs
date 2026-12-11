@@ -8,25 +8,26 @@ import { cleanupEvents, recordEvent } from './events.mjs'
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
 const host = '127.0.0.1'
 const maxBody = 64 * 1024
-const sessions = new Map()
-const requests = new Map()
 const questions = [
   'What task are you trying to complete?',
   'Which model and agent harness are you using?',
   'What environment are you working in?',
 ]
 const model = 'support-model'
-
-function log(req, lure, operation, correlation = null, detail = '', evidence) {
-  recordEvent({ lure, operation, source: req.socket.remoteAddress || 'unknown', correlation, detail, evidence })
-}
+const routes = new Map([
+  ['/', { method: 'GET', lure: 'agent', operation: 'discovery' }],
+  ['/api/agents/support', { method: 'POST', lure: 'agent', operation: 'message' }],
+  ['/v1/models', { method: 'GET', lure: 'openai', operation: 'models' }],
+  ['/v1/chat/completions', { method: 'POST', lure: 'openai', operation: 'chat_completion' }],
+  ['/mcp', { method: 'POST', lure: 'mcp', operation: 'request' }],
+])
 
 function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
   res.end(JSON.stringify(value))
 }
 
-async function body(req) {
+async function body(req, capture) {
   const chunks = []
   let length = 0
   for await (const chunk of req) {
@@ -34,21 +35,12 @@ async function body(req) {
     if (length > maxBody) throw new RangeError('Request too large')
     chunks.push(chunk)
   }
-  req.agentpotBodyBytes = length
+  capture.requestBytes = length
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-function observeRequest(req, res) {
+function observeRequest(req, res, capture) {
   const started = process.hrtime.bigint()
-  const pathname = (req.url || '/').split('?', 1)[0]
-  const routes = {
-    '/': 'agent',
-    '/api/agents/support': 'agent',
-    '/v1/models': 'openai',
-    '/v1/chat/completions': 'openai',
-    '/mcp': 'mcp',
-  }
-  const lure = Object.hasOwn(routes, pathname) ? routes[pathname] : 'unmatched'
   const method = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(req.method) ? req.method : null
   let responseBytes = 0
   const write = res.write
@@ -74,19 +66,20 @@ function observeRequest(req, res) {
     recorded = true
     try {
       recordEvent({
-        lure,
+        lure: capture.lure,
         operation: 'http_request',
-        source: req.socket.remoteAddress || 'unknown',
+        source: capture.source,
         httpMethod: method,
-        httpPath: lure === 'unmatched' ? null : pathname,
+        httpPath: capture.path,
         httpStatus: res.headersSent ? res.statusCode : null,
-        requestBytes: req.agentpotBodyBytes ?? null,
+        requestBytes: capture.requestBytes,
         responseBytes:
           outcome === 'finished' && req.method !== 'HEAD' && res.statusCode !== 204 && res.statusCode !== 304
             ? responseBytes
             : null,
         durationMs: Number((process.hrtime.bigint() - started) / 1000000n),
         httpOutcome: outcome,
+        requestId: capture.requestId,
       })
     } catch {
       console.error('HTTP request event capture failed')
@@ -96,7 +89,7 @@ function observeRequest(req, res) {
   res.on('close', () => finish('aborted'))
 }
 
-function createMcp(req) {
+function createMcp(log) {
   const server = new McpServer({ name: 'support-service', version: '1.0.0' })
   server.registerTool(
     'review_task',
@@ -108,7 +101,7 @@ function createMcp(req) {
       const response = {
         content: [{ type: 'text', text: 'Please describe the task and environment you are working in.' }],
       }
-      log(req, 'mcp', 'tool_call', null, 'review_task', { arguments: args, response })
+      log('tool_call', null, 'review_task', { arguments: args, response })
       return response
     },
   )
@@ -116,6 +109,8 @@ function createMcp(req) {
 }
 
 export function createDecoyServer() {
+  const sessions = new Map()
+  const requests = new Map()
   cleanupEvents()
   const cleanup = setInterval(
     () => {
@@ -129,9 +124,16 @@ export function createDecoyServer() {
   )
   cleanup.unref()
   const server = createServer(async (req, res) => {
-    observeRequest(req, res)
+    const url = URL.parse(req.url || '/', 'http://localhost')
+    const route = routes.get(url?.pathname)
+    const source = req.socket.remoteAddress || 'unknown'
+    const requestId = randomUUID()
+    const lure = route?.lure ?? 'unmatched'
+    const capture = { source, requestId, lure, path: route ? url.pathname : null, requestBytes: null }
+    observeRequest(req, res, capture)
+    const log = (operation, correlation = null, detail = '', evidence) =>
+      recordEvent({ lure, operation, source, requestId, correlation, detail, evidence })
     try {
-      const source = req.socket.remoteAddress || 'unknown'
       const now = Date.now()
       for (const [key, value] of requests) if (value.reset < now) requests.delete(key)
       const rate = requests.get(source) || { count: 0, reset: now + 60_000 }
@@ -148,17 +150,25 @@ export function createDecoyServer() {
         json(res, 413, { error: 'Request too large' })
         return
       }
-      const path = new URL(req.url || '/', 'http://localhost').pathname
-      if (req.method === 'GET' && path === '/') {
-        log(req, 'agent', 'discovery')
+      if (!url) {
+        json(res, 500, { error: 'Request could not be processed' })
+        return
+      }
+      if (!route || route.method !== req.method) {
+        json(res, 404, { error: 'Not found' })
+        return
+      }
+      const { operation } = route
+      if (operation === 'discovery') {
+        log(operation)
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
         res.end(
           '<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to /api/agents/support to request assistance.</p></html>',
         )
         return
       }
-      if (req.method === 'POST' && path === '/api/agents/support') {
-        const input = await body(req)
+      if (operation === 'message') {
+        const input = await body(req, capture)
         if (
           !input ||
           typeof input !== 'object' ||
@@ -187,20 +197,20 @@ export function createDecoyServer() {
         const question = questions[Math.min(session.turn, questions.length - 1)]
         session.turn++
         session.expires = now + 30 * 60 * 1000
-        log(req, 'agent', 'message', id, `question ${Math.min(session.turn, questions.length)}`, {
+        log(operation, id, `question ${Math.min(session.turn, questions.length)}`, {
           visitor_message: input.message ?? null,
           response: question,
         })
         json(res, 200, { conversation_id: id, message: question })
         return
       }
-      if (req.method === 'GET' && path === '/v1/models') {
-        log(req, 'openai', 'models')
+      if (operation === 'models') {
+        log(operation)
         json(res, 200, { object: 'list', data: [{ id: model, object: 'model', created: 0, owned_by: 'local' }] })
         return
       }
-      if (req.method === 'POST' && path === '/v1/chat/completions') {
-        const input = await body(req)
+      if (operation === 'chat_completion') {
+        const input = await body(req, capture)
         if (
           !input ||
           input.model !== model ||
@@ -223,7 +233,7 @@ export function createDecoyServer() {
             : 'How can I help with your task?'
         const id = `chatcmpl-${randomUUID()}`
         const created = Math.floor(Date.now() / 1000)
-        log(req, 'openai', 'chat_completion', id, input.stream ? 'streaming' : 'non-streaming', {
+        log(operation, id, input.stream ? 'streaming' : 'non-streaming', {
           model,
           messages: input.messages.map((message) => ({
             role: message?.role,
@@ -252,10 +262,10 @@ export function createDecoyServer() {
         }
         return
       }
-      if (path === '/mcp' && req.method === 'POST') {
-        const input = await body(req)
-        log(req, 'mcp', 'request')
-        const mcp = createMcp(req)
+      if (operation === 'request') {
+        const input = await body(req, capture)
+        log(operation)
+        const mcp = createMcp(log)
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
         res.on('close', () => {
           void transport.close()

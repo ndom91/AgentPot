@@ -1,10 +1,10 @@
-import type { Event } from '../server/events.mjs'
+import type { EventEvidence } from '../server/events.mjs'
 
 export function formatTime(value: string) {
   return `${value.slice(0, 10)} ${value.slice(11, 23)} UTC`
 }
 
-export function Evidence({ event }: { event: Event }) {
+export function Evidence({ event }: { event: EventEvidence }) {
   if (!event.evidence) {
     return (
       <p className="caption">

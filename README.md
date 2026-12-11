@@ -73,8 +73,9 @@ unmatched paths are not stored. Body sizes are measured payload bytes, not wire
 bytes, and are unavailable when the body was not fully read or the response
 did not finish. A finished response was handed to the operating system, not
 necessarily received by the client. HTTP parser failures that never reach the
-request handler are not recorded. Older events have unknown request metadata.
-Logical interaction events and HTTP request events each count toward retention.
+request handler are not recorded. New HTTP request events and their logical
+interaction events share a request ID and each count toward retention. Older
+events may lack request metadata or a request ID.
 
 Events are deleted after seven days during startup, hourly, and on new events,
 and limited to the most recent 10,000 rows. Individual strings are limited to
@@ -84,8 +85,9 @@ does not guarantee secure erasure from the database, WAL, filesystem or backups.
 Network source addresses are the directly connected peer; proxy headers are not
 trusted. Visitor-reported details are unverified claims. Event deletion is not
 currently exposed in the operator interface; the Retention page is planned.
-The Events list filters and pages across the retained store. Conversation
-details currently show related events on the selected page only.
+The Events list filters and pages across the retained store. Captured evidence
+is loaded when a row is opened. Conversation details currently show related
+events on the selected page only.
 
 Both listeners bind to loopback. Loopback is not a substitute for authentication
 or isolation. Run only on a

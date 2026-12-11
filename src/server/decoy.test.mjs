@@ -1,4 +1,5 @@
 import { mkdtempSync } from 'node:fs'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -7,7 +8,15 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import OpenAI from 'openai'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDecoyServer } from './decoy.mjs'
-import { cleanupEvents, countEvents, deleteEvents, listEvents, queryEvents, recordEvent } from './events.mjs'
+import {
+  cleanupEvents,
+  countEvents,
+  deleteEvents,
+  getDeletionSnapshot,
+  listEvents,
+  queryEvents,
+  recordEvent,
+} from './events.mjs'
 
 let server
 let url
@@ -61,8 +70,10 @@ describe('decoy protocols', () => {
   })
   it('preserves legacy records with unknown HTTP metadata', () => {
     const event = listEvents().find((entry) => entry.operation === 'legacy')
+    expect(event.id).toBe(1)
     expect(event.http_status).toBeNull()
     expect(event.request_bytes).toBeNull()
+    expect(event.request_id).toBeNull()
     expect(event.capture_status).toBe('metadata-only')
   })
 
@@ -85,6 +96,9 @@ describe('decoy protocols', () => {
       response_bytes: Buffer.byteLength(responseText),
     })
     expect(event.duration_ms).toBeGreaterThanOrEqual(0)
+    const message = listEvents().find((entry) => entry.operation === 'message')
+    expect(event.request_id).toBeTruthy()
+    expect(message.request_id).toBe(event.request_id)
     const invalid = await fetch(`${url}/api/agents/support`, { method: 'POST', body: '{' })
     expect(invalid.status).toBe(400)
     expect(listEvents().find((entry) => entry.operation === 'http_request').request_bytes).toBe(1)
@@ -100,6 +114,21 @@ describe('decoy protocols', () => {
     expect(stored).not.toContain('private-path-secret')
     expect(stored).not.toContain('query-private')
     expect(stored).not.toContain('header-private')
+  })
+
+  it('uses the same normalized route for dispatch and capture', async () => {
+    const status = await new Promise((resolve, reject) => {
+      request(`${url}/`, { path: '/test/../v1/models?ignored=private' }, (response) => {
+        response.resume()
+        response.once('end', () => resolve(response.statusCode))
+      })
+        .once('error', reject)
+        .end()
+    })
+    expect(status).toBe(200)
+    const [http, models] = listEvents()
+    expect(http).toMatchObject({ operation: 'http_request', http_path: '/v1/models', lure: 'openai', http_status: 200 })
+    expect(models).toMatchObject({ operation: 'models', lure: 'openai', request_id: http.request_id })
   })
   it('captures agent messages and synthetic responses without storing headers', async () => {
     const secret = 'private-test-token'
@@ -230,12 +259,49 @@ describe('decoy protocols', () => {
     expect(listEvents().some((event) => event.operation === 'expired')).toBe(false)
   })
 
-  it('refuses to delete all when the event count changed after confirmation', () => {
-    const previousCount = countEvents()
-    recordEvent({ lure: 'agent', operation: 'message', source: 'test', correlation: 'count-check' })
-    expect(() => deleteEvents(null, previousCount)).toThrow('Event count changed')
-    const event = listEvents().find((entry) => entry.correlation === 'count-check')
-    expect(event).toBeDefined()
-    deleteEvents(event.id)
+  it('loads only the selected evidence and its on-page conversation in event order', () => {
+    for (const [source, correlation] of [
+      ['first', 'test-thread'],
+      ['other', 'test-other'],
+      ['second', 'test-thread'],
+    ]) {
+      recordEvent({ lure: 'agent', operation: 'message', source, correlation, evidence: { message: source } })
+    }
+    const page = queryEvents({ lure: 'agent' })
+    const [second, other, first] = page.events
+    expect(second.source).toBe('second')
+    expect(second).not.toHaveProperty('evidence')
+    expect(page.related).toEqual([])
+    expect(queryEvents({ event: second.id }).related.map(({ id }) => id)).toEqual([first.id, second.id])
+    expect(queryEvents({ event: other.id }).related.map(({ id }) => id)).toEqual([other.id])
+    expect(queryEvents({ before: second.id, event: second.id })).toMatchObject({ selected: null, related: [] })
+  })
+
+  it('keeps the newest 10,000 rows with sparse IDs and detects replacement at the cap', () => {
+    const db = new DatabaseSync(process.env.AGENTPOT_DB)
+    try {
+      const start = getDeletionSnapshot().lastIssuedId
+      db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 10001)
+        INSERT INTO events (id, timestamp, lure, operation, source, detail)
+        SELECT ? + i * 2, ?, 'mcp', 'fixture', 'test', '' FROM n`).run(start, new Date().toISOString())
+      cleanupEvents()
+      expect(countEvents()).toBe(10_000)
+      expect(db.prepare('SELECT min(id) AS id FROM events').get().id).toBe(start + 4)
+
+      const reviewed = getDeletionSnapshot()
+      recordEvent({ lure: 'agent', operation: 'message', source: 'test' })
+      expect(countEvents()).toBe(reviewed.count)
+      expect(() => deleteEvents(null, reviewed)).toThrow('Events changed')
+      expect(countEvents()).toBe(reviewed.count)
+
+      const current = getDeletionSnapshot()
+      deleteEvents(null, current)
+      expect(countEvents()).toBe(0)
+      recordEvent({ lure: 'agent', operation: 'message', source: 'test' })
+      expect(listEvents()[0].id).toBeGreaterThan(current.lastIssuedId)
+      expect(queryEvents({ event: current.lastIssuedId }).selected).toBeNull()
+    } finally {
+      db.close()
+    }
   })
 })

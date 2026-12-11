@@ -5,6 +5,8 @@ import { sanitizeEvidence } from './capture.mjs'
 
 const retentionMs = 7 * 24 * 60 * 60 * 1000
 const maxEvents = 10000
+const summaryColumns = `id, timestamp, lure, operation, source, correlation, detail, capture_status,
+  http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id`
 let db
 
 function database() {
@@ -15,53 +17,72 @@ function database() {
   const path = resolve(process.env.AGENTPOT_DB || './data/events.sqlite')
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   closeSync(openSync(path, 'a', 0o600))
-  db = new DatabaseSync(path)
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
-    CREATE TABLE IF NOT EXISTS events (
-      id INTEGER PRIMARY KEY,
+  const store = new DatabaseSync(path)
+  try {
+    store.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')
+    migrate(store)
+    store.exec('COMMIT')
+  } catch (error) {
+    store.close()
+    throw error
+  }
+  db = store
+  return db
+}
+
+function migrate(store) {
+  store.exec('CREATE TABLE IF NOT EXISTS event_schema_migrations (version INTEGER PRIMARY KEY)')
+  if (store.prepare('SELECT 1 FROM event_schema_migrations WHERE version = 2').get()) return
+
+  const oldColumns = new Set(
+    store
+      .prepare('PRAGMA table_info(events)')
+      .all()
+      .map(({ name }) => name),
+  )
+  store.exec(`
+    CREATE TABLE events_next (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
       timestamp TEXT NOT NULL,
       lure TEXT NOT NULL,
       operation TEXT NOT NULL,
       source TEXT NOT NULL,
       correlation TEXT,
-      detail TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS events_timestamp ON events(timestamp);
+      detail TEXT NOT NULL,
+      evidence TEXT,
+      capture_status TEXT NOT NULL DEFAULT 'metadata-only',
+      http_method TEXT,
+      http_path TEXT,
+      http_status INTEGER,
+      request_bytes INTEGER,
+      response_bytes INTEGER,
+      duration_ms INTEGER,
+      http_outcome TEXT,
+      request_id TEXT
+    )
   `)
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    db.exec('CREATE TABLE IF NOT EXISTS event_schema_migrations (version INTEGER PRIMARY KEY)')
-    const columns = db.prepare('PRAGMA table_info(events)').all()
-    if (!columns.some((column) => column.name === 'evidence')) {
-      db.exec('ALTER TABLE events ADD COLUMN evidence TEXT')
-      db.exec("ALTER TABLE events ADD COLUMN capture_status TEXT NOT NULL DEFAULT 'metadata-only'")
-    }
-    for (const [name, type] of [
-      ['http_method', 'TEXT'],
-      ['http_path', 'TEXT'],
-      ['http_status', 'INTEGER'],
-      ['request_bytes', 'INTEGER'],
-      ['response_bytes', 'INTEGER'],
-      ['duration_ms', 'INTEGER'],
-      ['http_outcome', 'TEXT'],
-    ]) {
-      if (!columns.some((column) => column.name === name)) db.exec(`ALTER TABLE events ADD COLUMN ${name} ${type}`)
-    }
-    db.exec('INSERT OR IGNORE INTO event_schema_migrations (version) VALUES (1)')
-    db.exec('COMMIT')
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
+  if (oldColumns.size > 0) {
+    const sharedColumns = `${summaryColumns}, evidence`
+      .split(',')
+      .map((column) => column.trim())
+      .filter((column) => oldColumns.has(column))
+      .join(', ')
+    store.exec(`INSERT INTO events_next (${sharedColumns}) SELECT ${sharedColumns} FROM events; DROP TABLE events`)
   }
-  return db
+  store.exec(`
+    ALTER TABLE events_next RENAME TO events;
+    CREATE INDEX events_timestamp ON events(timestamp);
+    CREATE INDEX events_lure ON events(lure);
+    INSERT INTO event_schema_migrations (version) VALUES (2);
+  `)
 }
 
 export function cleanupEvents() {
   const store = database()
   store.prepare('DELETE FROM events WHERE timestamp < ?').run(new Date(Date.now() - retentionMs).toISOString())
-  store.prepare('DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT ?)').run(maxEvents)
+  store
+    .prepare('DELETE FROM events WHERE id <= (SELECT id FROM events ORDER BY id DESC LIMIT 1 OFFSET ?)')
+    .run(maxEvents)
 }
 
 export function recordEvent({
@@ -78,6 +99,7 @@ export function recordEvent({
   responseBytes = null,
   durationMs = null,
   httpOutcome = null,
+  requestId = null,
 }) {
   const store = database()
   let text = null
@@ -96,8 +118,8 @@ export function recordEvent({
   store
     .prepare(
       `INSERT INTO events (timestamp, lure, operation, source, correlation, detail, evidence, capture_status,
-        http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       new Date().toISOString(),
@@ -115,21 +137,16 @@ export function recordEvent({
       responseBytes,
       durationMs,
       httpOutcome,
+      requestId,
     )
   cleanupEvents()
 }
 
 export function listEvents() {
-  return database()
-    .prepare(
-      `SELECT id, timestamp, lure, operation, source, correlation, detail, evidence, capture_status,
-        http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome
-        FROM events ORDER BY id DESC LIMIT 200`,
-    )
-    .all()
+  return database().prepare(`SELECT ${summaryColumns}, evidence FROM events ORDER BY id DESC LIMIT 200`).all()
 }
 
-export function queryEvents({ lure = null, before = null, after = null } = {}) {
+export function queryEvents({ lure = null, before = null, after = null, event = null } = {}) {
   const store = database()
   const limit = 50
   const filter = lure === null ? '' : ' AND lure = ?'
@@ -146,8 +163,7 @@ export function queryEvents({ lure = null, before = null, after = null } = {}) {
     const cursorClause = cursor === null ? '' : ` AND id ${before === null ? '>' : '<'} ?`
     const events = store
       .prepare(
-        `SELECT id, timestamp, lure, operation, source, correlation, detail, evidence, capture_status,
-        http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome
+        `SELECT ${summaryColumns}
         FROM events WHERE 1=1${filter}${cursorClause} ORDER BY id ${direction} LIMIT ?`,
       )
       .all(...filterArgs, ...(cursor === null ? [] : [cursor]), limit)
@@ -156,12 +172,29 @@ export function queryEvents({ lure = null, before = null, after = null } = {}) {
       Boolean(store.prepare(`SELECT 1 FROM events WHERE id ${operator} ?${filter} LIMIT 1`).get(id, ...filterArgs))
     const hasNewer = events.length > 0 && has(events[0].id, '>')
     const hasOlder = events.length > 0 && has(events[events.length - 1].id, '<')
+    const selected = events.find(({ id }) => id === event) ?? null
+    const related = selected ? readPageEvidence(store, events, selected) : []
     store.exec('COMMIT')
-    return { events, total, matching, hasNewer, hasOlder }
+    return { events, total, matching, hasNewer, hasOlder, selected, related }
   } catch (error) {
     store.exec('ROLLBACK')
     throw error
   }
+}
+
+function readPageEvidence(store, events, selected) {
+  const ids =
+    selected.lure === 'agent' && selected.correlation
+      ? events
+          .filter((event) => event.lure === 'agent' && event.correlation === selected.correlation)
+          .map(({ id }) => id)
+      : [selected.id]
+  return store
+    .prepare(
+      `SELECT id, timestamp, lure, capture_status, evidence FROM events
+      WHERE id IN (${ids.map(() => '?').join(', ')}) ORDER BY id`,
+    )
+    .all(...ids)
 }
 
 export function countEvents() {
@@ -172,13 +205,22 @@ export function getRetentionPolicy() {
   return { days: retentionMs / (24 * 60 * 60 * 1000), maxEvents }
 }
 
-export function deleteEvents(id, expectedCount) {
+export function getDeletionSnapshot() {
+  // The sequence changes even when a new event replaces an older one at the cap.
+  return database()
+    .prepare(`SELECT count(*) AS count,
+     coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'events'), 0) AS lastIssuedId FROM events`)
+    .get()
+}
+
+export function deleteEvents(id, expectedSnapshot) {
   const store = database()
   if (id === null) {
     store.exec('BEGIN IMMEDIATE')
     try {
-      if (expectedCount !== undefined && countEvents() !== expectedCount) {
-        throw new Error('Event count changed; refresh before deleting')
+      const { count, lastIssuedId } = getDeletionSnapshot()
+      if (!expectedSnapshot || expectedSnapshot.count !== count || expectedSnapshot.lastIssuedId !== lastIssuedId) {
+        throw new Error('Events changed; refresh before deleting')
       }
       store.prepare('DELETE FROM events').run()
       store.exec('COMMIT')
@@ -188,11 +230,9 @@ export function deleteEvents(id, expectedCount) {
     }
     return
   }
-  const event = store.prepare('SELECT lure, correlation FROM events WHERE id = ?').get(id)
-  if (!event) return
-  if (event.correlation) {
-    store.prepare('DELETE FROM events WHERE lure = ? AND correlation = ?').run(event.lure, event.correlation)
-  } else {
-    store.prepare('DELETE FROM events WHERE id = ?').run(id)
-  }
+  store
+    .prepare(`WITH target AS MATERIALIZED (SELECT lure, correlation FROM events WHERE id = ?)
+    DELETE FROM events WHERE id = ? OR (lure, correlation) =
+    (SELECT lure, nullif(correlation, '') FROM target)`)
+    .run(id, id)
 }

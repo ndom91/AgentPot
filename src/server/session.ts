@@ -7,11 +7,8 @@ export type AuthState = {
 }
 
 export const getAuthState = createServerFn({ method: 'GET' }).handler(async (): Promise<AuthState> => {
-  const { getRequestHeaders } = await import('@tanstack/react-start/server')
-  const { countOperators, getAuth } = await import('./auth')
-  const session = await (await getAuth()).api.getSession({ headers: getRequestHeaders() })
-  if (session) return { user: session.user, hasOperator: true }
-  return { user: null, hasOperator: (await countOperators()) > 0 }
+  const { readAuthState } = await import('./auth-guard.server')
+  return readAuthState()
 })
 
 function isLoopback(host: string) {

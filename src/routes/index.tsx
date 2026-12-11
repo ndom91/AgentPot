@@ -2,80 +2,48 @@ import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-rout
 import { createServerFn } from '@tanstack/react-start'
 import { AppLayout } from '../components/AppLayout'
 import { Evidence, formatTime } from '../components/Evidence'
-import { getAuthState } from '../server/session'
+import { lureName, lureNames, normalizeEventSearch, parseLure, validateEventQuery } from '../lib/event-search'
 
 const getEvents = createServerFn({ method: 'GET' })
-  .validator((input: unknown) => {
-    if (!input || typeof input !== 'object') throw new Error('Invalid event query')
-    const { lure, before, after } = input as EventSearch
-    if (lure !== undefined && !['agent', 'mcp', 'openai', 'unmatched'].includes(lure)) throw new Error('Invalid lure')
-    if (
-      [before, after].some((id) => id !== undefined && (!Number.isSafeInteger(id) || id <= 0)) ||
-      (before !== undefined && after !== undefined)
-    )
-      throw new Error('Invalid cursor')
-    return { lure, before, after }
-  })
+  .validator(validateEventQuery)
   .handler(async ({ data }) => {
-    const { requireSession } = await import('../server/auth-guard.server')
-    await requireSession()
+    const { setResponseHeader } = await import('@tanstack/react-start/server')
+    setResponseHeader('cache-control', 'no-store')
+    const { readAuthState } = await import('../server/auth-guard.server')
+    const { user, hasOperator } = await readAuthState()
+    if (!user) return { signedIn: false as const, hasOperator }
     const { queryEvents, getRetentionPolicy } = await import('../server/events.mjs')
-    return { ...queryEvents(data), policy: getRetentionPolicy() }
+    return {
+      signedIn: true as const,
+      username: user.username ?? user.name,
+      ...queryEvents(data),
+      policy: getRetentionPolicy(),
+    }
   })
-
-type EventSearch = { event?: number; lure?: string; before?: number; after?: number }
-
-function positiveId(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
-}
 
 export const Route = createFileRoute('/')({
-  validateSearch: (search: Record<string, unknown>): EventSearch => ({
-    event: positiveId(search.event),
-    lure:
-      typeof search.lure === 'string' && ['agent', 'mcp', 'openai', 'unmatched'].includes(search.lure)
-        ? search.lure
-        : undefined,
-    before: positiveId(search.before),
-    after: positiveId(search.before) ? undefined : positiveId(search.after),
-  }),
-  beforeLoad: async ({ location }) => {
-    const { user, hasOperator } = await getAuthState()
-    if (!user) {
-      if (!hasOperator) throw redirect({ to: '/setup' })
+  validateSearch: normalizeEventSearch,
+  loaderDeps: ({ search }) => search,
+  gcTime: 0,
+  loader: {
+    staleReloadMode: 'blocking',
+    handler: async ({ deps, location }) => {
+      const result = await getEvents({ data: deps })
+      if (result.signedIn) return result
+      if (!result.hasOperator) throw redirect({ to: '/setup' })
       throw redirect({ to: '/login', search: location.href === '/' ? {} : { next: location.href } })
-    }
-    return { user }
+    },
   },
-  loaderDeps: ({ search }) => ({ lure: search.lure, before: search.before, after: search.after }),
-  loader: ({ deps }) => getEvents({ data: deps }),
   component: Home,
 })
 
-function lureName(lure: string) {
-  return (
-    (
-      { agent: 'HTTP agent', openai: 'OpenAI-compatible', mcp: 'MCP', unmatched: 'Unmatched' } as Record<string, string>
-    )[lure] ?? lure
-  )
-}
-
 function Home() {
-  const { events, total, matching, hasOlder, hasNewer, policy } = Route.useLoaderData()
-  const { user } = Route.useRouteContext()
+  const { events, total, matching, hasOlder, hasNewer, selected, related, policy, username } = Route.useLoaderData()
   const search = Route.useSearch()
   const router = useRouter()
-  const visible = events
-  const selected = events.find((event) => event.id === search.event)
-  const related =
-    selected?.lure === 'agent' && selected.correlation
-      ? events.filter((event) => event.lure === 'agent' && event.correlation === selected.correlation).reverse()
-      : selected
-        ? [selected]
-        : []
 
   return (
-    <AppLayout username={user.username ?? user.name} eventCount={total} policy={policy}>
+    <AppLayout username={username} eventCount={total} policy={policy}>
       <div className="events-layout">
         <section className="events-list" aria-labelledby="events-title">
           <div className="toolbar">
@@ -92,15 +60,16 @@ function Home() {
                 onChange={(event) =>
                   void router.navigate({
                     to: '/',
-                    search: { lure: event.target.value || undefined, event: undefined },
+                    search: { lure: parseLure(event.target.value) },
                   })
                 }
               >
                 <option value="">All</option>
-                <option value="agent">HTTP agent</option>
-                <option value="openai">OpenAI-compatible</option>
-                <option value="mcp">MCP</option>
-                <option value="unmatched">Unmatched</option>
+                {Object.entries(lureNames).map(([lure, label]) => (
+                  <option key={lure} value={lure}>
+                    {label}
+                  </option>
+                ))}
               </select>
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
                 <path d="m2 3.5 3 3 3-3" stroke="currentColor" />
@@ -118,7 +87,7 @@ function Home() {
               <h2>No matching events</h2>
               <p>No recorded events match this lure.</p>
             </div>
-          ) : visible.length === 0 ? (
+          ) : events.length === 0 ? (
             <div className="empty-state">
               <h2>No events on this page</h2>
               <p>Events may have been deleted or expired.</p>
@@ -141,12 +110,13 @@ function Home() {
                     </tr>
                   </thead>
                   <tbody>
-                    {visible.map((event) => (
+                    {events.map((event) => (
                       <tr key={event.id} className={selected?.id === event.id ? 'selected' : undefined}>
                         <th scope="row">
                           <Link
                             to="/"
                             search={{ ...search, event: event.id }}
+                            preload={false}
                             aria-label={`View event ${event.id}, ${formatTime(event.timestamp)}`}
                             aria-current={selected?.id === event.id ? 'true' : undefined}
                           >
@@ -166,11 +136,12 @@ function Home() {
                 </table>
               </section>
               <div className="mobile-events">
-                {visible.map((event) => (
+                {events.map((event) => (
                   <Link
                     key={event.id}
                     to="/"
                     search={{ ...search, event: event.id }}
+                    preload={false}
                     className={`mobile-event${selected?.id === event.id ? ' selected' : ''}`}
                     aria-current={selected?.id === event.id ? 'true' : undefined}
                   >
@@ -217,7 +188,7 @@ function Home() {
               <Link
                 className="button button-secondary close-pane"
                 to="/"
-                search={{ lure: search.lure, before: search.before, after: search.after }}
+                search={(current) => ({ ...current, event: undefined })}
                 aria-label="Close event details"
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -237,6 +208,7 @@ function Home() {
                 <Field name="Peer" value={selected.source} source="Observed" />
                 <Field name="Operation" value={selected.operation} source="Observed" />
                 <Field name="Correlation" value={selected.correlation ?? '—'} source="Observed" />
+                {selected.request_id && <Field name="Request ID" value={selected.request_id} source="Observed" />}
                 {selected.operation === 'http_request' && (
                   <>
                     <Field name="Method" value={selected.http_method ?? 'Unavailable'} source="Observed" />

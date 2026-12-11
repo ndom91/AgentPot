@@ -15,16 +15,30 @@ export type Event = {
   response_bytes: number | null
   duration_ms: number | null
   http_outcome: string | null
+  request_id: string | null
 }
 
+export type EventSummary = Omit<Event, 'evidence'>
+export type EventEvidence = Pick<Event, 'id' | 'timestamp' | 'lure' | 'capture_status' | 'evidence'>
+export type DeletionSnapshot = { count: number; lastIssuedId: number }
+
 export function listEvents(): Event[]
-export function queryEvents(options?: { lure?: string | null; before?: number | null; after?: number | null }): {
-  events: Event[]
+export function queryEvents(options?: {
+  lure?: string | null
+  before?: number | null
+  after?: number | null
+  event?: number | null
+}): {
+  events: EventSummary[]
   total: number
   matching: number
   hasNewer: boolean
   hasOlder: boolean
+  selected: EventSummary | null
+  related: EventEvidence[]
 }
 export function countEvents(): number
 export function getRetentionPolicy(): { days: number; maxEvents: number }
-export function deleteEvents(id: number | null, expectedCount?: number): void
+export function getDeletionSnapshot(): DeletionSnapshot
+export function deleteEvents(id: number): void
+export function deleteEvents(id: null, expectedSnapshot: DeletionSnapshot): void

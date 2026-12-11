@@ -1,8 +1,7 @@
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { getAuth } from './auth'
+import { countOperators, getAuth } from './auth'
 
-export async function requireSession() {
+export async function readAuthState() {
   const session = await (await getAuth()).api.getSession({ headers: getRequestHeaders() })
-  if (!session) throw new Error('Unauthorized')
-  return session
+  return session ? { user: session.user, hasOperator: true } : { user: null, hasOperator: (await countOperators()) > 0 }
 }

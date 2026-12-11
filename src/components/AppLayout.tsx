@@ -10,6 +10,8 @@ type Props = {
   policy: { days: number; maxEvents: number }
 }
 
+type SignOut = { pending: boolean; error: string; submit: () => void }
+
 function Brand({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <Link className="sidebar-brand" to="/" search={{}} onClick={onNavigate}>
@@ -23,23 +25,9 @@ function SidebarContent({
   username,
   eventCount,
   policy,
+  signOut,
   onNavigate,
-}: Omit<Props, 'children'> & { onNavigate?: () => void }) {
-  const router = useRouter()
-  const [error, setError] = useState('')
-
-  async function signOut() {
-    try {
-      setError('')
-      const result = await authClient.signOut()
-      if (result.error) throw new Error('Sign out failed')
-      await router.navigate({ to: '/login' })
-      await router.invalidate()
-    } catch {
-      setError('Could not sign out. Please try again.')
-    }
-  }
-
+}: Omit<Props, 'children'> & { signOut: SignOut; onNavigate?: () => void }) {
   return (
     <>
       <nav className="sidebar-nav" aria-label="Primary">
@@ -74,18 +62,37 @@ function SidebarContent({
       </section>
       <div className="sidebar-account">
         <span>{username}</span>
-        <button className="button button-secondary" type="button" onClick={() => void signOut()}>
-          Sign out
+        <button className="button button-secondary" type="button" disabled={signOut.pending} onClick={signOut.submit}>
+          {signOut.pending ? 'Signing out…' : 'Sign out'}
         </button>
-        {error && <p role="alert">{error}</p>}
+        {signOut.error && <p role="alert">{signOut.error}</p>}
       </div>
     </>
   )
 }
 
 export function AppLayout({ children, username, eventCount, policy }: Props) {
+  const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function signOut() {
+    if (pending) return
+    setPending(true)
+    setError('')
+    try {
+      const result = await authClient.signOut()
+      if (result.error) throw new Error('Sign out failed')
+      await router.navigate({ to: '/login', replace: true })
+      router.clearCache()
+    } catch {
+      setError('Could not sign out. Please try again.')
+    } finally {
+      setPending(false)
+    }
+  }
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 768px)')
@@ -96,7 +103,7 @@ export function AppLayout({ children, username, eventCount, policy }: Props) {
     return () => desktop.removeEventListener('change', closeOnDesktop)
   }, [])
 
-  const content = { username, eventCount, policy }
+  const content = { username, eventCount, policy, signOut: { pending, error, submit: () => void signOut() } }
   return (
     <div className="app-shell">
       <aside className="app-sidebar">
