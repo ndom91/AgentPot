@@ -8,7 +8,7 @@ const clientDir = join(dirname(fileURLToPath(import.meta.url)), 'dist', 'client'
 
 serve({
   port: Number.parseInt(process.env.PORT || '3000', 10),
-  hostname: process.env.HOST || '0.0.0.0',
+  hostname: '127.0.0.1',
   middleware: [staticMiddleware({ dir: clientDir })],
   fetch: (request) => serverEntry.fetch(request),
 })

@@ -1,8 +1,8 @@
 # AgentPot
 
 AgentPot is an early-stage defensive deception project for studying AI agents and
-probes against AI services. The repository currently contains only an application
-scaffold; do not describe planned honeypots as implemented.
+probes against AI services. It currently has local HTTP agent, OpenAI-compatible,
+and MCP decoys; do not describe planned functionality as implemented.
 
 ## Development
 
@@ -21,10 +21,11 @@ scaffold; do not describe planned honeypots as implemented.
   captured content as untrusted. Self-reported information is not verified fact.
 - Do not execute visitor-supplied commands, fetch visitor-supplied URLs, expose real
   credentials, or connect decoys to real production systems.
-- Keep any future public-facing decoys isolated from administrative interfaces and
+- Keep decoys isolated from administrative interfaces and
   sensitive data. Do not assume the current scaffold is hardened for exposure.
-- Minimize captured data and avoid logging credentials or secrets by default.
-  Treat captured content as potentially sensitive and dangerous to render.
+- Discard HTTP headers and query strings; redact credential-named JSON fields
+  before persistence. Free text is intentionally not scanned and may contain
+  secrets. Treat captured content as sensitive and dangerous to render.
 - Work only against systems and agents the operator owns or is authorized to test.
 
 ## Project notes

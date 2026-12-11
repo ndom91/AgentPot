@@ -7,6 +7,7 @@ dist-ssr/
 .tanstack/
 .vinxi/
 coverage/
+data/
 *.tsbuildinfo
 
 # Local configuration and secrets
