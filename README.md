@@ -18,15 +18,29 @@ pnpm dev
 for development. For `pnpm start`, set it to `http://127.0.0.1:3000` unless
 you change the production port. The startup script loads `.env` if present.
 
-Open `/register` to create an account with an email, username and password;
-subsequent sign-in uses username and password. Better Auth stores users and
-sessions in `data/auth.sqlite` by default, separate from the event database.
-Set `AGENTPOT_AUTH_DB` to change the path. Auth schema migrations run on first
-use. No email verification or password reset is configured.
+On first run, every operator route redirects to `/setup`, which creates the
+single operator account (username and a password of at least 12 characters).
+`/setup` closes as soon as an account exists; there is no public sign-up.
+Afterwards, unauthenticated requests redirect to `/login`. Passwords are stored
+as Argon2id hashes. Better Auth stores the account and sessions in
+`data/auth.sqlite` by default, separate from the event database. Set
+`AGENTPOT_AUTH_DB` to change the path. Auth schema migrations run on first use.
 
-**Registration is open:** anyone who can reach the operator interface can
-create an account and read or delete all captured events. Authentication does
-not make this configuration safe for an untrusted network.
+Sign-in pauses for five minutes after five failed attempts for a username or ten
+from one client address. These counters live in memory and reset when the
+operator server restarts. Session cookies are httpOnly and `SameSite=Strict`;
+"keep me signed in" makes the session last seven days, otherwise it ends when
+the browser closes.
+
+To reset a forgotten password, run this on the machine hosting AgentPot. It
+prompts for a new password and signs out every session:
+
+```sh
+pnpm agentpot reset-password
+```
+
+Authentication does not make the operator interface safe for an untrusted
+network.
 
 The operator interface runs at http://127.0.0.1:5173. A separate decoy listener
 runs at http://127.0.0.1:8081. `pnpm start` runs the built operator interface on

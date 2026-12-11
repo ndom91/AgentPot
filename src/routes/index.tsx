@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-rout
 import { createServerFn } from '@tanstack/react-start'
 import { AppLayout } from '../components/AppLayout'
 import { Evidence, formatTime } from '../components/Evidence'
-import { getSession } from '../server/session'
+import { getAuthState } from '../server/session'
 
 const getEvents = createServerFn({ method: 'GET' })
   .validator((input: unknown) => {
@@ -39,9 +39,12 @@ export const Route = createFileRoute('/')({
     before: positiveId(search.before),
     after: positiveId(search.before) ? undefined : positiveId(search.after),
   }),
-  beforeLoad: async () => {
-    const user = await getSession()
-    if (!user) throw redirect({ to: '/login' })
+  beforeLoad: async ({ location }) => {
+    const { user, hasOperator } = await getAuthState()
+    if (!user) {
+      if (!hasOperator) throw redirect({ to: '/setup' })
+      throw redirect({ to: '/login', search: location.href === '/' ? {} : { next: location.href } })
+    }
     return { user }
   },
   loaderDeps: ({ search }) => ({ lure: search.lure, before: search.before, after: search.after }),

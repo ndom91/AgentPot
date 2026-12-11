@@ -2,83 +2,148 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { ResetError, resetPassword } from '../cli/reset-password.ts'
+import { PAUSE_MS } from './sign-in-limit'
 
 const origin = 'http://localhost:3333'
+const password = 'correct horse battery staple'
+let databasePath = ''
 let auth: Awaited<ReturnType<typeof import('./auth').getAuth>>
-let cookie = ''
+let operator: typeof import('./operator.server')
 
-function request(path: string, body?: unknown, session?: string) {
+function request(path: string, body?: unknown, cookie?: string) {
   return new Request(`${origin}/api/auth${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       origin,
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-      ...(session ? { cookie: session } : {}),
+      ...(cookie ? { cookie } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
 
+function signIn(username: string, secret: string, address = '127.0.0.1') {
+  return operator.signInOperator({ username, password: secret, remember: true, address, headers: new Headers() })
+}
+
 beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET = 'test-secret-with-more-than-thirty-two-characters'
   process.env.BETTER_AUTH_URL = origin
-  process.env.AGENTPOT_AUTH_DB = join(mkdtempSync(join(tmpdir(), 'agentpot-auth-test-')), 'auth.sqlite')
+  databasePath = join(mkdtempSync(join(tmpdir(), 'agentpot-auth-test-')), 'auth.sqlite')
+  process.env.AGENTPOT_AUTH_DB = databasePath
   auth = await (await import('./auth')).getAuth()
+  operator = await import('./operator.server')
 })
 
-describe('username authentication', () => {
-  it('requires a username at registration', async () => {
-    const response = await auth.handler(
-      request('/sign-up/email', {
-        name: 'Test',
-        email: 'missing@example.com',
-        password: 'a-valid-test-password',
-      }),
-    )
-    expect(response.status).toBe(400)
+describe('operator setup', () => {
+  it('rejects passwords shorter than 12 characters', async () => {
+    const result = await operator.createOperatorAccount({
+      username: 'operator',
+      password: 'elevenchars',
+      headers: new Headers(),
+    })
+    expect(result).toEqual({ ok: false, error: 'password' })
   })
 
-  it('registers a user and rejects duplicate accounts', async () => {
-    const body = {
-      name: 'Example',
-      username: 'ExampleUser',
-      email: 'example@example.com',
-      password: 'a-valid-test-password',
-    }
-    const response = await auth.handler(request('/sign-up/email', body))
-    expect(response.status).toBe(200)
-    expect(response.headers.get('set-cookie')).toContain('HttpOnly')
-    expect((await auth.handler(request('/sign-up/email', body))).ok).toBe(false)
+  it('creates exactly one account when two setup requests race', async () => {
+    const attempt = (username: string) => operator.createOperatorAccount({ username, password, headers: new Headers() })
+    const results = await Promise.all([attempt('operator'), attempt('intruder')])
+    expect(results.filter((result) => result.ok)).toHaveLength(1)
+    expect(results).toContainEqual({ ok: false, error: 'exists' })
+    expect(await (await import('./auth')).countOperators()).toBe(1)
   })
 
-  it('signs in by username and rejects invalid passwords and email sign-in', async () => {
-    const invalid = await auth.handler(
-      request('/sign-in/username', { username: 'exampleuser', password: 'wrong-password' }),
-    )
-    expect(invalid.ok).toBe(false)
-    const response = await auth.handler(
-      request('/sign-in/username', {
-        username: 'exampleuser',
-        password: 'a-valid-test-password',
-      }),
-    )
-    expect(response.status).toBe(200)
-    cookie = response.headers.get('set-cookie')?.split(';')[0] ?? ''
-    expect(cookie).toBeTruthy()
-    const email = await auth.handler(
-      request('/sign-in/email', {
-        email: 'example@example.com',
-        password: 'a-valid-test-password',
-      }),
-    )
-    expect(email.ok).toBe(false)
+  it('stays closed once an account exists', async () => {
+    const result = await operator.createOperatorAccount({ username: 'second', password, headers: new Headers() })
+    expect(result).toEqual({ ok: false, error: 'exists' })
   })
 
-  it('returns a session for a signed-in user and revokes it on sign-out', async () => {
+  it('does not expose the public sign-up or sign-in endpoints', async () => {
+    const body = { name: 'x', username: 'someone', email: 'someone@example.com', password }
+    expect((await auth.handler(request('/sign-up/email', body))).status).toBe(404)
+    expect((await auth.handler(request('/sign-in/username', { username: 'operator', password }))).status).toBe(404)
+  })
+})
+
+describe('operator sign-in', () => {
+  it('signs in with the right password', async () => {
+    await expect(signIn('operator', password)).resolves.toEqual({ ok: true })
+  })
+
+  it('gives the same answer for an unknown username and a wrong password', async () => {
+    const unknown = await signIn('nobody-here', 'wrong-password-123', '10.0.0.1')
+    const wrong = await signIn('operator', 'wrong-password-123', '10.0.0.2')
+    expect(unknown).toEqual({ ok: false, error: 'invalid', remaining: 4 })
+    expect(wrong).toEqual(unknown)
+  })
+
+  it('pauses sign-in after five failures for a username, even with the right password', async () => {
+    operator.limiter.succeed('operator')
+    const results = []
+    for (let i = 0; i < 5; i += 1) results.push(await signIn('operator', 'wrong-password-123', `10.1.0.${i}`))
+    expect(results.slice(0, 4).map((result) => !result.ok && result.error === 'invalid' && result.remaining)).toEqual([
+      4, 3, 2, 1,
+    ])
+    expect(results[4]).toMatchObject({ ok: false, error: 'paused' })
+    const paused = await signIn('operator', password, '10.1.0.9')
+    expect(paused).toMatchObject({ ok: false, error: 'paused' })
+    expect(!paused.ok && paused.error === 'paused' && paused.retryAfterMs).toBeLessThanOrEqual(PAUSE_MS)
+    operator.limiter.succeed('operator')
+  })
+
+  it('pauses an address that tries many usernames', async () => {
+    let last: Awaited<ReturnType<typeof signIn>> | undefined
+    for (let i = 0; i < 10; i += 1) last = await signIn(`guess${i}`, 'wrong-password-123', '10.2.0.1')
+    expect(last).toMatchObject({ ok: false, error: 'paused' })
+    expect(await signIn('operator', password, '10.2.0.1')).toMatchObject({ ok: false, error: 'paused' })
+    expect(await signIn('operator', password, '10.2.0.2')).toEqual({ ok: true })
+  })
+
+  it('sets an httpOnly, SameSite=Strict session cookie that lasts 7 days only when remembered', async () => {
+    const remembered = await auth.api.signInUsername({
+      body: { username: 'operator', password, rememberMe: true },
+      returnHeaders: true,
+    })
+    const cookie = remembered.headers.get('set-cookie') ?? ''
+    expect(cookie).toMatch(/better-auth\.session_token=[^;]+;/)
+    expect(cookie).toContain('HttpOnly')
+    expect(cookie).toContain('SameSite=Strict')
+    expect(cookie).toContain('Path=/')
+    expect(cookie).toContain(`Max-Age=${7 * 24 * 60 * 60}`)
+
+    const forgotten = await auth.api.signInUsername({
+      body: { username: 'operator', password, rememberMe: false },
+      returnHeaders: true,
+    })
+    const sessionCookie = (forgotten.headers.get('set-cookie') ?? '')
+      .split(/,(?=\s*[\w.-]+=)/)
+      .find((part) => part.includes('session_token='))
+    expect(sessionCookie).toBeDefined()
+    expect(sessionCookie).not.toContain('Max-Age')
+    expect(remembered.response.token).not.toBe(forgotten.response.token)
+  })
+})
+
+describe('reset-password command', () => {
+  it('sets a new password and signs out every session', async () => {
+    const session = await auth.api.signInUsername({ body: { username: 'operator', password }, returnHeaders: true })
+    const cookie = session.headers.get('set-cookie')?.split(';')[0] ?? ''
     expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).not.toBeNull()
-    const response = await auth.handler(request('/sign-out', {}, cookie))
-    expect(response.status).toBe(200)
+
+    const newPassword = 'a brand new operator passphrase'
+    await expect(resetPassword({ databasePath, password: newPassword })).resolves.toBe('operator')
+
     expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).toBeNull()
-    expect(await auth.api.getSession({ headers: new Headers() })).toBeNull()
+    operator.limiter.succeed('operator')
+    expect(await signIn('operator', password, '10.3.0.1')).toMatchObject({ ok: false, error: 'invalid' })
+    expect(await signIn('operator', newPassword, '10.3.0.1')).toEqual({ ok: true })
+  })
+
+  it('refuses short passwords and unknown usernames', async () => {
+    await expect(resetPassword({ databasePath, password: 'too-short' })).rejects.toThrow(ResetError)
+    await expect(
+      resetPassword({ databasePath, password: 'long enough passphrase', username: 'ghost' }),
+    ).rejects.toThrow('No account named')
   })
 })
