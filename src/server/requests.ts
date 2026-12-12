@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { interval, type RequestSearch } from '../lib/requests'
 import { database } from './database'
 import type { Event } from './events.mjs'
@@ -191,7 +192,10 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
   let count = 0
   let rawCount = 0
   const limit = offset + (filters.pages ?? 1) * 50
-  const key = JSON.stringify([through, now, filters.lure, filters.method, filters.status, filters.window, filters.q])
+  // Search terms and method names can contain sensitive text.
+  const key = createHash('sha256')
+    .update(JSON.stringify([through, now, filters.lure, filters.method, filters.status, filters.window, filters.q]))
+    .digest('hex')
   const snapshot = offset > 0 && snapshots.get(key)
   if (snapshot && offset < snapshot.starts.length - 1) {
     const page = readPage(snapshot, offset, limit)
