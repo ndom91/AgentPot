@@ -262,6 +262,11 @@ function Home() {
               </tbody>
             </table>
             {selected.sessionId && <SessionLink conversation={selected.sessionId} label="View full session" />}
+            {parseLure(selected.lure) && selected.lure !== 'unmatched' && (
+              <Link to="/evaluation" search={{ event: selected.id }} preload={false}>
+                Review event {selected.id} in Evaluation
+              </Link>
+            )}
             <h3 className="section-title">{related.length > 1 ? 'Recorded conversation' : 'Captured content'}</h3>
             {selected.lure === 'agent' && selected.correlation && (
               <p className="caption">Showing matching events on this page only.</p>

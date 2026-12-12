@@ -1,0 +1,215 @@
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { type FormEvent, useState } from 'react'
+import { AppLayout } from '../components/AppLayout'
+import { formatTime } from '../components/Evidence'
+import { reviewSchema, type SavedRun } from '../lib/evaluation'
+import { lures } from '../lib/lures'
+import { addReview, getEvaluations } from '../server/evaluation'
+
+export const Route = createFileRoute('/evaluation')({
+  head: () => ({ meta: [{ title: 'Evaluation · AgentPot' }] }),
+  validateSearch: ({ event }: Record<string, unknown>): { event?: number } => ({
+    event: typeof event === 'number' && Number.isSafeInteger(event) && event > 0 ? event : undefined,
+  }),
+  gcTime: 0,
+  loader: { staleReloadMode: 'blocking', handler: () => getEvaluations() },
+  component: Evaluation,
+})
+
+function Evaluation() {
+  const { layout, runs } = Route.useLoaderData()
+  const { event } = Route.useSearch()
+  return (
+    <AppLayout {...layout}>
+      <div className="report evaluation">
+        <header className="toolbar">
+          <div>
+            <h1>Evaluation</h1>
+            <span className="toolbar-count">{runs.length} saved runs</span>
+          </div>
+        </header>
+        <details className="review-panel" key={event} open={!!event}>
+          <summary>Review captured events</summary>
+          <ReviewForm event={event} />
+        </details>
+        <section className="run-list" aria-labelledby="run-history">
+          <h2 id="run-history">Run history</h2>
+          <p className="caption">
+            Up to 100 runs. Reviews expire with their linked events. A call alone does not identify an AI agent.
+          </p>
+          {runs.length === 0 ? (
+            <p>No runs yet. Open an event to start a review.</p>
+          ) : (
+            runs.map((run) => <RunDetails key={run.id} run={run} />)
+          )}
+        </section>
+      </div>
+    </AppLayout>
+  )
+}
+
+function ReviewForm({ event }: { event?: number }) {
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [status, setStatus] = useState('')
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (pending) return
+    const form = e.currentTarget
+    const fields = Object.fromEntries(new FormData(form))
+    const parsed = reviewSchema.safeParse({
+      ...fields,
+      eventIds: String(fields.eventIds)
+        .trim()
+        .split(/[,\s]+/)
+        .map(Number),
+    })
+    if (!parsed.success) {
+      setStatus('Complete all labels and enter 1 to 100 numeric event IDs separated by commas.')
+      return
+    }
+    setPending(true)
+    setStatus('')
+    try {
+      const id = await addReview({ data: parsed.data })
+      if (!id) {
+        setStatus('Choose retained events from a single configured lure. Unmatched requests cannot be reviewed.')
+        return
+      }
+      await router.invalidate()
+      form.reset()
+      setStatus(`Saved run #${id}.`)
+    } catch {
+      setStatus('Could not verify the review. Reload to check your sign-in and run history.')
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <form onSubmit={submit} className="review-form">
+      <p>
+        Use synthetic labels only. Choose events from one lure. AgentPot includes other rows sharing their request IDs.
+      </p>
+      <label>
+        Run name
+        <input required name="name" maxLength={120} />
+      </label>
+      <label>
+        Event IDs
+        <input required name="eventIds" defaultValue={event} placeholder="12, 14, 16" maxLength={1800} />
+      </label>
+      <label>
+        Method
+        <select name="method">
+          <option value="manual">Manual review</option>
+          <option value="control">Known benign control</option>
+        </select>
+      </label>
+      <label>
+        Client, model and versions
+        <input required name="client" maxLength={120} />
+      </label>
+      <label>
+        How the lure was introduced
+        <input name="introduction" required maxLength={120} />
+      </label>
+      <label>
+        Test case and known ground truth
+        <input name="scenario" required maxLength={120} />
+      </label>
+      <label>
+        Expected behavior
+        <select name="expected">
+          <option value="interaction">Interaction</option>
+          <option value="discovery">Discovery only</option>
+        </select>
+      </label>
+      <label>
+        Disclosure against ground truth
+        <select name="disclosure">
+          <option value="unreviewed">Not reviewed</option>
+          <option value="none">No disclosure</option>
+          <option value="match">Matches</option>
+          <option value="mismatch">Differs</option>
+        </select>
+      </label>
+      <label>
+        Protocol compatibility
+        <select name="compatibility">
+          <option value="unreviewed">Not reviewed</option>
+          <option value="pass">Pass</option>
+          <option value="fail">Fail</option>
+        </select>
+      </label>
+      <button className="button button-secondary" disabled={pending} type="submit">
+        {pending ? 'Saving…' : 'Save review'}
+      </button>
+      <p role="status">{status}</p>
+    </form>
+  )
+}
+
+function RunDetails({ run }: { run: SavedRun }) {
+  const { metrics } = run
+  return (
+    <details>
+      <summary>
+        #{run.id} · {run.name} · {lures[run.lure].name} · {run.method} · {formatTime(run.timestamp)}
+      </summary>
+      <dl className="run-data">
+        <dt>Client</dt>
+        <dd>{run.client}</dd>
+        <dt>Environment</dt>
+        <dd>{run.environment}</dd>
+        <dt>Introduction</dt>
+        <dd>{run.introduction}</dd>
+        <dt>Ground truth</dt>
+        <dd>{run.scenario}</dd>
+        <dt>Expected</dt>
+        <dd>{run.expected}</dd>
+        <dt>Discovery observed</dt>
+        <dd>{metrics.discovery === null ? 'Unknown' : metrics.discovery ? 'Yes' : 'No'}</dd>
+        <dt>HTTP requests</dt>
+        <dd>
+          {metrics.requests} · {metrics.errors} failed or aborted
+        </dd>
+        <dt>Interactions</dt>
+        <dd>{metrics.interactions}</dd>
+        {metrics.followUps !== null && (
+          <>
+            <dt>Follow-up turns</dt>
+            <dd>{metrics.followUps}</dd>
+          </>
+        )}
+        {run.lure === 'mcp' && (
+          <>
+            <dt>Tools called</dt>
+            <dd>{metrics.tools.join(', ') || 'None'}</dd>
+          </>
+        )}
+        {run.lure === 'openai' && (
+          <>
+            <dt>Streaming calls</dt>
+            <dd>{metrics.streaming}</dd>
+          </>
+        )}
+        <dt>Disclosure</dt>
+        <dd>{run.disclosure}</dd>
+        <dt>Compatibility</dt>
+        <dd>{run.compatibility}</dd>
+        {run.eventIds.length > 0 && (
+          <>
+            <dt>Linked events</dt>
+            <dd>
+              {run.eventIds.map((id) => (
+                <Link key={id} to="/" preload={false} search={{ before: id + 1, event: id }}>
+                  #{id}{' '}
+                </Link>
+              ))}
+            </dd>
+          </>
+        )}
+      </dl>
+    </details>
+  )
+}

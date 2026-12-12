@@ -113,9 +113,9 @@ function SidebarContent({
         <Link to="/lures" preload={false} onClick={onNavigate}>
           Lures
         </Link>
-        <span className="nav-unavailable">
-          Evaluation<span className="sr-only"> (not available yet)</span>
-        </span>
+        <Link to="/evaluation" search={{}} preload={false} onClick={onNavigate}>
+          Evaluation
+        </Link>
         <Link to="/retention" preload={false} onClick={onNavigate}>
           Retention
         </Link>
