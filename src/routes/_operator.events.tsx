@@ -4,17 +4,19 @@ import { createServerFn } from '@tanstack/react-start'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { ExportDialog } from '../components/Dialogs'
+import { MultiSelectFilter } from '../components/MultiSelectFilter'
 import { RequestPane } from '../components/RequestPane'
 import { RequestTable } from '../components/RequestTable'
 import { SkeletonRows, useDelayed } from '../components/Workspace'
 import { lureName, lureNames } from '../lib/event-search'
+import { ALL_SET_FILTER, isSetFilterActive, type SetFilter, setFilterIncludes } from '../lib/request-filters'
 import {
+  eventListFilters,
   keySelection,
   normalizeRequests,
   type RequestSearch,
   requestFilters,
   requestQuery,
-  statuses,
   windows,
 } from '../lib/requests'
 import '../requests.css'
@@ -63,7 +65,7 @@ function listQuery(filters: RequestSearch, pages = 1) {
 export const Route = createFileRoute('/_operator/events')({
   head: () => ({ meta: [{ title: 'Events · AgentPot' }] }),
   validateSearch: normalizeRequests,
-  loaderDeps: ({ search }) => requestFilters.parse(search),
+  loaderDeps: ({ search }) => eventListFilters(search),
   gcTime: 0,
   shouldReload: false,
   loader: async ({ context, deps, location }) => {
@@ -72,6 +74,14 @@ export const Route = createFileRoute('/_operator/events')({
   },
   component: Events,
 })
+
+const lureOptions = Object.entries(lureNames).map(([value, label]) => ({ value, label }))
+function selection(filter?: SetFilter, legacy?: string): SetFilter {
+  return filter ?? (legacy ? { mode: 'include', values: [legacy] } : ALL_SET_FILTER)
+}
+function options(values: string[], filter: SetFilter) {
+  return [...new Set([...values, ...filter.values])].sort().map((value) => ({ value, label: value }))
+}
 
 function Events() {
   const navigate = Route.useNavigate()
@@ -102,6 +112,16 @@ function Events() {
   const loadedKey = detail.isPlaceholderData ? undefined : selected?.key
   const selectedKey = inspecting ? (loadedKey ?? search.request ?? selected?.key) : (highlight ?? search.request)
   const { lure, method, status, q, window: period } = search
+  const lures = selection(filters.lures, lure)
+  const methods = selection(filters.methods, method)
+  const statuses =
+    status && status !== 'rpc'
+      ? { mode: 'include' as const, values: data.statuses.filter((code) => code.startsWith(status[0])) }
+      : selection(filters.statuses, status)
+  const statusOptions = options(data.statuses, statuses).map(({ value }) => ({
+    value,
+    label: value === 'rpc' ? 'JSON-RPC error' : value === 'none' ? 'No status' : value,
+  }))
   const change = (patch: RequestSearch) => {
     setHighlight(undefined)
     void navigate({ search: { ...filters, ...patch } })
@@ -127,7 +147,7 @@ function Events() {
     function handle(e: KeyboardEvent) {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return
       const target = e.target as HTMLElement
-      if (target.closest('input,select,textarea,[contenteditable]')) return
+      if (target.closest('input,select,textarea,[contenteditable],.multi-popup,.multi-trigger')) return
       if (e.key === 'Enter' && target.closest('button,a,summary')) return
       const focused = target.closest<HTMLTableRowElement>('.request-row')
       const index = focused
@@ -148,12 +168,14 @@ function Events() {
     filters.peer ||
     filters.from ||
     filters.until ||
-    lure ||
+    isSetFilterActive(lures) ||
     q ||
-    method ||
-    status ||
+    isSetFilterActive(methods) ||
+    statuses.mode !== 'exclude' ||
+    statuses.values.length !== 1 ||
+    statuses.values[0] !== '404' ||
     (period && period !== '24h')
-  const showSession = !lure || lure === 'mcp'
+  const showSession = setFilterIncludes(lures, 'mcp')
   return (
     <div className="requests">
       <header className="toolbar">
@@ -166,26 +188,28 @@ function Events() {
         </div>
         <div className="request-filters">
           <Search value={q ?? ''} onSearch={(value) => change({ q: value || undefined })} />
-          <Filter
-            label="Lure"
-            options={{ '': 'All lures', ...lureNames }}
-            value={lure}
-            onChange={(v) => change({ lure: v as RequestSearch['lure'], lureId: undefined })}
+          <MultiSelectFilter
+            aria-label="Lure"
+            noun="lures"
+            options={lureOptions}
+            value={lures}
+            onChange={(v) =>
+              change({ lures: isSetFilterActive(v) ? v : undefined, lure: undefined, lureId: undefined })
+            }
           />
-          <Filter
-            label="Method"
-            options={{
-              '': 'Any',
-              ...Object.fromEntries([...data.methods, ...(method ? [method] : [])].map((m) => [m, m])),
-            }}
-            value={method}
-            onChange={(v) => change({ method: v })}
+          <MultiSelectFilter
+            aria-label="Method"
+            noun="methods"
+            options={options(data.methods, methods)}
+            value={methods}
+            onChange={(v) => change({ methods: isSetFilterActive(v) ? v : undefined, method: undefined })}
           />
-          <Filter
-            label="Status"
-            options={{ '': 'Any', ...statuses }}
-            value={status}
-            onChange={(v) => change({ status: v as RequestSearch['status'] })}
+          <MultiSelectFilter
+            aria-label="Status"
+            noun="statuses"
+            options={statusOptions}
+            value={statuses}
+            onChange={(v) => change({ statuses: v, status: undefined })}
           />
           <Filter
             label="Window"

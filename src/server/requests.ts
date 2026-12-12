@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { setFilterIncludes } from '../lib/request-filters'
 import { interval, type RequestSearch } from '../lib/requests'
 import { maxRetainedEvents } from '../lib/retention'
 import { database, mcpRequests } from './database'
@@ -109,7 +110,15 @@ function describe({ raw, meta, ...group }: Group) {
   return { ...group, route, method, session, result, rpcError: facts.rpcError ?? null, events, facts }
 }
 type RequestRecord = ReturnType<typeof describe>
+function statusKey(row: RequestRecord) {
+  if (row.status === 404) return '404'
+  return row.rpcError !== null ? 'rpc' : String(row.status ?? 'none')
+}
+
 function matches(row: RequestRecord, filters: RequestSearch) {
+  if (filters.lures && !setFilterIncludes(filters.lures, row.lure)) return false
+  if (filters.methods && !setFilterIncludes(filters.methods, row.method)) return false
+  if (filters.statuses && !setFilterIncludes(filters.statuses, statusKey(row))) return false
   if (filters.lureId && filters.lureId !== row.lureId) return false
   if (filters.peer && row.peer !== filters.peer) return false
   if (filters.from && row.timestamp < filters.from) return false
@@ -219,6 +228,7 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
   const offset = cursor?.offset ?? 0
   const rows: RequestRow[] = []
   const methods = new Set<string>()
+  const statuses = new Set<string>(['200', '404', 'rpc'])
   const days: Record<string, number> = {}
   const same: { peer?: string; route?: string; session?: string } = {}
   let count = 0
@@ -234,6 +244,9 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
         filters.lureId,
         filters.method,
         filters.status,
+        filters.lures,
+        filters.methods,
+        filters.statuses,
         filters.window,
         filters.q,
         filters.peer,
@@ -251,6 +264,7 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
   const starts: number[] = []
   for (const row of scan(filters, now, through)) {
     methods.add(row.method)
+    statuses.add(statusKey(row))
     if (!matches(row, filters)) continue
     const day = row.timestamp.slice(0, 10)
     days[day] = (days[day] ?? 0) + 1
@@ -276,7 +290,18 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
     snapshots.set(key, { ids: Float64Array.from(ids), starts: Uint32Array.from(starts) })
     if (snapshots.size > 4) snapshots.delete(snapshots.keys().next().value as string)
   }
-  return { rows, days, count, rawCount, same, methods: [...methods].sort(), now, through, offset }
+  return {
+    rows,
+    days,
+    count,
+    rawCount,
+    same,
+    methods: [...methods].sort(),
+    statuses: [...statuses].sort(),
+    now,
+    through,
+    offset,
+  }
 }
 
 export function* exportRequests(

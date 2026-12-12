@@ -4,6 +4,8 @@
 
 ## Follow a request
 
+Events hides HTTP `404` requests by default. Check **404** in **Status** to include them, or choose **only** beside it to see just those requests. Search within Lure, Method or Status to narrow the options; **all** and **none** apply to the visible matches. **Clear** restores the defaults. Exports follow the current filters.
+
 1. Send a [sample request](./lures.md#send-a-request) to a live lure. **Test** mode doesn't record traffic.
 2. In **Events**, select the request and expand **Underlying events**.
 3. For a conversation, choose **View full session** to read the retained turns.

@@ -20,7 +20,15 @@ export const Route = createFileRoute('/api/export')({
         ) {
           return new Response('Invalid export filter', { status: 400, headers })
         }
-        const filters = requestFilters.safeParse(Object.fromEntries(params))
+        const input: Record<string, unknown> = Object.fromEntries(params)
+        try {
+          for (const key of ['lures', 'methods', 'statuses']) {
+            if (params.has(key)) input[key] = JSON.parse(params.get(key) ?? '')
+          }
+        } catch {
+          return new Response('Invalid export filter', { status: 400, headers })
+        }
+        const filters = requestFilters.safeParse(input)
         const now = Number(params.get('at') ?? Date.now())
         const through = Number(params.get('through') ?? Number.MAX_SAFE_INTEGER)
         if (

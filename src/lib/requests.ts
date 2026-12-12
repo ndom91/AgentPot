@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import { normalizeEventSearch } from './event-search'
+import { ALL_SET_FILTER, DEFAULT_STATUS, setFilter } from './request-filters'
 
 export const windows = { '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days', all: 'All retained' }
-export const statuses = { '2xx': '2xx', '4xx': '4xx', '5xx': '5xx', rpc: 'JSON-RPC error' }
 export const requestFilters = z.object({
+  lures: setFilter.optional(),
+  methods: setFilter.optional(),
+  statuses: setFilter.optional(),
   lureId: z.string().min(1).max(80).optional(),
   peer: z.string().min(1).max(256).optional(),
   from: z.iso.datetime().optional(),
@@ -21,6 +24,15 @@ export const requestQuery = requestFilters.extend({
   closed: z.boolean().optional(),
 })
 export type RequestSearch = z.infer<typeof requestQuery> & { before?: number; after?: number }
+
+export function eventListFilters(search: RequestSearch) {
+  const filters = requestFilters.parse(search)
+  // Direct evidence links must still resolve even when the target is a 404.
+  if (!filters.status && !filters.statuses)
+    filters.statuses = search.event || search.request ? ALL_SET_FILTER : DEFAULT_STATUS
+  return filters
+}
+
 export function normalizeRequests(input: Record<string, unknown>): RequestSearch {
   const legacy = normalizeEventSearch(input)
   const result: RequestSearch = { ...legacy }

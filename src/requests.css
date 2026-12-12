@@ -37,16 +37,38 @@
   width: 112px;
   text-overflow: ellipsis;
 }
-.request-filters .ap-filter:where(:nth-of-type(2)) select {
-  width: 128px;
+.request-filters .multi-trigger {
+  width: 202px;
+  max-width: 100%;
+  padding-right: 28px;
 }
-.request-filters .ap-filter:where(:nth-of-type(1)) select {
-  width: 128px;
+.multi-popup input {
+  min-height: 28px;
+  padding-left: 24px;
+  background: var(--bg-100);
+}
+.multi-popup button {
+  color: var(--accent-text);
+}
+.multi-popup button:where(:disabled) {
+  color: var(--fg-400);
+}
+.multi-check {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line-300);
+  border-radius: 3px;
+}
+[aria-selected="true"] > .multi-check {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .request-filters .button-ghost:disabled {
   visibility: hidden;
 }
 .request-filters > .button-secondary {
+  margin-left: auto;
   min-width: 116px;
 }
 .request-filters [data-active="true"],
@@ -313,6 +335,11 @@
   .request-filters .ap-filter select {
     flex: 1;
     width: 0;
+  }
+  .request-filters .multi-trigger {
+    width: 100%;
+    gap: 5px;
+    padding-inline: 8px 22px;
   }
   .request-strip {
     padding: 6px 12px;

@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { beforeEach, expect, it } from 'vitest'
 import { limits } from '../lib/lures'
-import { interval, keySelection } from '../lib/requests'
+import { eventListFilters, interval, keySelection } from '../lib/requests'
 import { database } from './database'
 import { createDecoyServer } from './decoy.mjs'
 import { recordEvent } from './events.mjs'
@@ -60,6 +60,34 @@ it('keeps individual turns, streaming chunk counts, rejections and unrouted requ
     server.close()
     server.closeAllConnections()
   }
+})
+
+it('filters 404s by default without losing other errors, direct links or matching exports', () => {
+  for (const status of [200, 404, 405, 500]) {
+    recordEvent({
+      requestId: `r${status}`,
+      source: 'loopback',
+      lure: 'agent',
+      operation: 'http_request',
+      httpMethod: status === 200 ? 'POST' : 'GET',
+      httpPath: '/',
+      httpStatus: status,
+    })
+  }
+  const defaults = eventListFilters({})
+  const page = queryRequests(defaults)
+  expect(page.statuses).toContain('404')
+  expect(page.rows.map((r) => r.status)).toEqual([500, 405, 200])
+  expect([...exportRequests(defaults, false)].map((r) => r.status)).toEqual([500, 405, 200])
+  expect(queryRequestDetail({ ...defaults, request: 'r404' })).toBeNull()
+  expect(queryRequestDetail({ ...eventListFilters({ request: 'r404' }), request: 'r404' }).status).toBe(404)
+  const selected = eventListFilters({
+    lures: { mode: 'exclude', values: ['unmatched', 'mcp'] },
+    methods: { mode: 'include', values: ['GET'] },
+    statuses: { mode: 'include', values: ['200', '404', '405'] },
+  })
+  expect(queryRequests(selected).rows.map((r) => r.status)).toEqual([405, 404])
+  expect(queryRequests({ ...selected, methods: { mode: 'include', values: [] } }).count).toBe(0)
 })
 
 it('groups interleaved rows only by request ID and resolves legacy event links and searches', () => {

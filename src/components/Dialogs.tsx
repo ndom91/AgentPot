@@ -9,7 +9,7 @@ export function ExportDialog({
   params,
 }: {
   count: number
-  params: Record<string, string | number | undefined>
+  params: Record<string, string | number | object | undefined>
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const session = !!params.conversation
@@ -30,7 +30,15 @@ export function ExportDialog({
           </h2>
           <p>Exports include visitor-supplied text and may contain secrets that redaction missed.</p>
           {Object.entries(params).map(
-            ([key, value]) => value !== undefined && <input key={key} type="hidden" name={key} value={value} />,
+            ([key, value]) =>
+              value !== undefined && (
+                <input
+                  key={key}
+                  type="hidden"
+                  name={key}
+                  value={typeof value === 'object' ? JSON.stringify(value) : value}
+                />
+              ),
           )}
           <label>
             Format
