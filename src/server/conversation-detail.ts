@@ -60,14 +60,14 @@ function evidence(row: Message) {
   return { visitor: null, decoy: null }
 }
 
-function transcript(rows: Message[]) {
+function transcript(rows: Message[], steps: readonly { name: string; topics?: string }[] = lures.agent.script) {
   const turns: Turn[] = []
   const mentions = new Map<string, Mention>()
   const replies: { step: string; ms: number }[] = []
-  const script = lures.agent.script.map((step) => ({
-    id: step.id,
+  const script = steps.map((step, i) => ({
+    id: `q${i + 1}`,
     name: step.name,
-    topics: 'topics' in step ? step.topics : step.name.toLowerCase(),
+    topics: step.topics ?? step.name.toLowerCase(),
     status: 'not reached' as 'not reached' | 'asked' | 'answered',
   }))
   for (const [index, row] of rows.entries()) {
@@ -121,7 +121,11 @@ function scope(key: string) {
       .prepare(`SELECT json_extract(request_meta,'$.session') AS session FROM events WHERE ${mcpRequests} AND id=?`)
       .get(Number(mcp[1]))?.session
     if (typeof id !== 'string') return null
-    return { lure: 'mcp' as const, id, sql: `${mcpRequests} AND json_extract(request_meta,'$.session')=?` }
+    return {
+      lure: 'mcp' as const,
+      id,
+      sql: `${mcpRequests} AND json_extract(request_meta,'$.session')=? AND lure_id IS (SELECT lure_id FROM events WHERE id=${Number(mcp[1])})`,
+    }
   }
   return { lure: 'agent' as const, id: key, sql: `${sessionMessages} AND correlation=?` }
 }
@@ -213,8 +217,19 @@ function readConversation(key: string, q: string, now: number, page: number) {
   const first = rows[0]
   const last = rows.at(-1)?.sent ?? summary.last
   const lifecycle =
-    lure === 'agent' ? db.prepare('SELECT expires FROM conversations WHERE conversation_id=?').get(id) : undefined
-  const expires = !lifecycle || lifecycle.expires === null ? null : Date.parse(last) + lures.agent.idleMinutes * 60000
+    lure === 'agent'
+      ? db.prepare('SELECT expires,script_json FROM conversations WHERE conversation_id=?').get(id)
+      : undefined
+  const identity = db
+    .prepare(
+      `SELECT lure_name||CASE WHEN lure_id IN (SELECT id FROM lures) THEN '' ELSE ' (deleted)' END AS label,http_path FROM events WHERE id IN (SELECT value FROM json_each(?)) ORDER BY http_path IS NULL,id LIMIT 1`,
+    )
+    .get(session.ids)
+  const config = lifecycle?.script_json
+    ? (JSON.parse(String(lifecycle.script_json)) as { idleMinutes: number; script: { name: string }[] })
+    : undefined
+  const idleMinutes = config?.idleMinutes ?? lures.agent.idleMinutes
+  const expires = !lifecycle || lifecycle.expires === null ? null : Date.parse(last) + idleMinutes * 60000
   const state =
     lure === 'mcp'
       ? 'Stateless'
@@ -236,12 +251,14 @@ function readConversation(key: string, q: string, now: number, page: number) {
     headers,
     expires,
     state,
-    mount: lure === 'agent' ? endpoints.message.path : endpoints.request.path,
+    label: String(identity?.label ?? lures[lure].name),
+    idleMinutes,
+    mount: String(identity?.http_path ?? (lure === 'agent' ? endpoints.message.path : endpoints.request.path)),
     found: first?.discovery
       ? { path: first.path, ms: Date.parse(first.timestamp) - Date.parse(first.discovery) }
       : null,
-    ...transcript(rows),
-    requests: lure === 'mcp' ? sessionRequests(id, page) : [],
+    ...transcript(rows, config?.script),
+    requests: lure === 'mcp' ? sessionRequests(id, page, Number(key.slice(4))) : [],
     nearby: nearbyActivity(peer, lure, summary.started, last),
     position: sessionPosition(key, q) ?? null,
     runs: session.runs,

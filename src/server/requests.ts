@@ -29,6 +29,8 @@ type Group = {
   key: string
   timestamp: string
   lure: string
+  lureId: string | null
+  label: string | null
   peer: string
   verb: string | null
   path: string | null
@@ -47,6 +49,7 @@ type Raw = Pick<Event, 'operation' | 'id' | 'timestamp' | 'detail' | 'correlatio
 function grouped(where: string) {
   return `SELECT coalesce(nullif(request_id,''),'event-'||id) AS key, request_id AS requestId,
   min(timestamp) AS timestamp, min(id) AS firstId, lure, source AS peer,
+  lure_id AS lureId,lure_name||CASE WHEN lure_id IN (SELECT id FROM lures) THEN '' ELSE ' (deleted)' END AS label,
   max(http_method) AS verb,max(http_path) AS path,max(http_status) AS status,
   max(request_bytes) AS bytesIn,max(response_bytes) AS bytesOut,max(duration_ms) AS duration,
   max(http_outcome) AS outcome,max(request_meta) AS meta,
@@ -105,6 +108,7 @@ function describe({ raw, meta, ...group }: Group) {
 }
 type RequestRecord = ReturnType<typeof describe>
 function matches(row: RequestRecord, filters: RequestSearch) {
+  if (filters.lureId && filters.lureId !== row.lureId) return false
   if (filters.peer && row.peer !== filters.peer) return false
   const recorded = row.events.find((event) => event.operation === 'http_request')?.timestamp
   if (filters.from && (!recorded || recorded < filters.from)) return false
@@ -147,18 +151,20 @@ function detail(row: RequestRecord) {
   const first =
     row.lure === 'mcp' && row.facts.session
       ? database()
-          .prepare(`SELECT min(id) AS id FROM events WHERE ${mcpRequests} AND json_extract(request_meta,'$.session')=?`)
-          .get(row.facts.session)?.id
+          .prepare(
+            `SELECT min(id) AS id FROM events WHERE ${mcpRequests} AND json_extract(request_meta,'$.session')=? AND lure_id IS ?`,
+          )
+          .get(row.facts.session, row.lureId)?.id
       : null
   return { ...row, events: rawEvents(row), mcpKey: first ? `mcp-${first}` : null }
 }
 export type RequestDetail = ReturnType<typeof detail>
-export function sessionRequests(session: string, page: number) {
+export function sessionRequests(session: string, page: number, anchor: number) {
   const where = `lure='mcp' AND request_id IN (SELECT request_id FROM events WHERE ${mcpRequests}
-    AND json_extract(request_meta,'$.session')=? ORDER BY timestamp DESC,id DESC LIMIT 50 OFFSET ?)`
+    AND json_extract(request_meta,'$.session')=? AND lure_id IS (SELECT lure_id FROM events WHERE id=?) ORDER BY timestamp DESC,id DESC LIMIT 50 OFFSET ?)`
   return database()
     .prepare(grouped(where))
-    .all(session, (page - 1) * 50)
+    .all(session, anchor, (page - 1) * 50)
     .map((entry) => {
       const { firstId, method, result, status, rpcError, timestamp, bytesIn, bytesOut, duration } = describe(
         entry as Group,
@@ -224,6 +230,7 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
         through,
         now,
         filters.lure,
+        filters.lureId,
         filters.method,
         filters.status,
         filters.window,

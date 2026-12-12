@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { migrateLures } from './lure-store.ts'
 import { backfillTurns } from './mentions.ts'
 import { preparePrivateDatabase } from './private-db.ts'
 import { migrateRetention } from './retention-store.ts'
@@ -8,8 +9,8 @@ export const baseColumns = `id, timestamp, lure, operation, source, correlation,
   http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id`
 export const sessionMessages = `lure = 'agent' AND operation = 'message' AND correlation <> ''`
 export const mcpRequests = `lure='mcp' AND operation='http_request' AND json_extract(request_meta,'$.session') <> ''`
-export const sessionEntries = `SELECT id,lure,correlation,source,timestamp FROM events WHERE ${sessionMessages}
- UNION ALL SELECT id,lure,json_extract(request_meta,'$.session'),source,timestamp FROM events WHERE ${mcpRequests}`
+export const sessionEntries = `SELECT id,lure,lure_id AS instance,lure_name,correlation,source,timestamp FROM events WHERE ${sessionMessages}
+ UNION ALL SELECT id,lure,lure_id,lure_name,json_extract(request_meta,'$.session'),source,timestamp FROM events WHERE ${mcpRequests}`
 let db: DatabaseSync | undefined
 
 export function database() {
@@ -78,6 +79,7 @@ export function database() {
     CREATE INDEX IF NOT EXISTS mcp_sessions ON events(json_extract(request_meta,'$.session'))
       WHERE lure='mcp' AND operation='http_request';`)
     backfillTurns(store)
+    migrateLures(store)
     store.exec('COMMIT')
   } catch (error) {
     store.close()

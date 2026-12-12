@@ -39,6 +39,8 @@ export function insertEvent(
     requestId = null,
     requestMeta,
     discoveryId,
+    lureId,
+    lureName,
   },
 ) {
   let text = null
@@ -59,8 +61,8 @@ export function insertEvent(
     .prepare(
       `INSERT INTO events (timestamp, lure, operation, source, correlation, detail, evidence, capture_status,
         http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id,
-        visitor_field, stored_bytes, dropped_string_bytes, dropped_json_bytes, depth_limited, request_meta)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        visitor_field, stored_bytes, dropped_string_bytes, dropped_json_bytes, depth_limited, request_meta,lure_id,lure_name)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?,?)`,
     )
     .run(
       new Date().toISOString(),
@@ -87,6 +89,8 @@ export function insertEvent(
       capture?.droppedJsonBytes ?? null,
       capture ? Number(capture.depthLimited) : null,
       requestMeta ? JSON.stringify(requestMeta) : null,
+      lureId ?? (lure === 'unmatched' ? null : lure),
+      lureName ?? null,
     )
   if (lure === 'agent' && operation === 'message') {
     const step = /^question (\d+)$/.exec(detail)?.[1]

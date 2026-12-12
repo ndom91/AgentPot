@@ -187,7 +187,7 @@ process.env.AGENTPOT_DB = ':memory:'
 process.env.AGENTPOT_CAPTURE = 'content'
 const results = []
 for (const lure of Object.keys(services)) {
-  process.env.AGENTPOT_LURES = lure
+  process.env.AGENTPOT_LURES = 'agent,openai,mcp'
   const server = createDecoyServer()
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')

@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { type Http, template } from '../lib/lure-config.ts'
 import { lures } from '../lib/lures.ts'
 import { database, sessionEntries, sessionMessages, writeTransaction } from './database.ts'
 import { type EventEvidence, insertEvent } from './events.mjs'
+import { turn } from './lure-handler.ts'
 
 export type HttpSession = {
+  label: string | null
   key: string
   lure: 'agent' | 'mcp'
   state: 'Active' | 'Completed' | 'Expired' | 'Unknown'
@@ -24,25 +27,34 @@ export function advanceConversation(
   source: string,
   requestId: string,
   discoveryId?: number,
+  active = { id: 'agent', name: 'Customer Support', version: 1, config: template('http', true).config as Http },
 ) {
-  const { script, closing, idleMinutes, maxSessions } = lures.agent
+  const { maxSessions } = lures.agent
   return writeTransaction((store) => {
+    let { config, version } = active
     const now = Date.now()
     let index = 0
     if (existing !== undefined) {
       const state =
         typeof existing === 'string' &&
-        store.prepare('SELECT turn FROM conversations WHERE conversation_id=? AND expires>?').get(existing, now)
+        store
+          .prepare(
+            'SELECT turn,script_version,script_json FROM conversations WHERE conversation_id=? AND lure_id=? AND (expires>? OR expires IS NULL)',
+          )
+          .get(existing, active.id, now)
       if (!state) return { status: 400, body: { error: 'Unknown conversation' } }
       index = Number(state.turn)
+      config = JSON.parse(String(state.script_json))
+      version = Number(state.script_version)
     } else if (
       Number(store.prepare('SELECT count(*) AS n FROM conversations WHERE expires>?').get(now)?.n) >= maxSessions
     ) {
       return { status: 503, body: { error: 'Service unavailable' } }
     }
     const id = typeof existing === 'string' ? existing : randomUUID()
-    const done = index >= script.length
-    const response = script[index]?.question ?? closing
+    const result = turn(config, index, id, message)
+    if (!result.body.step) return result
+    const { done, reply: response, step } = result.body
     if (index)
       store
         .prepare(
@@ -51,32 +63,44 @@ export function advanceConversation(
         .run(id)
     const eventId = insertEvent(store, {
       lure: 'agent',
+      lureId: active.id,
+      lureName: active.name,
       operation: 'message',
       source,
       requestId,
       correlation: id,
-      detail: done ? 'completed' : `question ${index + 1}`,
+      detail: done ? 'completed' : step === 'intro' ? 'intro' : `question ${step.slice(1)}`,
       evidence: { visitor_message: message ?? null, response },
       discoveryId: index === 0 ? discoveryId : undefined,
     })
     store
-      .prepare('INSERT OR REPLACE INTO conversations(conversation_id,last_event,turn,expires) VALUES (?,?,?,?)')
-      .run(id, eventId, index + 1, done ? null : now + idleMinutes * 60000)
-    return { status: 200, body: { conversation_id: id, message: response, completed: done } }
+      .prepare(
+        'INSERT OR REPLACE INTO conversations(conversation_id,last_event,turn,expires,lure_id,script_version,script_json) VALUES (?,?,?,?,?,?,?)',
+      )
+      .run(
+        id,
+        eventId,
+        index + 1,
+        done ? null : now + config.idleMinutes * 60000,
+        active.id,
+        version,
+        JSON.stringify(config),
+      )
+    return result
   })
 }
 
-function sessionList(q: string) {
+function sessionList(q: string, lureId?: string) {
   // Match peers after grouping so a source filter never shortens a conversation.
   const peer = q ? 'min(CASE WHEN instr(lower(source), lower(?)) THEN source END)' : 'NULL'
   const filter = q ? 'HAVING matchedPeer IS NOT NULL OR instr(lower(correlation), lower(?))' : ''
   return {
-    sql: `SELECT lure,correlation,case when lure='mcp' then 'mcp-'||min(id) else correlation end as key,
+    sql: `SELECT lure,correlation,lure_name||CASE WHEN instance IN (SELECT id FROM lures) THEN '' ELSE ' (deleted)' END AS label,case when lure='mcp' then 'mcp-'||min(id) else correlation end as key,
     ${peer} AS matchedPeer, min(source) AS source, count(DISTINCT source) AS sources,
     min(timestamp) AS firstActivity, max(timestamp) AS lastActivity, max(id) AS latestId,count(*) AS messages, ${lifecycle} AS state
     FROM (${sessionEntries}) LEFT JOIN conversations ON lure='agent' AND correlation=conversation_id
-    GROUP BY lure,correlation ${filter}`,
-    args: [...(q ? [q] : []), Date.now(), ...(q ? [q] : [])],
+    ${lureId ? 'WHERE instance=?' : ''} GROUP BY lure,instance,correlation ${filter}`,
+    args: [...(q ? [q] : []), Date.now(), ...(lureId ? [lureId] : []), ...(q ? [q] : [])],
   }
 }
 const ordering = 'ORDER BY lastActivity DESC, latestId DESC'
@@ -87,8 +111,8 @@ export function sessionPosition(key: string, q = '') {
     lag(key) over w as previous,lead(key) over w as next FROM (${sql}) WINDOW w AS (${ordering})) WHERE key=?`)
     .get(...args, key) as { position: number; total: number; previous: string | null; next: string | null } | undefined
 }
-export function querySessions({ page = 1, q = '' } = {}) {
-  const { sql, args } = sessionList(q)
+export function querySessions({ page = 1, q = '', lureId }: { page?: number; q?: string; lureId?: string } = {}) {
+  const { sql, args } = sessionList(q, lureId)
   const sessions = database()
     .prepare(`${sql} ${ordering} LIMIT ? OFFSET ?`)
     .all(...args, sessionPageSize + 1, (page - 1) * sessionPageSize) as HttpSession[]

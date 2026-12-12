@@ -54,8 +54,10 @@ it('runs discovery controls and synthetic interactions in isolation and respects
     expect(fixture('openai').streaming).toBe(1)
     expect(fixture('mcp').tools).toEqual(['review_task'])
     expect(queryEvents().total).toBe(initial)
-    process.env.AGENTPOT_LURES = 'agent'
+    const { database } = await import('./database')
+    database().exec("UPDATE lures SET enabled=0 WHERE kind!='http'")
     expect(await runSuite()).toHaveLength(2)
+    database().exec('UPDATE lures SET enabled=1')
     const change = { kind: 'all' }
     const preview = changeRetention(change)
     expect(preview.removedRuns).toBe(8)

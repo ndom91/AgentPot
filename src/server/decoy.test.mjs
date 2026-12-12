@@ -74,17 +74,15 @@ describe('decoy protocols', () => {
     })
     expect(countEvents()).toBe(count)
   })
-  it('only serves configured lures and rejects unknown configuration', async () => {
+  it('ignores later environment changes once the registry exists', async () => {
     const previous = process.env.AGENTPOT_LURES
     try {
       process.env.AGENTPOT_LURES = 'unknown'
-      expect(() => createDecoyServer()).toThrow('AGENTPOT_LURES')
-      process.env.AGENTPOT_LURES = 'openai'
       const limited = createDecoyServer()
       await new Promise((resolve) => limited.listen(0, '127.0.0.1', resolve))
       try {
         const base = `http://127.0.0.1:${limited.address().port}`
-        expect((await fetch(`${base}/`)).status).toBe(404)
+        expect((await fetch(`${base}/`)).status).toBe(200)
         expect((await fetch(`${base}/v1/models`)).status).toBe(200)
       } finally {
         limited.close()

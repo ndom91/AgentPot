@@ -194,7 +194,7 @@ const Row = memo(function Row({
         </button>
       </td>
       <td className="muted">{row.since === null ? '—' : `+${row.since} ms`}</td>
-      {!lure && <td title={lureName(row.lure)}>{lureName(row.lure)}</td>}
+      {!lure && <td title={row.label ?? lureName(row.lure)}>{row.label ?? lureName(row.lure)}</td>}
       <th scope="row" title={row.method}>
         {row.method}
       </th>

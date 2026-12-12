@@ -35,7 +35,7 @@ function Summary({ data: d }: { data: Conversation }) {
   const reached = d.script.filter((s) => s.status !== 'not reached').at(-1)
   return (
     <dl className="session-summary">
-      <Fact label="Lure" value={lures[d.lure].name} note={d.mount} />
+      <Fact label="Lure" value={d.label} note={d.mount} />
       <Fact
         label="Started"
         value={d.started.slice(11, 23)}
@@ -160,7 +160,7 @@ function Transcript({ data: d }: { data: Conversation }) {
             <li className="turn-end">
               <time dateTime={new Date(d.expires).toISOString()}>{clock(new Date(d.expires).toISOString())}</time>
               <p>
-                Conversation expired after {lures.agent.idleMinutes} min
+                Conversation expired after {d.idleMinutes} min
                 {unanswered ? ` with no reply to ${unanswered.id}` : ' of inactivity'}.
               </p>
             </li>

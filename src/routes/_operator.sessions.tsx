@@ -4,7 +4,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { formatTime } from '../components/Evidence'
 import { TextLink } from '../components/TextLink'
 
-type SessionSearch = { page?: number; conversation?: string; q?: string }
+type SessionSearch = { page?: number; conversation?: string; q?: string; lureId?: string }
 const searchLimit = 128
 
 function pageNumber(page: unknown) {
@@ -14,7 +14,11 @@ function pageNumber(page: unknown) {
 function sessionSearch(input: Record<string, unknown>): SessionSearch {
   const { conversation } = input
   const q = typeof input.q === 'string' ? input.q.trim().slice(0, searchLimit) || undefined : undefined
-  const list = { page: pageNumber(input.page), q }
+  const list = {
+    page: pageNumber(input.page),
+    q,
+    lureId: typeof input.lureId === 'string' ? input.lureId.slice(0, 80) : undefined,
+  }
   if (typeof conversation !== 'string' || !conversation || conversation.length > 128) return list
   return { ...list, conversation }
 }
@@ -79,7 +83,7 @@ function SessionList() {
           onSubmit={(event) => {
             event.preventDefault()
             const value = new FormData(event.currentTarget).get('q')
-            void navigate({ search: { q: String(value ?? '').trim() || undefined } })
+            void navigate({ search: { lureId: search.lureId, q: String(value ?? '').trim() || undefined } })
           }}
         >
           <input
@@ -94,7 +98,7 @@ function SessionList() {
           <button type="submit" className="button button-secondary">
             Search
           </button>
-          {q && (
+          {(q || search.lureId) && (
             <Link className="button button-ghost" to="/sessions" preload={false} search={{}}>
               Clear
             </Link>
@@ -144,7 +148,7 @@ function SessionList() {
                     preload={false}
                     search={{ page: search.page, q }}
                   >
-                    {row.lure === 'mcp' ? 'MCP · ' : ''}
+                    {row.label ? `${row.label} · ` : row.lure === 'mcp' ? 'MCP · ' : ''}
                     {row.correlation}
                   </TextLink>
                 </th>
@@ -164,12 +168,12 @@ function SessionList() {
       {sessions.length > 0 && (page > 1 || hasMore) && (
         <nav className="pagination" aria-label="Session pages">
           {page > 1 && (
-            <Link className="button button-secondary" to="/sessions" search={{ page: page - 1, q }}>
+            <Link className="button button-secondary" to="/sessions" search={{ ...search, page: page - 1 }}>
               Newer sessions
             </Link>
           )}
           {hasMore && (
-            <Link className="button button-secondary" to="/sessions" search={{ page: page + 1, q }}>
+            <Link className="button button-secondary" to="/sessions" search={{ ...search, page: page + 1 }}>
               Older sessions
             </Link>
           )}

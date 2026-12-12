@@ -38,6 +38,8 @@ export function insertEvent(
     detail: string
     evidence: unknown
     discoveryId?: number
+    lureId?: string
+    lureName?: string
   },
 ): number | bigint
 export type EventEvidence = Pick<Event, 'id' | 'timestamp' | 'lure' | 'capture_status' | 'evidence'>

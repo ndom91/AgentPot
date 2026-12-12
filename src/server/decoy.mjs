@@ -1,19 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { z } from 'zod'
 import { heartbeatInterval, purgeInterval } from '../lib/listener.ts'
-import { discoveryPath, enabledLures, endpoints, limits, lures } from '../lib/lures.ts'
+import { family, routes } from '../lib/lure-config.ts'
+import { limits } from '../lib/lures.ts'
 import { advanceConversation } from './conversations.ts'
+import { database } from './database.ts'
 import { cleanupEvents, heartbeat, listenerStopped, recordEvent } from './events.mjs'
+import { chunks, handleProtocol } from './lure-handler.ts'
+import { readLures } from './lure-store.ts'
 
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
 // Cookies are scoped by hostname, not port. Keep the console on IPv4 loopback.
 const host = '::1'
 const { maxBody } = limits
-const { model, checks, reply: defaultReply } = lures.openai
-const { tool } = lures.mcp
 let lastError = null
 
 function reportError(reason) {
@@ -23,7 +22,7 @@ function reportError(reason) {
 
 function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-  res.end(JSON.stringify(value))
+  res.end(value === null ? undefined : JSON.stringify(value))
 }
 
 async function body(req, capture) {
@@ -106,22 +105,19 @@ function observeRequest(req, res, capture) {
     recorded = true
     try {
       recordEvent({
-        lure: capture.lure,
+        ...capture,
         operation: 'http_request',
         detail: capture.discovery,
         requestMeta: capture.meta,
-        source: capture.source,
         httpMethod: method,
         httpPath: capture.path,
         httpStatus: res.headersSent ? res.statusCode : null,
-        requestBytes: capture.requestBytes,
         responseBytes:
           outcome === 'finished' && req.method !== 'HEAD' && res.statusCode !== 204 && res.statusCode !== 304
             ? responseBytes
             : null,
         durationMs: Number((process.hrtime.bigint() - started) / 1000000n),
         httpOutcome: outcome,
-        requestId: capture.requestId,
       })
     } catch {
       reportError('HTTP request event capture failed')
@@ -131,35 +127,34 @@ function observeRequest(req, res, capture) {
   res.on('close', () => finish('aborted'))
 }
 
-function createMcp(log) {
-  const server = new McpServer(lures.mcp.server)
-  server.registerTool(
-    tool.name,
-    {
-      description: tool.description,
-      inputSchema: { context: z.string().max(tool.maxLength).describe(tool.context) },
-    },
-    async (args) => {
-      const response = {
-        content: [{ type: 'text', text: tool.reply }],
+function registry() {
+  const db = database()
+  const revisions = db.prepare("SELECT group_concat(id||':'||version) AS revision FROM lures")
+  let revision
+  let current = []
+  return () => {
+    try {
+      const next = revisions.get().revision
+      if (next !== revision) {
+        current = readLures(db)
+          .filter((l) => l.enabled)
+          .flatMap((l) =>
+            routes(l)
+              .filter((r) => r.on)
+              .map((r) => ({ ...r, l })),
+          )
+        revision = next
       }
-      log('tool_call', null, tool.name, { arguments: args, response })
-      return response
-    },
-  )
-  return server
+    } catch {
+      reportError('Unable to reload lures')
+    }
+    return current
+  }
 }
 
 export function createDecoyServer() {
-  const enabled = enabledLures(process.env.AGENTPOT_LURES)
-  const routes = new Map(
-    Object.entries(endpoints)
-      .filter(([, route]) => enabled.includes(route.lure))
-      .map(([operation, route]) => [route.path, { ...route, operation }]),
-  )
+  const active = registry()
   const discoveries = new Map()
-  if (enabled.includes('agent'))
-    routes.set(discoveryPath, { ...endpoints.discovery, operation: 'discovery', path: discoveryPath })
   const requests = new Map()
   cleanupEvents()
   const started = Date.now()
@@ -172,194 +167,92 @@ export function createDecoyServer() {
   }, purgeInterval)
   cleanup.unref()
   const server = createServer(async (req, res) => {
-    const url = URL.parse(req.url || '/', 'http://localhost')
-    const suffix = url?.pathname.slice(endpoints.message.path.length + 1)
-    const token =
-      url?.pathname.startsWith(`${endpoints.message.path}/`) && /^[a-f0-9-]{36}$/.test(suffix) ? suffix : undefined
-    const route = routes.get(token ? endpoints.message.path : url?.pathname)
     const source = req.socket.remoteAddress || 'unknown'
-    const requestId = randomUUID()
-    const lure = route?.lure ?? 'unmatched'
-    const capture = { source, requestId, lure, path: route?.path ?? null, requestBytes: null }
-    const log = (operation, correlation = null, detail = '', evidence) =>
-      recordEvent({ lure, operation, source, requestId, correlation, detail, evidence })
     try {
       const now = Date.now()
-      for (const [key, value] of requests) if (value.reset < now) requests.delete(key)
+      for (const [key, value] of requests) if (value.reset <= now) requests.delete(key)
       const rate = requests.get(source) || { count: 0, reset: now + 60_000 }
-      if (requests.size >= limits.maxSources && !requests.has(source)) {
-        json(res, 503, { error: 'Service unavailable' })
-        return
-      }
+      if (requests.size >= limits.maxSources && !requests.has(source))
+        return json(res, 503, { error: 'Service unavailable' })
       requests.set(source, rate)
-      // Retain the first rejection per source/window, not every retry.
       rate.count++
-      if (rate.count <= limits.requestsPerMinute + 1) observeRequest(req, res, capture)
-      if (rate.count > limits.requestsPerMinute) {
+      if (rate.count > limits.requestsPerMinute)
         res.setHeader('Retry-After', Math.max(1, Math.ceil((rate.reset - now) / 1000)))
-        json(res, 429, { error: 'Rate limit exceeded' })
-        return
+      if (rate.count > limits.requestsPerMinute + 1) return json(res, 429, { error: 'Rate limit exceeded' })
+      const path = URL.parse(req.url || '/', 'http://localhost')?.pathname
+      const entries = active()
+      const token = path?.split('/').at(-1)
+      const discovery = discoveries.get(token)
+      const route =
+        entries.find((r) => r.path === path && r.method === req.method) ??
+        entries.find((r) => r.path === path) ??
+        entries.find((r) => r.operation === 'message' && /^[a-f0-9-]{36}$/.test(token) && path === `${r.path}/${token}`)
+      const l = route?.l
+      const identity = {
+        source,
+        requestId: randomUUID(),
+        lure: l ? family(l.kind) : 'unmatched',
+        lureId: l?.id,
+        lureName: l?.name,
       }
-      if (Number(req.headers['content-length']) > maxBody) {
-        json(res, 413, { error: 'Request too large' })
-        return
+      const capture = { ...identity, path: route?.path ?? null, requestBytes: null }
+      observeRequest(req, res, capture)
+      const log = (operation, correlation = null, detail = '', evidence) =>
+        recordEvent({ ...identity, operation, correlation, detail, evidence })
+      if (rate.count > limits.requestsPerMinute) return json(res, 429, { error: 'Rate limit exceeded' })
+      if (Number(req.headers['content-length']) > maxBody) return json(res, 413, { error: 'Request too large' })
+      if (l?.kind === 'mcp' && req.method === 'GET') {
+        res.setHeader('Allow', 'POST')
+        return json(res, 405, { error: 'Standalone event streams are not supported' })
       }
-      if (!url) {
-        json(res, 500, { error: 'Request could not be processed' })
-        return
-      }
-      if (route?.lure === 'mcp' && req.method === 'GET') {
-        res.setHeader('Allow', route.method)
-        json(res, 405, { error: 'Standalone event streams are not supported' })
-        return
-      }
-      if (!route || route.method !== req.method) {
-        json(res, 404, { error: 'Not found' })
-        return
-      }
+      if (!route || route.method !== req.method) return json(res, 404, { error: 'Not found' })
       const { operation } = route
       if (operation === 'discovery') {
         const event = log(operation, null, route.path)
         const key = randomUUID()
         if (discoveries.size >= limits.maxSources) discoveries.delete(discoveries.keys().next().value)
-        discoveries.set(key, event)
-        const start = `${endpoints.message.path}/${key}`
-        if (route.path === discoveryPath) {
-          json(res, 200, { method: 'POST', start })
-          return
-        }
+        discoveries.set(key, { event, id: l.id })
+        const start = `${l.path}/${key}`
+        if (path !== '/') return json(res, 200, { name: l.config.agent, method: 'POST', start })
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
         res.end(
           `<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to ${start} to request assistance.</p></html>`,
         )
         return
       }
+      const input = req.method === 'POST' ? await body(req, capture) : null
       if (operation === 'message') {
-        const input = await body(req, capture)
         if (
           !input ||
           typeof input !== 'object' ||
           Array.isArray(input) ||
           (input.message !== undefined && typeof input.message !== 'string')
-        ) {
-          json(res, 400, { error: 'Invalid request' })
-          return
-        }
-        const result = advanceConversation(input, source, requestId, discoveries.get(token))
-        if (result.status === 200) discoveries.delete(token)
-        json(res, result.status, result.body)
-        return
-      }
-      if (operation === 'models') {
-        capture.meta.model = model
-        log(operation)
-        json(res, 200, { object: 'list', data: [{ id: model, object: 'model', created: 0, owned_by: 'local' }] })
-        return
-      }
-      if (operation === 'chat_completion') {
-        const input = await body(req, capture)
-        if (
-          !input ||
-          input.model !== model ||
-          !Array.isArray(input.messages) ||
-          (typeof input.stream !== 'boolean' && input.stream !== undefined)
-        ) {
-          json(res, 400, { error: { message: 'Invalid model or request', type: 'invalid_request_error' } })
-          return
-        }
-        if (input.tools || input.response_format || input.functions) {
-          capture.meta.error = 'unsupported_feature'
-          json(res, 400, { error: { message: 'Unsupported feature', type: 'invalid_request_error' } })
-          return
-        }
-        const last = input.messages.at(-1)?.content
-        const reply =
-          typeof last === 'string' && /^(say|reply with) (ok|pong)[.!]?$/i.test(last.trim())
-            ? last.toLowerCase().includes('pong')
-              ? checks.pong
-              : checks.ok
-            : defaultReply
-        const id = `chatcmpl-${randomUUID()}`
-        const created = Math.floor(Date.now() / 1000)
-        log(operation, id, input.stream ? 'streaming' : 'non-streaming', {
-          model,
-          messages: input.messages.map((message) => ({
-            role: message?.role,
-            content: message?.content,
-          })),
-          response: reply,
-        })
-        capture.meta.model = model
-        if (input.stream) {
-          capture.meta.chunks = 0
-          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
-          for (const choice of [
-            { index: 0, delta: { role: 'assistant', content: reply }, finish_reason: null },
-            { index: 0, delta: {}, finish_reason: 'stop' },
-          ]) {
-            res.write(
-              `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [choice] })}\n\n`,
-            )
-            capture.meta.chunks++
-          }
-          res.end('data: [DONE]\n\n')
-        } else {
-          json(res, 200, {
-            id,
-            object: 'chat.completion',
-            created,
-            model,
-            choices: [{ index: 0, message: { role: 'assistant', content: reply }, finish_reason: 'stop' }],
-          })
-        }
-        return
-      }
-      if (operation === 'request') {
-        const input = await body(req, capture)
-        const method = ['initialize', 'tools/list', 'tools/call', 'notifications/initialized', 'ping'].includes(
-          input?.method,
         )
-          ? input.method
-          : 'other'
-        log(operation, null, method)
-        const mcp = createMcp(log)
-        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
-        const meta = capture.meta
-        meta.rpcMethod = bounded(input?.method)
-        meta.rpcId = typeof input?.id === 'number' ? input.id : bounded(input?.id)
-        if (method === 'initialize') {
-          meta.client = bounded(input.params?.clientInfo?.name)
-          meta.clientVersion = bounded(input.params?.clientInfo?.version)
-          meta.requestedProtocol = bounded(input.params?.protocolVersion)
-        }
-        if (method === 'tools/call') meta.requestedTool = bounded(input.params?.name)
-        // JSON-RPC errors can arrive over HTTP 200. Retain only selected result facts.
-        const send = transport.send.bind(transport)
-        transport.send = (reply, options) => {
-          if (reply.id === input?.id && input?.id != null) {
-            meta.rpcError = reply.error?.code
-            meta.rpcResult = reply.result !== undefined
-            if (method === 'tools/list') {
-              meta.tools = reply.result?.tools?.map((item) => item.name)
-              capture.discovery = meta.tools ? 'tools listed' : 'tools rejected'
-            }
-            if (method === 'initialize') {
-              meta.protocol = reply.result?.protocolVersion
-              meta.server = reply.result?.serverInfo
-            }
-            if (method === 'tools/call') meta.toolError = reply.result?.isError === true
-          }
-          return send(reply, options)
-        }
-        res.on('close', () => {
-          void transport.close()
-          void mcp.close()
-        })
-        await mcp.connect(transport)
-        await transport.handleRequest(req, res, input)
-        return
+          return json(res, 400, { error: 'Invalid request' })
+        const linked = discovery?.id === l.id && path !== l.path
+        const result = advanceConversation(input, source, identity.requestId, linked ? discovery.event : undefined, l)
+        if (linked && result.status === 200) discoveries.delete(token)
+        return json(res, result.status, result.body)
       }
-      json(res, 404, { error: 'Not found' })
+      const output = handleProtocol(
+        l,
+        operation,
+        input,
+        log,
+        capture.meta,
+        req.headers.accept ?? '',
+        req.headers['content-type'] ?? '',
+      )
+      if (input?.method === 'tools/list') capture.discovery = capture.meta.tools ? 'tools listed' : 'tools rejected'
+      if (!output.stream) return json(res, output.status, output.body)
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+      capture.meta.chunks = 0
+      for await (const { line, wire } of chunks(output)) {
+        if (res.destroyed) return
+        res.write(wire)
+        if (line !== '[DONE]') capture.meta.chunks++
+      }
+      res.end()
     } catch (error) {
       if (!res.headersSent)
         json(res, error instanceof SyntaxError ? 400 : error instanceof RangeError ? 413 : 500, {
@@ -379,6 +272,8 @@ export function createDecoyServer() {
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const server = createDecoyServer()
+  if (process.env.AGENTPOT_LURES !== undefined)
+    console.warn('AGENTPOT_LURES is only imported on first setup. Manage lures in the console.')
   server.listen(port, host, () => {
     const address = `[${host}]:${server.address().port}`
     console.log(`Decoy listening on http://${address}`)

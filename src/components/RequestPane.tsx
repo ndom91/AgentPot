@@ -64,7 +64,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
             <bdi>{row.method}</bdi>
           </h2>
           <p>
-            {lureName(row.lure)} · {date.format(new Date(row.timestamp)).replace(',', '')},{' '}
+            {row.label ?? lureName(row.lure)} · {date.format(new Date(row.timestamp)).replace(',', '')},{' '}
             {row.timestamp.slice(11, 23)} UTC
           </p>
         </div>

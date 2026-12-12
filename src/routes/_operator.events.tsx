@@ -144,7 +144,15 @@ function Events() {
     return () => document.removeEventListener('keydown', handle)
   })
   const active =
-    filters.peer || filters.from || filters.until || lure || q || method || status || (period && period !== '24h')
+    filters.lureId ||
+    filters.peer ||
+    filters.from ||
+    filters.until ||
+    lure ||
+    q ||
+    method ||
+    status ||
+    (period && period !== '24h')
   const showSession = !lure || lure === 'mcp'
   return (
     <div className="requests">
@@ -162,7 +170,7 @@ function Events() {
             label="Lure"
             options={{ '': 'All lures', ...lureNames }}
             value={lure}
-            onChange={(v) => change({ lure: v as RequestSearch['lure'] })}
+            onChange={(v) => change({ lure: v as RequestSearch['lure'], lureId: undefined })}
           />
           <Filter
             label="Method"

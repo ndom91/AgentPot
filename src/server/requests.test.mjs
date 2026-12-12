@@ -46,10 +46,10 @@ it('keeps individual turns, streaming chunk counts, rejections and unrouted requ
     expect(all.same.route).toBeUndefined()
     expect(queryRequests({ lure: 'agent' }).rows.map((r) => r.result)).toEqual(['script step q2', 'script step q1'])
     expect(queryRequests({ lure: 'openai' }).rows.map((r) => r.result)).toEqual([
-      'unsupported_feature',
+      'support-model · non-streaming',
       'support-model · 2 chunks',
     ])
-    expect(queryRequests({ status: '4xx' }).count).toBe(2)
+    expect(queryRequests({ status: '4xx' }).count).toBe(1)
     expect(queryRequests({ lure: 'unmatched' })).toMatchObject({ count: 1, rawCount: 1 })
     const selection = queryRequestDetail({ request: all.rows.at(-1).key })
     expect(selection.events[0].evidence).toContain('first')

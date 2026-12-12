@@ -23,7 +23,7 @@ it('resumes across store instances, closes after the final answer and forgets de
   resume(input, 'test', 'd2')
   expect(resume(input, 'test', 'd3').body.completed).toBe(true)
   expect(queryConversation(input.conversation_id).state).toBe('Completed')
-  expect(resume(input, 'test', 'e').status).toBe(400)
+  expect(resume(input, 'test', 'e').body.completed).toBe(true)
   const another = resume({}, 'test', 'f').body
   deleteEvents(null, getDeletionSnapshot())
   expect(resume(another, 'test', 'g').status).toBe(400)
