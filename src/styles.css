@@ -694,19 +694,6 @@ input {
   font-weight: 500;
   outline: none;
 }
-.export-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 6px var(--space-5);
-  color: var(--fg-400);
-  font-size: 12px;
-  border-bottom: 1px solid var(--line-200);
-}
-.export-links a {
-  padding: 6px 0;
-}
 .table-scroll {
   overflow: auto;
   max-width: 100%;
@@ -797,22 +784,6 @@ input {
     min-height: 44px;
   }
 }
-.session-history {
-  padding: 20px var(--space-5) 0;
-  max-width: 860px;
-  overflow-wrap: anywhere;
-}
-.session-history code {
-  font: 400 12px / 17px var(--font-mono);
-}
-.session-history li {
-  border-top: 1px solid var(--line-200);
-  margin-top: 16px;
-  padding-top: 16px;
-}
-:where(.session-history) .section-title {
-  margin-bottom: 6px;
-}
 .session-table tbody th,
 .session-table tbody td {
   white-space: normal;
@@ -899,10 +870,6 @@ input {
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
-}
-.transcript {
-  display: grid;
-  gap: 12px;
 }
 .transcript-event {
   display: grid;
@@ -1744,4 +1711,19 @@ input {
 }
 .auth-alt :where(a:hover) {
   color: var(--accent-text);
+}
+.confirm-dialog .download {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.confirm-dialog .download:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.visitor-tag {
+  font: 500 11px / 16px var(--font-sans);
+  color: var(--fg-200);
+  border: 1px solid var(--line-300);
+  border-radius: var(--radius-1);
+  padding: 0 5px;
+  display: inline-block;
 }

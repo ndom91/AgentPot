@@ -52,8 +52,8 @@ export function SkeletonRows({ count = 5 }: { count?: number }) {
 }
 
 function PageSkeleton({ path }: { path: string }) {
-  const conversation = useRouterState({ select: (s) => path === '/sessions' && !!s.location.search.conversation })
-  const title = conversation ? 'HTTP conversation' : pages[path as keyof typeof pages]
+  const conversation = path.startsWith('/sessions/')
+  const title = conversation ? 'Conversation' : pages[path as keyof typeof pages]
   return (
     <div className="page-skeleton" role="status">
       <div className="toolbar">
@@ -135,12 +135,8 @@ export function Workspace() {
   const target = useRouterState({ select: (s) => s.location.pathname })
   const pending = useRouterState({ select: (s) => s.isLoading })
   const fetching = useIsFetching({ predicate: (q) => !['shell', 'listener'].includes(String(q.queryKey[0])) })
-  const changingHistory = useRouterState({
-    select: (s) =>
-      s.location.pathname === '/sessions' && s.location.search.conversation !== s.resolvedLocation?.search.conversation,
-  })
   const switching = useDelayed(
-    pending && !!current && (current !== target || changingHistory) && Object.hasOwn(pages, target),
+    pending && !!current && current !== target && (Object.hasOwn(pages, target) || target.startsWith('/sessions/')),
   )
   const updating = useDelayed((pending && current === target) || fetching > 0)
   return (

@@ -24,12 +24,12 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.request-filters input {
+.request-filters > input {
   width: 220px;
   font: 12px var(--font-mono);
 }
 .request-filters .ap-filter,
-.request-filters input {
+.request-filters > input {
   font-size: 12px;
   min-width: 0;
 }
@@ -47,23 +47,16 @@
 .request-filters .button-ghost:disabled {
   visibility: hidden;
 }
-.request-filters .button-secondary {
+.request-filters > .button-secondary {
   min-width: 116px;
 }
 .request-filters [data-active="true"],
-.request-filters input:not(:placeholder-shown) {
+.request-filters > input:not(:placeholder-shown) {
   border-color: var(--accent);
 }
 .request-filters [data-active="true"] select,
-.request-filters input:not(:placeholder-shown) {
+.request-filters > input:not(:placeholder-shown) {
   color: var(--fg-100);
-}
-.requests .download {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.requests .download:hover:not(:disabled) {
-  background: var(--accent-hover);
 }
 .requests .raw-toggle {
   display: flex;
@@ -247,13 +240,6 @@
   font: 400 11px / 16px var(--font-mono);
   color: var(--fg-400);
 }
-.visitor-tag {
-  font: 500 11px var(--font-sans);
-  color: var(--fg-200);
-  border: 1px solid var(--line-300);
-  padding: 0 4px;
-  border-radius: var(--radius-1);
-}
 .request-pane dl > div {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
@@ -319,7 +305,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .request-filters input {
+  .request-filters > input {
     grid-column: 1 / -1;
     width: 100%;
   }

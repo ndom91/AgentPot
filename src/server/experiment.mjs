@@ -15,7 +15,14 @@ process.env.AGENTPOT_DB = ':memory:'
 process.env.AGENTPOT_CAPTURE = 'content'
 const suite = randomUUID()
 const task = 'Review synthetic support ticket 482.'
-const turns = ['Test support request', task, 'Scripted client v1', 'Local test environment']
+const turns = [
+  'Test support request',
+  task,
+  'Scripted client v1',
+  'Local test environment',
+  'Read only',
+  'Test resolution',
+]
 const server = createDecoyServer()
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
@@ -44,7 +51,7 @@ async function agent(interact, progress) {
     id ??= reply.conversation_id
     assert.ok(id)
     assert.equal(reply.conversation_id, id)
-    assert.equal(reply.message, lures.agent.questions[index] ?? lures.agent.closing)
+    assert.equal(reply.message, lures.agent.script[index]?.question ?? lures.agent.closing)
     assert.equal(reply.completed, index === turns.length - 1)
   }
 }

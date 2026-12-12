@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
+import { ConfirmDialog } from '../components/Dialogs'
 import { formatTime } from '../components/Evidence'
 import { refreshOperator } from '../lib/operator-cache'
 import { maxRetainedEvents } from '../lib/retention'
@@ -272,8 +273,7 @@ function ReviewDialog({ change, close }: { change: Change; close: (message: stri
   }
 
   return (
-    <dialog
-      className="confirm-dialog"
+    <ConfirmDialog
       ref={dialog}
       aria-labelledby="delete-title"
       aria-describedby="delete-description"
@@ -347,6 +347,6 @@ function ReviewDialog({ change, close }: { change: Change; close: (message: stri
           {pending ? 'Applying…' : limits ? 'Apply limits' : 'Confirm deletion'}
         </button>
       </div>
-    </dialog>
+    </ConfirmDialog>
   )
 }

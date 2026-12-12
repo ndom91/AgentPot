@@ -50,7 +50,7 @@ it('runs discovery controls and synthetic interactions in isolation and respects
       expect(row.eventIds).toEqual([])
     }
     const fixture = (lure) => runs.find((row) => row.method === 'fixture' && row.lure === lure).metrics
-    expect(fixture('agent').followUps).toBe(3)
+    expect(fixture('agent').followUps).toBe(5)
     expect(fixture('openai').streaming).toBe(1)
     expect(fixture('mcp').tools).toEqual(['review_task'])
     expect(queryEvents().total).toBe(initial)

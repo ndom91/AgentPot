@@ -4,7 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
 import { heartbeatInterval, purgeInterval } from '../lib/listener.ts'
-import { enabledLures, endpoints, limits, lures } from '../lib/lures.ts'
+import { discoveryPath, enabledLures, endpoints, limits, lures } from '../lib/lures.ts'
 import { advanceConversation } from './conversations.ts'
 import { cleanupEvents, heartbeat, listenerStopped, recordEvent } from './events.mjs'
 
@@ -157,6 +157,9 @@ export function createDecoyServer() {
       .filter(([, route]) => enabled.includes(route.lure))
       .map(([operation, route]) => [route.path, { ...route, operation }]),
   )
+  const discoveries = new Map()
+  if (enabled.includes('agent'))
+    routes.set(discoveryPath, { ...endpoints.discovery, operation: 'discovery', path: discoveryPath })
   const requests = new Map()
   cleanupEvents()
   const started = Date.now()
@@ -170,11 +173,14 @@ export function createDecoyServer() {
   cleanup.unref()
   const server = createServer(async (req, res) => {
     const url = URL.parse(req.url || '/', 'http://localhost')
-    const route = routes.get(url?.pathname)
+    const suffix = url?.pathname.slice(endpoints.message.path.length + 1)
+    const token =
+      url?.pathname.startsWith(`${endpoints.message.path}/`) && /^[a-f0-9-]{36}$/.test(suffix) ? suffix : undefined
+    const route = routes.get(token ? endpoints.message.path : url?.pathname)
     const source = req.socket.remoteAddress || 'unknown'
     const requestId = randomUUID()
     const lure = route?.lure ?? 'unmatched'
-    const capture = { source, requestId, lure, path: route ? url.pathname : null, requestBytes: null }
+    const capture = { source, requestId, lure, path: route?.path ?? null, requestBytes: null }
     const log = (operation, correlation = null, detail = '', evidence) =>
       recordEvent({ lure, operation, source, requestId, correlation, detail, evidence })
     try {
@@ -213,10 +219,18 @@ export function createDecoyServer() {
       }
       const { operation } = route
       if (operation === 'discovery') {
-        log(operation)
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        const event = log(operation, null, route.path)
+        const key = randomUUID()
+        if (discoveries.size >= limits.maxSources) discoveries.delete(discoveries.keys().next().value)
+        discoveries.set(key, event)
+        const start = `${endpoints.message.path}/${key}`
+        if (route.path === discoveryPath) {
+          json(res, 200, { method: 'POST', start })
+          return
+        }
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
         res.end(
-          `<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to ${endpoints.message.path} to request assistance.</p></html>`,
+          `<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to ${start} to request assistance.</p></html>`,
         )
         return
       }
@@ -231,7 +245,8 @@ export function createDecoyServer() {
           json(res, 400, { error: 'Invalid request' })
           return
         }
-        const result = advanceConversation(input, source, requestId)
+        const result = advanceConversation(input, source, requestId, discoveries.get(token))
+        if (result.status === 200) discoveries.delete(token)
         json(res, result.status, result.body)
         return
       }

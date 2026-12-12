@@ -111,7 +111,7 @@ function Overview() {
           {data.latest.map((s) => (
             <tr key={s.correlation}>
               <th scope="row">
-                <TextLink to="/sessions" search={{ conversation: s.correlation }} title={s.correlation} preload={false}>
+                <TextLink to="/sessions/$id" params={{ id: s.correlation }} title={s.correlation} preload={false}>
                   {s.correlation.slice(0, 8)}
                 </TextLink>
               </th>

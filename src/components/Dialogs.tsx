@@ -1,0 +1,60 @@
+import { type ComponentProps, useRef } from 'react'
+
+export function ConfirmDialog(props: ComponentProps<'dialog'>) {
+  return <dialog className="confirm-dialog" {...props} />
+}
+
+export function ExportDialog({
+  count,
+  params,
+}: {
+  count: number
+  params: Record<string, string | number | undefined>
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const session = !!params.conversation
+  return (
+    <>
+      <button
+        className="button button-secondary"
+        type="button"
+        disabled={!count}
+        onClick={() => dialog.current?.showModal()}
+      >
+        {session ? 'Export…' : `Export ${count}…`}
+      </button>
+      <ConfirmDialog ref={dialog} aria-labelledby="export-heading">
+        <form action="/api/export" method="get" onSubmit={() => dialog.current?.close()}>
+          <h2 id="export-heading">
+            {session ? 'Export conversation' : `Export ${count} ${count === 1 ? 'request' : 'requests'}`}
+          </h2>
+          <p>Exports include visitor-supplied text and may contain secrets that redaction missed.</p>
+          {Object.entries(params).map(
+            ([key, value]) => value !== undefined && <input key={key} type="hidden" name={key} value={value} />,
+          )}
+          <label>
+            Format
+            <select name="format">
+              <option value="json">JSON</option>
+              <option value="jsonl">JSONL</option>
+            </select>
+          </label>
+          {!session && (
+            <label className="raw-toggle">
+              <input type="checkbox" name="raw" value="1" />
+              Include raw events and captured content
+            </label>
+          )}
+          <div className="dialog-actions">
+            <button type="button" className="button button-secondary" onClick={() => dialog.current?.close()}>
+              Cancel
+            </button>
+            <button className="button download" type="submit">
+              Download
+            </button>
+          </div>
+        </form>
+      </ConfirmDialog>
+    </>
+  )
+}

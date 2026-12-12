@@ -20,7 +20,6 @@ export const Route = createFileRoute('/api/export')({
         ) {
           return new Response('Invalid export filter', { status: 400, headers })
         }
-        const { exportEvents } = await import('../../server/events.mjs')
         const filters = requestFilters.safeParse(Object.fromEntries(params))
         const now = Number(params.get('at') ?? Date.now())
         const through = Number(params.get('through') ?? Number.MAX_SAFE_INTEGER)
@@ -35,7 +34,7 @@ export const Route = createFileRoute('/api/export')({
           return new Response('Invalid export filter', { status: 400, headers })
         const { exportRequests } = await import('../../server/requests')
         const rows = conversation
-          ? exportEvents({ conversation })
+          ? (await import('../../server/conversation-detail')).exportConversation(conversation)
           : exportRequests(filters.data, params.get('raw') === '1', now, through)
         const json = format === 'json'
         headers.set(

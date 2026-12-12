@@ -126,8 +126,8 @@ function trim(db: DatabaseSync) {
     removed += Number(
       db
         .prepare(`DELETE FROM events WHERE id <= (
-      SELECT id FROM (SELECT id, sum(${captureBytes()}) OVER (ORDER BY id) AS freed
-        FROM events) WHERE freed >= ? ORDER BY id LIMIT 1
+      SELECT id FROM (SELECT id, sum(${captureBytes()} + coalesce(length(CAST(nullif(mentions,'[]') AS BLOB)),0)) OVER (ORDER BY id) AS freed
+        FROM events LEFT JOIN conversation_turns ON event_id=id) WHERE freed >= ? ORDER BY id LIMIT 1
     )`)
         .run(bytes - maxMiB * MiB).changes,
     )

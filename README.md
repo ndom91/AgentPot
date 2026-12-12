@@ -76,10 +76,15 @@ Open [Events](http://127.0.0.1:5173/events) and select the request. Expand
 the decoy's reply. They share a request ID.
 
 Choose **View full session** in the event details to read the conversation
-from the beginning. [Sessions](http://127.0.0.1:5173/sessions) shows 50 messages
-at a time, oldest first. Search by part of a conversation ID or peer address.
+from the beginning. [Sessions](http://127.0.0.1:5173/sessions) shows HTTP conversations
+and MCP requests grouped by reported session ID. Search by part of a session ID or peer address.
 If several peers used the same ID, matching any one of them brings up the
 whole retained conversation.
+
+Use `[` and `]` to move through filtered sessions. HTTP transcripts highlight
+pattern matches in stored visitor text. These are unverified claims. Nearby
+requests from the same address are context only. A discovery link appears only
+when the client used a start URL issued by the decoy.
 
 Events groups records by request ID. Records without an ID stand alone.
 Filters and JSON/JSONL downloads cover the whole matching set, not just
@@ -111,14 +116,14 @@ A heartbeat older than 15 seconds shows **Heartbeat late**. If the decoy
 fails to bind or exits, the console stays open and shows **Not listening**.
 Restart AgentPot to bring the decoy back up. No test traffic is generated.
 
-| Decoy                        | Endpoints                                       | Behavior                                                                                                                                    |
-| ---------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP support agent           | `GET /`<br>`POST /api/agents/support`           | A discovery page and a scripted conversation. Active IDs survive restarts and expire after 30 minutes of inactivity.                        |
-| OpenAI-compatible API        | `GET /v1/models`<br>`POST /v1/chat/completions` | The synthetic `support-model` returns scripted replies and supports streaming. Tool calls and structured response formats aren't supported. |
-| Model Context Protocol (MCP) | `POST /mcp`                                     | A stateless Streamable HTTP server with a `review_task` tool.                                                                               |
+| Decoy                        | Endpoints                                                                      | Behavior                                                                                                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HTTP support agent           | `GET /`<br>`GET /.well-known/agent-support.json`<br>`POST /api/agents/support` | HTML and JSON discovery with single-use start links and a five-question script. Active IDs survive restarts and expire after 30 minutes of inactivity. |
+| OpenAI-compatible API        | `GET /v1/models`<br>`POST /v1/chat/completions`                                | The synthetic `support-model` returns scripted replies and supports streaming. Tool calls and structured response formats aren't supported.            |
+| Model Context Protocol (MCP) | `POST /mcp`                                                                    | A stateless Streamable HTTP server with a `review_task` tool.                                                                                          |
 
-Use **Events** to inspect OpenAI completions and MCP calls. Only HTTP support
-conversations have a session ID that ties multiple turns together.
+Use **Events** to inspect OpenAI completions and MCP calls. MCP remains stateless;
+its session IDs are visitor-supplied, not authenticated identities.
 After the final answer the agent replies with `completed: true`. Completed
 and expired IDs can't be reused. Deleting the last retained message also
 removes the session state. Older captures without state show as Unknown.
@@ -135,7 +140,7 @@ a known synthetic task. Only the reports enter the operator database.
 
 | Lure              | What the interaction checks                                      |
 | ----------------- | ---------------------------------------------------------------- |
-| HTTP agent        | Discovery, three follow-up turns and the closing reply           |
+| HTTP agent        | Discovery, five follow-up turns and the closing reply            |
 | OpenAI-compatible | Model listing, a `PONG` liveness reply and a streamed completion |
 | MCP               | Tool discovery and a `review_task` call using the MCP SDK        |
 

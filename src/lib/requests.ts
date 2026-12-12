@@ -4,6 +4,9 @@ import { normalizeEventSearch } from './event-search'
 export const windows = { '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days', all: 'All retained' }
 export const statuses = { '2xx': '2xx', '4xx': '4xx', '5xx': '5xx', rpc: 'JSON-RPC error' }
 export const requestFilters = z.object({
+  peer: z.string().min(1).max(256).optional(),
+  from: z.iso.datetime().optional(),
+  until: z.iso.datetime().optional(),
   lure: z.enum(['agent', 'openai', 'mcp', 'unmatched']).optional(),
   q: z.string().max(256).optional(),
   method: z.string().max(256).optional(),

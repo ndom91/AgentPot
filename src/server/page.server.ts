@@ -2,7 +2,7 @@ import { redirect } from '@tanstack/react-router'
 import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
 import { enabledLures } from '../lib/lures'
 import { readAuthState } from './auth-guard.server'
-import { database, sessionMessages } from './database'
+import { database, sessionEntries } from './database'
 import { countEvents, getRetentionPolicy, listenerStatus } from './events.mjs'
 
 export function listenerSnapshot() {
@@ -16,9 +16,9 @@ export function listenerSnapshot() {
 
 export function sidebarStats() {
   const counts = database()
-    .prepare(`SELECT count(DISTINCT correlation) AS sessions,
+    .prepare(`SELECT count(*) AS sessions,
     (SELECT count(*) FROM evaluations) AS runs
-    FROM events WHERE ${sessionMessages}`)
+    FROM (SELECT 1 FROM (${sessionEntries}) GROUP BY lure,correlation)`)
     .get()
   return {
     sessions: Number(counts?.sessions),

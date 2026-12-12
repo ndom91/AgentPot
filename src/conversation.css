@@ -1,0 +1,303 @@
+.conversation {
+  container-type: inline-size;
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font: 400 12px / 18px var(--font-sans);
+  color: var(--fg-200);
+  overflow-wrap: anywhere;
+}
+.conversation small {
+  color: var(--fg-400);
+  font: 400 11px / 16px var(--font-mono);
+}
+.conversation-head,
+.conversation-head > div,
+.session-heading,
+.turn-head,
+.conversation-actions,
+.conversation-details li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.conversation-head {
+  min-height: 56px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--line-200);
+}
+.conversation-head h1 {
+  color: var(--fg-100);
+  font: 500 15px / 20px var(--font-mono);
+}
+.conversation-head h1 :is(a, span) {
+  color: var(--fg-400);
+  font: 400 13px / 18px var(--font-sans);
+}
+.conversation-head small {
+  margin-right: 6px;
+}
+.conversation-head .step-session {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+.session-state {
+  border: 1px solid var(--line-300);
+  border-radius: var(--radius-1);
+  color: var(--fg-300);
+  padding: 1px 7px;
+}
+.session-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line-200);
+  color: var(--fg-400);
+}
+.session-summary > div {
+  padding: 12px 20px;
+  border-right: 1px solid var(--line-200);
+}
+.session-summary > div:where(:last-child) {
+  border: 0;
+}
+.session-summary dd {
+  font: 400 11px / 16px var(--font-mono);
+}
+.session-summary dd:where(:first-of-type) {
+  font: 500 15px / 20px var(--font-mono);
+  color: var(--fg-100);
+  margin: 2px 0;
+}
+.conversation-body {
+  display: flex;
+  flex: 1;
+}
+.conversation-main,
+.conversation-details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.conversation-main {
+  flex: 1;
+  max-width: 956px;
+  gap: 24px;
+  padding: 20px 28px;
+}
+.session-heading {
+  margin-bottom: 10px;
+}
+.session-heading h2,
+.turn-head strong {
+  font-weight: 600;
+}
+.script-steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.script-steps li::before {
+  content: "";
+  display: block;
+  height: 6px;
+  margin-bottom: 6px;
+  background: var(--bg-400);
+}
+.script-steps code {
+  font: 500 11px / 16px var(--font-mono);
+}
+.script-steps li > div {
+  font-weight: 500;
+}
+.script-steps [data-step="answered"]::before {
+  background: var(--fg-300);
+}
+.script-steps [data-step="asked"]::before {
+  background: var(--bg-100);
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
+.script-steps span,
+.script-steps [data-step="not reached"] {
+  color: var(--fg-400);
+}
+.script-steps [data-step="asked"] span {
+  color: var(--warn);
+}
+.turns li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  column-gap: 16px;
+  border-top: 1px solid var(--line-100);
+  padding: 14px 0;
+}
+.turns time,
+.conversation-details code {
+  display: block;
+  font: 400 12px / 18px var(--font-mono);
+}
+.turn-head {
+  justify-content: flex-start;
+  margin-bottom: 6px;
+}
+.turn-head small {
+  margin-left: auto;
+}
+.turns pre {
+  background: var(--bg-400);
+  color: var(--fg-100);
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 12px / 1.6 var(--font-mono);
+}
+.turns mark {
+  background: var(--accent-subtle);
+  color: var(--fg-100);
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+.decoy-turn {
+  color: var(--fg-300);
+  font-size: 13px;
+}
+.decoy-turn strong,
+.turn-end {
+  color: var(--fg-400);
+  font-size: 12px;
+}
+.conversation-details {
+  flex: 0 0 420px;
+  margin-left: auto;
+  background: var(--bg-100);
+  border-left: 1px solid var(--line-200);
+  padding: 18px 20px;
+  gap: 22px;
+}
+.conversation-details .session-heading {
+  margin-bottom: 6px;
+}
+.conversation-details dl > div,
+.conversation-details li {
+  border-top: 1px solid var(--line-100);
+  padding: 6px 0;
+}
+.conversation-details dl > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px;
+}
+.conversation-details .mentions > div {
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+}
+.conversation-details dt,
+.conversation-details p {
+  color: var(--fg-400);
+}
+.conversation-details dd {
+  font: 400 12px / 18px var(--font-mono);
+}
+.mentions dd:last-child {
+  color: var(--fg-400);
+  font-size: 11px;
+}
+.conversation-details section > p {
+  margin-top: 5px;
+}
+.unanswered {
+  margin-top: 12px;
+}
+.unanswered code {
+  margin-top: 4px;
+}
+.conversation-actions {
+  border-top: 1px solid var(--line-200);
+  padding-top: 16px;
+  justify-content: flex-start;
+}
+.mcp-table {
+  overflow: auto;
+}
+.mcp-table table {
+  min-width: 680px;
+}
+@container (max-width: 1150px) {
+  .session-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .session-summary > div:where(:nth-child(-n + 3)) {
+    border-bottom: 1px solid var(--line-200);
+  }
+  .conversation-main {
+    padding: 20px;
+  }
+  .turns li {
+    grid-template-columns: 80px minmax(0, 1fr);
+    column-gap: 8px;
+  }
+}
+@container (max-width: 990px) {
+  .conversation-body {
+    flex-direction: column;
+  }
+  .conversation-main {
+    flex: auto;
+    max-width: none;
+  }
+  .conversation-details {
+    flex: auto;
+    margin: 0;
+    border-left: none;
+    border-top: 1px solid var(--line-200);
+  }
+}
+@container (max-width: 600px) {
+  .conversation-head,
+  .conversation-main,
+  .conversation-details {
+    padding: 14px 16px;
+  }
+  .conversation-head > div {
+    gap: 4px;
+    width: 100%;
+  }
+  .conversation-head small {
+    margin-right: auto;
+  }
+  .session-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .session-summary > div {
+    padding: 10px 16px;
+  }
+  .session-summary > div:where(:nth-child(4)) {
+    border-bottom: 1px solid var(--line-200);
+  }
+  .script-steps {
+    grid-auto-flow: row;
+    gap: 8px;
+  }
+  .script-steps li {
+    display: grid;
+    grid-template-columns: 32px 1fr auto;
+    align-items: center;
+    gap: 10px;
+  }
+  .script-steps li::before {
+    margin: 0;
+  }
+  .turns li {
+    grid-template-columns: 1fr;
+    row-gap: 6px;
+  }
+  .turns time {
+    display: inline-block;
+    margin-right: 10px;
+  }
+  .conversation-details dl > div {
+    grid-template-columns: 92px 1fr;
+  }
+}

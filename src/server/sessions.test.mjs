@@ -19,7 +19,9 @@ it('resumes across store instances, closes after the final answer and forgets de
   expect(querySessions().sessions[0].state).toBe('Active')
   expect(resume(input, 'test', 'b').body.message).not.toBe(first.message)
   resume(input, 'test', 'c')
-  expect(resume(input, 'test', 'd').body.completed).toBe(true)
+  resume(input, 'test', 'd')
+  resume(input, 'test', 'd2')
+  expect(resume(input, 'test', 'd3').body.completed).toBe(true)
   expect(queryConversation(input.conversation_id).state).toBe('Completed')
   expect(resume(input, 'test', 'e').status).toBe(400)
   const another = resume({}, 'test', 'f').body

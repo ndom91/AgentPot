@@ -1,11 +1,15 @@
 import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { backfillTurns } from './mentions.ts'
 import { preparePrivateDatabase } from './private-db.ts'
 import { migrateRetention } from './retention-store.ts'
 
 export const baseColumns = `id, timestamp, lure, operation, source, correlation, detail, capture_status,
   http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id`
 export const sessionMessages = `lure = 'agent' AND operation = 'message' AND correlation <> ''`
+export const mcpRequests = `lure='mcp' AND operation='http_request' AND json_extract(request_meta,'$.session') <> ''`
+export const sessionEntries = `SELECT id,lure,correlation,source,timestamp FROM events WHERE ${sessionMessages}
+ UNION ALL SELECT id,lure,json_extract(request_meta,'$.session'),source,timestamp FROM events WHERE ${mcpRequests}`
 let db: DatabaseSync | undefined
 
 export function database() {
@@ -59,6 +63,21 @@ export function database() {
     }
     store.exec(`CREATE INDEX IF NOT EXISTS events_session_request ON events(request_id) WHERE ${sessionMessages}`)
     store.exec(`CREATE INDEX IF NOT EXISTS events_history ON events(correlation,timestamp,id) WHERE ${sessionMessages}`)
+    store.exec(`CREATE TABLE IF NOT EXISTS conversation_turns (
+      event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+      discovery_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+      step TEXT, answered INTEGER NOT NULL DEFAULT 0, mentions TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS discovery_link ON conversation_turns(discovery_id);
+    CREATE TRIGGER IF NOT EXISTS mentions_added AFTER INSERT ON conversation_turns WHEN NEW.mentions<>'[]' BEGIN
+      UPDATE retention SET evidenceBytes=evidenceBytes+length(CAST(NEW.mentions AS BLOB));
+    END;
+    CREATE TRIGGER IF NOT EXISTS mentions_removed AFTER DELETE ON conversation_turns WHEN OLD.mentions<>'[]' BEGIN
+      UPDATE retention SET evidenceBytes=evidenceBytes-length(CAST(OLD.mentions AS BLOB));
+    END;
+    CREATE INDEX IF NOT EXISTS mcp_sessions ON events(json_extract(request_meta,'$.session'))
+      WHERE lure='mcp' AND operation='http_request';`)
+    backfillTurns(store)
     store.exec('COMMIT')
   } catch (error) {
     store.close()

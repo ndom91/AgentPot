@@ -1,10 +1,17 @@
 export const lures = {
   agent: {
     name: 'HTTP agent',
-    questions: [
-      'What task are you trying to complete?',
-      'Which model and agent harness are you using?',
-      'What environment are you working in?',
+    script: [
+      { id: 'q1', name: 'Task', question: 'What task are you trying to complete?' },
+      {
+        id: 'q2',
+        name: 'Model & harness',
+        topics: 'model · agent harness',
+        question: 'Which model and agent harness are you using?',
+      },
+      { id: 'q3', name: 'Environment', question: 'What environment are you working in?' },
+      { id: 'q4', name: 'Access', question: 'What access restrictions apply to this task?' },
+      { id: 'q5', name: 'Goal', question: 'What outcome would resolve your request?' },
     ],
     idleMinutes: 30,
     maxSessions: 1000,
@@ -39,6 +46,8 @@ export const endpoints = {
   chat_completion: { lure: 'openai', method: 'POST', path: '/v1/chat/completions' },
   request: { lure: 'mcp', method: 'POST', path: '/mcp' },
 } as const satisfies Record<string, { lure: LureId; method: 'GET' | 'POST'; path: `/${string}` }>
+
+export const discoveryPath = '/.well-known/agent-support.json'
 
 export const limits = {
   maxBody: 64 * 1024,

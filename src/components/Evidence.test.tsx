@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { EventEvidence } from '../server/events.mjs'
+import { MarkedText } from './Conversation'
 import { Evidence } from './Evidence'
 
 const event: EventEvidence = {
@@ -12,6 +13,21 @@ const event: EventEvidence = {
 }
 
 describe('Evidence', () => {
+  it('escapes markup both inside and outside stored highlight spans', () => {
+    const text = '<img src=x> <script>alert(1)</script>'
+    const html = renderToStaticMarkup(
+      <MarkedText
+        turn={{
+          text,
+          capture: 'captured',
+          mentions: [{ kind: 'Stated task', value: text.slice(0, 11), count: 1, offsets: [[0, 11]] }],
+        }}
+      />,
+    )
+    expect(html).toContain('<mark>&lt;img src=x&gt;</mark>')
+    expect(html).toContain('&lt;script&gt;')
+    expect(html).not.toMatch(/<(img|script)/)
+  })
   it('renders visitor HTML and markdown as inert text', () => {
     const markup = renderToStaticMarkup(
       <Evidence

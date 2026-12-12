@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { interval, type RequestSearch } from '../lib/requests'
 import { maxRetainedEvents } from '../lib/retention'
-import { database } from './database'
+import { database, mcpRequests } from './database'
 import type { Event } from './events.mjs'
 
 type Facts = {
@@ -25,6 +25,7 @@ type Facts = {
   error?: string
 }
 type Group = {
+  firstId: number
   key: string
   timestamp: string
   lure: string
@@ -104,6 +105,10 @@ function describe({ raw, meta, ...group }: Group) {
 }
 type RequestRecord = ReturnType<typeof describe>
 function matches(row: RequestRecord, filters: RequestSearch) {
+  if (filters.peer && row.peer !== filters.peer) return false
+  const recorded = row.events.find((event) => event.operation === 'http_request')?.timestamp
+  if (filters.from && (!recorded || recorded < filters.from)) return false
+  if (filters.until && (!recorded || recorded > filters.until)) return false
   const { q, method, status } = filters
   if (method && row.method !== method) return false
   if (status && (status === 'rpc' ? row.rpcError === null : !String(row.status).startsWith(status[0]))) return false
@@ -139,9 +144,28 @@ function rawEvents(row: RequestRecord) {
 }
 
 function detail(row: RequestRecord) {
-  return { ...row, events: rawEvents(row) }
+  const first =
+    row.lure === 'mcp' && row.facts.session
+      ? database()
+          .prepare(`SELECT min(id) AS id FROM events WHERE ${mcpRequests} AND json_extract(request_meta,'$.session')=?`)
+          .get(row.facts.session)?.id
+      : null
+  return { ...row, events: rawEvents(row), mcpKey: first ? `mcp-${first}` : null }
 }
 export type RequestDetail = ReturnType<typeof detail>
+export function sessionRequests(session: string, page: number) {
+  const where = `lure='mcp' AND request_id IN (SELECT request_id FROM events WHERE ${mcpRequests}
+    AND json_extract(request_meta,'$.session')=? ORDER BY timestamp DESC,id DESC LIMIT 50 OFFSET ?)`
+  return database()
+    .prepare(grouped(where))
+    .all(session, (page - 1) * 50)
+    .map((entry) => {
+      const { firstId, method, result, status, rpcError, timestamp, bytesIn, bytesOut, duration } = describe(
+        entry as Group,
+      )
+      return { firstId, method, result, status, rpcError, timestamp, bytesIn, bytesOut, duration }
+    })
+}
 export type RequestRow = Omit<RequestRecord, 'facts' | 'events'> & ReturnType<typeof interval>
 
 export function queryRequestDetail(filters: RequestSearch, now = Date.now()) {
@@ -195,7 +219,20 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
   const limit = offset + (filters.pages ?? 1) * 50
   // Search terms and method names can contain sensitive text.
   const key = createHash('sha256')
-    .update(JSON.stringify([through, now, filters.lure, filters.method, filters.status, filters.window, filters.q]))
+    .update(
+      JSON.stringify([
+        through,
+        now,
+        filters.lure,
+        filters.method,
+        filters.status,
+        filters.window,
+        filters.q,
+        filters.peer,
+        filters.from,
+        filters.until,
+      ]),
+    )
     .digest('hex')
   const snapshot = offset > 0 && snapshots.get(key)
   if (snapshot && offset < snapshot.starts.length - 1) {

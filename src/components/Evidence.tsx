@@ -45,3 +45,7 @@ export function Evidence({ event }: { event: EventEvidence }) {
     </div>
   )
 }
+
+export function ProvenanceTag() {
+  return <span className="visitor-tag">Visitor</span>
+}

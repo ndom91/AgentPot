@@ -398,13 +398,13 @@ it('keeps the latest message and its request at the minimum event cap', async ()
   try {
     cap(2)
     let conversation_id
-    for (let turn = 1; turn <= 4; turn++) {
+    for (let turn = 1; turn <= 6; turn++) {
       const response = await fetch(`${url}/api/agents/support`, {
         method: 'POST',
         body: JSON.stringify({ conversation_id, message: 'test' }),
       })
       const reply = await response.json()
-      expect(reply.completed).toBe(turn === 4)
+      expect(reply.completed).toBe(turn === 6)
       conversation_id = reply.conversation_id
       expect(countEvents()).toBe(2)
     }

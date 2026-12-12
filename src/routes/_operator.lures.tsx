@@ -84,7 +84,7 @@ function Behavior({ id }: { id: LureId }) {
       <>
         <h3>Scripted questions · {lures.agent.idleMinutes} min idle timeout</h3>
         <ol>
-          {lures.agent.questions.map((question) => (
+          {lures.agent.script.map(({ question }) => (
             <li key={question}>{question}</li>
           ))}
         </ol>

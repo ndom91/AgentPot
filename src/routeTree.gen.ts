@@ -20,6 +20,7 @@ import { Route as OperatorLuresRouteImport } from './routes/_operator.lures'
 import { Route as OperatorRetentionRouteImport } from './routes/_operator.retention'
 import { Route as OperatorSessionsRouteImport } from './routes/_operator.sessions'
 import { Route as ApiExportRouteImport } from './routes/api/export'
+import { Route as OperatorSessionsIdRouteImport } from './routes/_operator.sessions_.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const OperatorRoute = OperatorRouteImport.update({
@@ -76,6 +77,11 @@ const ApiExportRoute = ApiExportRouteImport.update({
   path: '/api/export',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OperatorSessionsIdRoute = OperatorSessionsIdRouteImport.update({
+  id: '/sessions_/$id',
+  path: '/sessions/$id',
+  getParentRoute: () => OperatorRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/retention': typeof OperatorRetentionRoute
   '/sessions': typeof OperatorSessionsRoute
   '/api/export': typeof ApiExportRoute
+  '/sessions/$id': typeof OperatorSessionsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
@@ -106,6 +113,7 @@ export interface FileRoutesByTo {
   '/sessions': typeof OperatorSessionsRoute
   '/api/export': typeof ApiExportRoute
   '/': typeof OperatorIndexRoute
+  '/sessions/$id': typeof OperatorSessionsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/_operator/sessions': typeof OperatorSessionsRoute
   '/api/export': typeof ApiExportRoute
   '/_operator/': typeof OperatorIndexRoute
+  '/_operator/sessions_/$id': typeof OperatorSessionsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/retention'
     | '/sessions'
     | '/api/export'
+    | '/sessions/$id'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/sessions'
     | '/api/export'
     | '/'
+    | '/sessions/$id'
     | '/api/auth/$'
   id:
     | '__root__'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/_operator/sessions'
     | '/api/export'
     | '/_operator/'
+    | '/_operator/sessions_/$id'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
@@ -254,6 +266,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiExportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_operator/sessions_/$id': {
+      id: '/_operator/sessions_/$id'
+      path: '/sessions/$id'
+      fullPath: '/sessions/$id'
+      preLoaderRoute: typeof OperatorSessionsIdRouteImport
+      parentRoute: typeof OperatorRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -271,6 +290,7 @@ interface OperatorRouteChildren {
   OperatorRetentionRoute: typeof OperatorRetentionRoute
   OperatorSessionsRoute: typeof OperatorSessionsRoute
   OperatorIndexRoute: typeof OperatorIndexRoute
+  OperatorSessionsIdRoute: typeof OperatorSessionsIdRoute
 }
 
 const OperatorRouteChildren: OperatorRouteChildren = {
@@ -280,6 +300,7 @@ const OperatorRouteChildren: OperatorRouteChildren = {
   OperatorRetentionRoute: OperatorRetentionRoute,
   OperatorSessionsRoute: OperatorSessionsRoute,
   OperatorIndexRoute: OperatorIndexRoute,
+  OperatorSessionsIdRoute: OperatorSessionsIdRoute,
 }
 
 const OperatorRouteWithChildren = OperatorRoute._addFileChildren(

@@ -1,0 +1,259 @@
+import { createHash } from 'node:crypto'
+import { endpoints, lures } from '../lib/lures'
+import { sessionPosition } from './conversations'
+import { database, mcpRequests, sessionMessages, writeTransaction } from './database'
+import type { Mention } from './mentions'
+import { sessionRequests } from './requests'
+
+type Headers = Record<string, string>
+type Message = {
+  id: number
+  timestamp: string
+  detail: string
+  evidence: string | null
+  capture_status: string
+  step: string | null
+  answered: number | null
+  mentions: string | null
+  discovery: string | null
+  path: string | null
+  sent: string | null
+  request_bytes: number | null
+  response_bytes: number | null
+}
+export type Turn = {
+  who: 'visitor' | 'decoy'
+  time: string
+  event: number
+  bytes: number | null
+  text: string | null
+  step: string | null
+  gap: number | null
+  mentions: Mention[]
+  capture: string
+}
+export function nearbyActivity(peer: string, lure: string, started: string, last: string) {
+  if (!peer || peer === 'unknown') return []
+  const from = new Date(Date.parse(started) - 300000).toISOString()
+  const until = new Date(Date.parse(last) + 300000).toISOString()
+  const rows = database()
+    .prepare(`SELECT lure,count(*) AS count,min(timestamp) AS first,max(timestamp) AS last
+    FROM events WHERE source=? AND operation='http_request' AND timestamp BETWEEN ? AND ?
+    AND lure<>? AND lure IN ('agent','mcp','openai') GROUP BY lure ORDER BY lure`)
+    .all(peer, from, until, lure) as { lure: 'agent' | 'mcp' | 'openai'; count: number; first: string; last: string }[]
+  return rows.map((row) => ({ ...row, peer, from, until }))
+}
+
+function evidence(row: Message) {
+  if (row.evidence) {
+    try {
+      const data = JSON.parse(row.evidence)
+      return {
+        visitor: typeof data?.visitor_message === 'string' ? (data.visitor_message as string) : null,
+        decoy: typeof data?.response === 'string' ? (data.response as string) : null,
+      }
+    } catch {
+      // Old captures could be cut in the middle of a JSON string.
+      return { visitor: row.evidence, decoy: null }
+    }
+  }
+  return { visitor: null, decoy: null }
+}
+
+function transcript(rows: Message[]) {
+  const turns: Turn[] = []
+  const mentions = new Map<string, Mention>()
+  const replies: { step: string; ms: number }[] = []
+  const script = lures.agent.script.map((step) => ({
+    id: step.id,
+    name: step.name,
+    topics: 'topics' in step ? step.topics : step.name.toLowerCase(),
+    status: 'not reached' as 'not reached' | 'asked' | 'answered',
+  }))
+  for (const [index, row] of rows.entries()) {
+    const { visitor, decoy } = evidence(row)
+    const matches: Mention[] = row.mentions ? JSON.parse(row.mentions) : []
+    for (const mention of matches) {
+      const key = `${mention.kind}:${mention.value}`
+      const prior = mentions.get(key)
+      if (prior) prior.count += mention.count
+      else mentions.set(key, { ...mention, offsets: [] })
+    }
+    const previous = turns.at(-1)
+    const gap = previous ? Date.parse(row.timestamp) - Date.parse(previous.time) : null
+    if (previous?.step && gap !== null) replies.push({ step: previous.step, ms: gap })
+    const step = row.step ?? row.detail.replace(/^question (\d+)$/, 'q$1')
+    const item = script.find((s) => s.id === step)
+    if (item) item.status = row.answered || index + 1 < rows.length ? 'answered' : 'asked'
+    const sent = row.sent ?? row.timestamp
+    turns.push(
+      {
+        who: 'visitor',
+        time: row.timestamp,
+        event: row.id,
+        bytes: row.request_bytes,
+        text: visitor,
+        step: null,
+        gap,
+        mentions: matches,
+        capture: row.capture_status,
+      },
+      {
+        who: 'decoy',
+        time: sent,
+        event: row.id,
+        bytes: row.response_bytes,
+        text: decoy,
+        step: item?.id ?? null,
+        gap: row.sent ? Date.parse(sent) - Date.parse(row.timestamp) : null,
+        mentions: [],
+        capture: row.capture_status,
+      },
+    )
+  }
+  return { turns, script, mentions: [...mentions.values()], replies }
+}
+
+function scope(key: string) {
+  const mcp = /^mcp-(\d+)$/.exec(key)
+  if (mcp) {
+    const id = database()
+      .prepare(`SELECT json_extract(request_meta,'$.session') AS session FROM events WHERE ${mcpRequests} AND id=?`)
+      .get(Number(mcp[1]))?.session
+    if (typeof id !== 'string') return null
+    return { lure: 'mcp' as const, id, sql: `${mcpRequests} AND json_extract(request_meta,'$.session')=?` }
+  }
+  return { lure: 'agent' as const, id: key, sql: `${sessionMessages} AND correlation=?` }
+}
+
+function selection(key: string) {
+  const session = scope(key)
+  if (!session) return null
+  const { id, lure, sql } = session
+  const records = database()
+    .prepare(`WITH members AS (SELECT id,request_id FROM events WHERE ${sql})
+    SELECT id FROM events WHERE lure=? AND (id IN (SELECT id FROM members) OR request_id IN
+    (SELECT request_id FROM members WHERE request_id<>'')) ORDER BY id`)
+    .all(id, lure)
+  if (!records.length) return null
+  const ids = JSON.stringify(records.map((row) => row.id))
+  const runs = database()
+    .prepare(
+      'SELECT DISTINCT run_id FROM evaluation_links WHERE event_id IN (SELECT value FROM json_each(?)) ORDER BY run_id DESC',
+    )
+    .all(ids)
+  return {
+    ...session,
+    ids,
+    count: records.length,
+    runs: runs.map((row) => Number(row.run_id)),
+    revision: createHash('sha256').update(ids).update(JSON.stringify(runs)).digest('hex'),
+  }
+}
+
+export function deleteConversation(key: string, revision: string) {
+  return writeTransaction((db) => {
+    const current = selection(key)
+    if (!current || current.revision !== revision) return false
+    db.prepare('DELETE FROM events WHERE id IN (SELECT value FROM json_each(?))').run(current.ids)
+    return true
+  })
+}
+
+export function* exportConversation(key: string) {
+  const current = selection(key)
+  if (!current) return
+  const ids: number[] = JSON.parse(current.ids)
+  const query = database().prepare('SELECT * FROM events WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id')
+  for (let i = 0; i < ids.length; i += 50) yield* query.all(JSON.stringify(ids.slice(i, i + 50)))
+}
+
+export function getConversation(key: string, q = '', now = Date.now(), page = 1) {
+  const db = database()
+  db.exec('BEGIN')
+  try {
+    return readConversation(key, q, now, page)
+  } finally {
+    db.exec('ROLLBACK')
+  }
+}
+
+function readConversation(key: string, q: string, now: number, page: number) {
+  const session = selection(key)
+  if (!session) return null
+  const { id, lure, sql } = session
+  const db = database()
+  const summary = db
+    .prepare(`SELECT min(timestamp) AS started,max(timestamp) AS last,count(*) AS messages,
+    count(DISTINCT source) AS peers FROM events WHERE ${sql}`)
+    .get(id) as { started: string; last: string; messages: number; peers: number }
+  const peer = String(
+    db.prepare(`SELECT source FROM events WHERE ${sql} ORDER BY timestamp,id LIMIT 1`).get(id)?.source,
+  )
+  const stats = db
+    .prepare(`SELECT sum(request_bytes) AS received,sum(response_bytes) AS sent,
+    sum(operation='tool_call') AS tools FROM events WHERE id IN (SELECT value FROM json_each(?))`)
+    .get(session.ids) as { received: number | null; sent: number | null; tools: number }
+  const meta = db
+    .prepare(`SELECT request_meta FROM events WHERE id IN (SELECT value FROM json_each(?))
+    AND operation='http_request' AND request_meta IS NOT NULL ORDER BY id LIMIT 1`)
+    .get(session.ids)
+  const headers: Headers = meta ? (JSON.parse(String(meta.request_meta)).headers ?? {}) : {}
+  const rows =
+    lure === 'agent'
+      ? (db
+          .prepare(`SELECT m.id,m.timestamp,m.detail,m.evidence,m.capture_status,
+    t.step,t.answered,t.mentions,d.timestamp AS discovery,d.detail AS path,
+    h.timestamp AS sent,h.request_bytes,h.response_bytes FROM events m
+    LEFT JOIN conversation_turns t ON t.event_id=m.id LEFT JOIN events d ON d.id=t.discovery_id
+    LEFT JOIN events h ON h.request_id=m.request_id AND h.operation='http_request' AND h.lure='agent'
+    WHERE m.id IN (SELECT id FROM events WHERE ${sql}) ORDER BY m.timestamp,m.id`)
+          .all(id) as Message[])
+      : []
+  const first = rows[0]
+  const last = rows.at(-1)?.sent ?? summary.last
+  const lifecycle =
+    lure === 'agent' ? db.prepare('SELECT expires FROM conversations WHERE conversation_id=?').get(id) : undefined
+  const expires = !lifecycle || lifecycle.expires === null ? null : Date.parse(last) + lures.agent.idleMinutes * 60000
+  const state =
+    lure === 'mcp'
+      ? 'Stateless'
+      : !lifecycle
+        ? 'Unknown'
+        : expires === null
+          ? 'Closed'
+          : expires <= now
+            ? 'Expired'
+            : 'Active'
+  return {
+    id,
+    key,
+    lure,
+    peer,
+    ...summary,
+    last,
+    ...stats,
+    headers,
+    expires,
+    state,
+    mount: lure === 'agent' ? endpoints.message.path : endpoints.request.path,
+    found: first?.discovery
+      ? { path: first.path, ms: Date.parse(first.timestamp) - Date.parse(first.discovery) }
+      : null,
+    ...transcript(rows),
+    requests: lure === 'mcp' ? sessionRequests(id, page) : [],
+    nearby: nearbyActivity(peer, lure, summary.started, last),
+    position: sessionPosition(key, q) ?? null,
+    runs: session.runs,
+    revision: session.revision,
+    eventCount: session.count,
+    reviewEvents:
+      lure === 'agent'
+        ? rows.map((row) => row.id)
+        : db
+            .prepare(`SELECT id FROM events WHERE ${sql} ORDER BY id LIMIT 100`)
+            .all(id)
+            .map((row) => Number(row.id)),
+  }
+}
+export type Conversation = NonNullable<ReturnType<typeof getConversation>>

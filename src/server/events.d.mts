@@ -37,6 +37,7 @@ export function insertEvent(
     correlation: string
     detail: string
     evidence: unknown
+    discoveryId?: number
   },
 ): number | bigint
 export type EventEvidence = Pick<Event, 'id' | 'timestamp' | 'lure' | 'capture_status' | 'evidence'>

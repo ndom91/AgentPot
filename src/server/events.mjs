@@ -1,6 +1,7 @@
 import { heartbeatFresh } from '../lib/listener.ts'
 import { sanitizeEvidence } from './capture.mjs'
 import { baseColumns, database, sessionMessages, writeTransaction } from './database.ts'
+import { turnMentions } from './mentions.ts'
 import {
   EventsChangedError,
   enforceLimits,
@@ -37,6 +38,7 @@ export function insertEvent(
     httpOutcome = null,
     requestId = null,
     requestMeta,
+    discoveryId,
   },
 ) {
   let text = null
@@ -86,6 +88,13 @@ export function insertEvent(
       capture ? Number(capture.depthLimited) : null,
       requestMeta ? JSON.stringify(requestMeta) : null,
     )
+  if (lure === 'agent' && operation === 'message') {
+    const step = /^question (\d+)$/.exec(detail)?.[1]
+    store
+      .prepare(`INSERT INTO conversation_turns(event_id,discovery_id,step,mentions)
+      VALUES (?,(SELECT id FROM events WHERE id=? AND operation='discovery' AND lure='agent'),?,?)`)
+      .run(lastInsertRowid, discoveryId ?? null, step ? `q${step}` : null, turnMentions(text, status))
+  }
   enforceLimits(store)
   return lastInsertRowid
 }

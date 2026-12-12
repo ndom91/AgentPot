@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
+import { ExportDialog } from '../components/Dialogs'
 import { RequestPane } from '../components/RequestPane'
 import { RequestTable } from '../components/RequestTable'
 import { SkeletonRows, useDelayed } from '../components/Workspace'
@@ -142,8 +143,8 @@ function Events() {
     document.addEventListener('keydown', handle)
     return () => document.removeEventListener('keydown', handle)
   })
-  const dialog = useRef<HTMLDialogElement>(null)
-  const active = lure || q || method || status || (period && period !== '24h')
+  const active =
+    filters.peer || filters.from || filters.until || lure || q || method || status || (period && period !== '24h')
   const showSession = !lure || lure === 'mcp'
   return (
     <div className="requests">
@@ -192,48 +193,14 @@ function Events() {
           >
             Clear
           </button>
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={!count}
-            onClick={() => dialog.current?.showModal()}
-          >
-            Export {count}…
-          </button>
+          <ExportDialog count={count} params={{ ...filters, at: data.now, through: data.through }} />
         </div>
-        <dialog className="confirm-dialog" ref={dialog} aria-labelledby="export-heading">
-          <form action="/api/export" method="get" onSubmit={() => dialog.current?.close()}>
-            <h2 id="export-heading">
-              Export {count} {count === 1 ? 'request' : 'requests'}
-            </h2>
-            <p>Exports include visitor-supplied text and may contain secrets that redaction missed.</p>
-            {Object.entries(filters).map(
-              ([key, value]) => value !== undefined && <input key={key} type="hidden" name={key} value={value} />,
-            )}
-            <input type="hidden" name="at" value={data.now} />
-            <input type="hidden" name="through" value={data.through} />
-            <label>
-              Format
-              <select name="format">
-                <option value="json">JSON</option>
-                <option value="jsonl">JSONL</option>
-              </select>
-            </label>
-            <label className="raw-toggle">
-              <input type="checkbox" name="raw" value="1" />
-              Include raw events and captured content
-            </label>
-            <div className="dialog-actions">
-              <button type="button" className="button button-secondary" onClick={() => dialog.current?.close()}>
-                Cancel
-              </button>
-              <button className="button download" type="submit">
-                Download
-              </button>
-            </div>
-          </form>
-        </dialog>
       </header>
+      {filters.peer && (
+        <div className="request-strip">
+          Peer {filters.peer} · {filters.from} – {filters.until}
+        </div>
+      )}
       {!!count && (
         <div className="request-strip">
           <div>

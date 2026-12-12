@@ -20,8 +20,9 @@ function evaluationQuery() {
 
 export const Route = createFileRoute('/_operator/evaluation')({
   head: () => ({ meta: [{ title: 'Evaluation · AgentPot' }] }),
-  validateSearch: ({ event }: Record<string, unknown>): { event?: number } => ({
+  validateSearch: ({ event, events }: Record<string, unknown>): { event?: number; events?: string } => ({
     event: typeof event === 'number' && Number.isSafeInteger(event) && event > 0 ? event : undefined,
+    events: typeof events === 'string' && /^\d{1,16}(,\d{1,16}){1,99}$/.test(events) ? events : undefined,
   }),
   gcTime: 0,
   loader: async ({ context }) => {
@@ -33,7 +34,8 @@ export const Route = createFileRoute('/_operator/evaluation')({
 
 function Evaluation() {
   const { runs } = useSuspenseQuery(evaluationQuery()).data
-  const { event } = Route.useSearch()
+  const { event, events } = Route.useSearch()
+  const selection = events ?? event
   return (
     <div className="report evaluation">
       <header className="toolbar">
@@ -43,10 +45,10 @@ function Evaluation() {
         </div>
       </header>
       <Experiment />
-      <details className="review-panel disclosure" key={event} open={!!event}>
+      <details className="review-panel disclosure" key={selection} open={!!selection}>
         <summary>Review captured events</summary>
         <div>
-          <ReviewForm event={event} />
+          <ReviewForm event={selection} />
         </div>
       </details>
       {runs.length > 0 && <Comparison runs={runs} />}
@@ -101,7 +103,7 @@ function Experiment() {
   )
 }
 
-function ReviewForm({ event }: { event?: number }) {
+function ReviewForm({ event }: { event?: number | string }) {
   const { mutateAsync, isPending: pending } = useMutation({
     gcTime: 0,
     mutationFn: (data: ReturnType<typeof reviewSchema.parse>) => addReview({ data }),

@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useState } from 'react'
 import { lureName, parseLure } from '../lib/event-search'
 import type { RequestDetail } from '../server/requests'
-import { Evidence } from './Evidence'
+import { Evidence, ProvenanceTag } from './Evidence'
 import { LazyDetails } from './LazyDetails'
 import { bytes, duration } from './RequestTable'
 import { TextLink } from './TextLink'
@@ -41,6 +41,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
   const f = row.facts
   const extraHeaders = Object.entries(f.headers ?? {}).filter(([name]) => name !== 'Accept' && name !== 'User-Agent')
   const turn = row.events.find((e) => e.operation === 'message')
+  const session = turn?.correlation ?? row.mcpKey
   const content = row.events.filter((e) => e.evidence !== null)
   const rpc = f.rpcError != null ? ` · JSON-RPC error ${f.rpcError}` : f.rpcResult ? ' · JSON-RPC result' : ''
   const capture = row.events.find((e) =>
@@ -86,16 +87,16 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           <Field label="Peer">{row.peer}</Field>
           {row.lure === 'mcp' && <Field label="MCP session">{row.session} · stateless</Field>}
           <Field label="Stream chunks">{f.chunks}</Field>
-          {turn?.correlation && (
+          {session && (
             <Field label="Conversation">
-              <TextLink to="/sessions" search={{ conversation: turn.correlation }}>
+              <TextLink to="/sessions/$id" params={{ id: session }}>
                 View full session
               </TextLink>
             </Field>
           )}
         </dl>
       </Section>
-      <Section title="Sent by the visitor" note={<span className="visitor-tag">Visitor</span>}>
+      <Section title="Sent by the visitor" note={<ProvenanceTag />}>
         <dl>
           <Field label="JSON-RPC id">{f.rpcId}</Field>
           <Field label="Client">{f.client}</Field>
