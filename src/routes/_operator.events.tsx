@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query'
+import { infiniteQueryOptions, keepPreviousData, useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -89,11 +89,17 @@ function Events() {
     enabled: inspecting,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    // Keep the previous request on screen while the next one loads, so quick
+    // switches swap content in place instead of flashing an empty pane.
+    placeholderData: keepPreviousData,
   })
-  const selected = inspecting ? detail.data : null
-  const showDetailSkeleton = useDelayed(inspecting && detail.isPending)
+  const loadingDetail = inspecting && (detail.isPending || detail.isPlaceholderData)
+  const showDetailSkeleton = useDelayed(loadingDetail, 500)
+  const selected = inspecting && !showDetailSkeleton ? detail.data : null
   const showOlderSkeleton = useDelayed(list.isFetchingNextPage)
-  const selectedKey = inspecting ? (selected?.key ?? search.request) : (highlight ?? search.request)
+  // While the previous request is still shown, highlight the row being loaded.
+  const loadedKey = detail.isPlaceholderData ? undefined : selected?.key
+  const selectedKey = inspecting ? (loadedKey ?? search.request ?? selected?.key) : (highlight ?? search.request)
   const { lure, method, status, q, window: period } = search
   const change = (patch: RequestSearch) => {
     setHighlight(undefined)
@@ -309,8 +315,8 @@ function Events() {
             </button>
           )}
         </div>
-        {inspecting && (selected || detail.isPending) && (
-          <aside className="request-pane" aria-label="Request detail" aria-busy={detail.isPending}>
+        {inspecting && (selected || loadingDetail) && (
+          <aside className="request-pane" aria-label="Request detail" aria-busy={loadingDetail}>
             {selected ? (
               <RequestPane key={selected.key} row={selected} close={() => choose()} />
             ) : (

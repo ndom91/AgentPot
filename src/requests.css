@@ -91,6 +91,8 @@
   display: flex;
   flex: 1;
   min-height: 0;
+  /* The pane's slide-in transform would otherwise overflow the page briefly. */
+  overflow: clip;
 }
 .request-list {
   flex: 1 1 0;
