@@ -181,6 +181,7 @@ function Events() {
     statuses.values[0] !== '404' ||
     (period && period !== '24h')
   const showSession = setFilterIncludes(lures, 'mcp')
+  const sharedSession = showSession && same.session && same.session !== '—' ? same.session : null
   return (
     <div className="requests">
       <header className="toolbar">
@@ -241,25 +242,20 @@ function Events() {
       {!!count && (
         <div className="request-strip">
           <div>
-            {(same.peer || same.route || (showSession && same.session)) && 'Same for every row: '}
+            {(same.peer || sharedSession) && 'Same for every row: '}
             {same.peer && (
               <>
                 peer <b>{same.peer}</b>
               </>
             )}
-            {same.route && (
+            {sharedSession && (
               <>
-                {same.peer && ' · '}route <b>{same.route}</b>
-              </>
-            )}
-            {showSession && same.session && same.session !== '—' && (
-              <>
-                {(same.peer || same.route) && ' · '}
-                {same.session === 'none sent' ? (
+                {same.peer && ' · '}
+                {sharedSession === 'none sent' ? (
                   'no MCP session id'
                 ) : (
                   <>
-                    MCP session <b>{same.session}</b>
+                    MCP session <b>{sharedSession}</b>
                   </>
                 )}
               </>

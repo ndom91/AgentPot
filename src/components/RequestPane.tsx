@@ -74,7 +74,8 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
       </header>
       <Section title="Observed" note="recorded by AgentPot">
         <dl>
-          <Field label="Method">{row.route}</Field>
+          <Field label="Method">{row.verb ?? '—'}</Field>
+          <Field label="Path">{row.path ?? 'Not captured'}</Field>
           <Field label="Status">
             {row.status ?? '—'}
             {rpc}

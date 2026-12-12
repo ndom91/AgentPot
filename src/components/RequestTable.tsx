@@ -24,7 +24,7 @@ const chunkSize = 25
 type Props = {
   rows: RequestRow[]
   days: Record<string, number>
-  same: { peer?: string; route?: string; session?: string }
+  same: { peer?: string; session?: string }
   lure?: string
   selected?: string
   choose: (key: string) => void
@@ -62,27 +62,20 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
       current.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
   }, [selected, index, visible, virtual])
-  const extra = useMemo(() => (['peer', 'route', 'session'] as const).filter((key) => same[key] === undefined), [same])
-  const labels = { peer: 'Peer', route: 'Route', session: 'MCP session' }
-  const columns: [string, number][] = [
-    ['Time (UTC)', 12],
-    ['Since prev.', 9],
-    [lure === 'mcp' ? 'JSON-RPC method' : 'Method', 20],
-    ['Result', lure ? 30 : 21],
-    ['Status', 7],
-    ['In', 7],
-    ['Out', 8],
-    ['Took', 7],
-  ]
-  if (!lure) columns.splice(2, 0, ['Lure', 9])
-  for (const key of extra) columns.splice(columns.length - 4, 0, [labels[key], 16])
-  const total = 100 + extra.length * 16
+  const columns: [string, number][] = [['Time (UTC)', 12]]
+  if (!lure) columns.push(['Lure', 10])
+  columns.push([lure === 'mcp' ? 'JSON-RPC method' : 'Method', 17], ['Result', lure ? 27 : 17])
+  if (same.peer === undefined) columns.push(['Peer', 16])
+  columns.push(['Route', 8], ['Path', 20])
+  if (same.session === undefined) columns.push(['MCP session', 16])
+  columns.push(['Status', 7], ['In', 7], ['Out', 8], ['Took', 7])
+  const total = columns.reduce((sum, [, width]) => sum + width, 0)
   return (
     <table
       ref={table}
       className="request-table"
       aria-label="Requests by UTC day"
-      style={{ minWidth: `${940 + extra.length * 152}px` }}
+      style={{ minWidth: `${total * 9.5}px` }}
     >
       <colgroup>
         {columns.map(([label, width]) => (
@@ -140,7 +133,7 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
                     tabbable={from + i === tabIndexRow}
                     current={row.key === selected ? current : null}
                     choose={choose}
-                    extra={extra}
+                    same={same}
                     lure={lure}
                   />
                 </Fragment>
@@ -163,13 +156,12 @@ const Row = memo(function Row({
   tabbable,
   current,
   choose,
-  extra,
+  same,
   lure,
-}: Pick<Props, 'choose' | 'lure'> & {
+}: Pick<Props, 'choose' | 'lure' | 'same'> & {
   row: RequestRow
   tabbable: boolean
   current: Ref<HTMLTableRowElement>
-  extra: (keyof Props['same'])[]
 }) {
   const code = row.rpcError ?? row.status
   const tone =
@@ -193,7 +185,6 @@ const Row = memo(function Row({
           <time dateTime={row.timestamp}>{row.timestamp.slice(11, 23)}</time>
         </button>
       </td>
-      <td className="muted">{row.since === null ? '—' : `+${row.since} ms`}</td>
       {!lure && <td title={row.label ?? lureName(row.lure)}>{row.label ?? lureName(row.lure)}</td>}
       <th scope="row" title={row.method}>
         {row.method}
@@ -201,11 +192,20 @@ const Row = memo(function Row({
       <td className="request-result">
         <bdi>{row.result}</bdi>
       </td>
-      {extra.map((key) => (
-        <td key={key} title={row[key]}>
-          <bdi>{row[key]}</bdi>
+      {same.peer === undefined && (
+        <td title={row.peer}>
+          <bdi>{row.peer}</bdi>
         </td>
-      ))}
+      )}
+      <td>{row.verb ?? '—'}</td>
+      <td title={row.path ?? undefined}>
+        <bdi>{row.path ?? <span className="muted">Not captured</span>}</bdi>
+      </td>
+      {same.session === undefined && (
+        <td title={row.session}>
+          <bdi>{row.session}</bdi>
+        </td>
+      )}
       <td className={tone}>{code ?? '—'}</td>
       <td>{bytes(row.bytesIn)}</td>
       <td>{bytes(row.bytesOut)}</td>
