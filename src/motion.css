@@ -9,7 +9,7 @@
     transition: transform var(--motion-open) var(--motion-ease);
   }
   @supports selector(details::details-content) {
-    .sidebar-limits::details-content {
+    :is(.sidebar-limits, .disclosure)::details-content {
       display: grid;
       grid-template-rows: 0fr;
       overflow: clip;
@@ -17,12 +17,29 @@
         grid-template-rows var(--motion-open) var(--motion-ease),
         content-visibility var(--motion-open) allow-discrete;
     }
-    .sidebar-limits[open]::details-content {
+    :is(.sidebar-limits, .disclosure)[open]::details-content {
       grid-template-rows: 1fr;
     }
-    .sidebar-limits > div {
+    :is(.sidebar-limits, .disclosure) > div {
       min-height: 0;
     }
+  }
+  .copy-check path {
+    stroke-dasharray: 1;
+    animation: check-in var(--motion-open) ease-out;
+  }
+  .mobile-menu {
+    opacity: 0;
+    translate: -20px 0;
+    transition:
+      translate var(--motion-open) var(--motion-ease),
+      opacity var(--motion-fast),
+      overlay var(--motion-open) allow-discrete,
+      display var(--motion-open) allow-discrete;
+  }
+  .mobile-menu[open] {
+    opacity: 1;
+    translate: 0;
   }
   .decoy-status span {
     display: inline-block;
@@ -64,6 +81,10 @@
     opacity: 1;
   }
   @starting-style {
+    .mobile-menu[open] {
+      opacity: 0;
+      translate: -20px 0;
+    }
     .confirm-dialog[open] {
       opacity: 0;
       scale: 0.96;
@@ -71,6 +92,17 @@
     .confirm-dialog[open]::backdrop {
       opacity: 0;
     }
+  }
+}
+.copy-check {
+  display: inline;
+  margin-right: 4px;
+  vertical-align: middle;
+  color: var(--accent-text);
+}
+@keyframes check-in {
+  from {
+    stroke-dashoffset: 1;
   }
 }
 @keyframes status-in {

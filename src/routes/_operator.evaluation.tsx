@@ -3,6 +3,7 @@ import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { Comparison } from '../components/Comparison'
 import { formatTime } from '../components/Evidence'
+import { LazyDetails } from '../components/LazyDetails'
 import { reviewSchema, type SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
 import { addReview, getEvaluations, runExperiments } from '../server/evaluation'
@@ -40,9 +41,11 @@ function Evaluation() {
         </div>
       </header>
       <Experiment />
-      <details className="review-panel" key={event} open={!!event}>
+      <details className="review-panel disclosure" key={event} open={!!event}>
         <summary>Review captured events</summary>
-        <ReviewForm event={event} />
+        <div>
+          <ReviewForm event={event} />
+        </div>
       </details>
       {runs.length > 0 && <Comparison runs={runs} />}
       <section className="run-list" aria-labelledby="run-history">
@@ -203,14 +206,17 @@ function ReviewForm({ event }: { event?: number }) {
 }
 
 function RunDetails({ run }: { run: SavedRun }) {
-  const [open, setOpen] = useState(false)
   return (
-    <details id={`run-${run.id}`} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>
-        #{run.id} · {run.name} · {lures[run.lure].name} · {run.method} · {formatTime(run.timestamp)}
-      </summary>
-      {open && <RunData run={run} />}
-    </details>
+    <LazyDetails
+      id={`run-${run.id}`}
+      summary={
+        <>
+          #{run.id} · {run.name} · {lures[run.lure].name} · {run.method} · {formatTime(run.timestamp)}
+        </>
+      }
+    >
+      <RunData run={run} />
+    </LazyDetails>
   )
 }
 

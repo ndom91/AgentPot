@@ -79,11 +79,39 @@ function PageSkeleton({ path }: { path: string }) {
             </div>
             <SkeletonRows count={12} />
           </>
-        ) : (
-          <div className="skeleton-report">
-            <SkeletonRows count={3} />
-            <SkeletonRows count={3} />
+        ) : path === '/retention' ? (
+          <div className="retention-columns">
+            <div>
+              <h2>Keep</h2>
+              <SkeletonRows count={5} />
+              <h2>Capture</h2>
+              <SkeletonRows count={3} />
+            </div>
+            <div>
+              <h2>What is stored</h2>
+              <SkeletonRows count={4} />
+              <h2>Storage</h2>
+              <SkeletonRows count={4} />
+            </div>
           </div>
+        ) : path === '/evaluation' ? (
+          <>
+            <div className="report-section">
+              <h2>Controlled experiments</h2>
+              <SkeletonRows count={2} />
+            </div>
+            <div className="skeleton-report">
+              <h2>Run history</h2>
+              <SkeletonRows count={8} />
+            </div>
+          </>
+        ) : (
+          ['agent', 'openai', 'mcp'].map((id) => (
+            <div className="report-section" key={id}>
+              <i />
+              <SkeletonRows count={4} />
+            </div>
+          ))
         )}
       </div>
     </div>

@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { lureName, parseLure } from '../lib/event-search'
 import type { RequestDetail } from '../server/requests'
 import { Evidence } from './Evidence'
+import { LazyDetails } from './LazyDetails'
 import { bytes, duration } from './RequestTable'
 
 const date = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -31,6 +32,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 export function RequestPane({ row, close }: { row: RequestDetail; close: () => void }) {
   const [copy, setCopy] = useState('')
+  useEffect(() => {
+    if (!copy) return
+    const timer = setTimeout(() => setCopy(''), 2500)
+    return () => clearTimeout(timer)
+  }, [copy])
   const f = row.facts
   const extraHeaders = Object.entries(f.headers ?? {}).filter(([name]) => name !== 'Accept' && name !== 'User-Agent')
   const turn = row.events.find((e) => e.operation === 'message')
@@ -40,6 +46,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
     ['message', 'chat_completion', 'tool_call'].includes(e.operation),
   )?.capture_status
   async function copyRequest() {
+    setCopy('')
     try {
       await navigator.clipboard.writeText(JSON.stringify(row, null, 2))
       setCopy('Copied')
@@ -99,15 +106,17 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           {!f.headers && <Field label="Headers">[not stored]</Field>}
         </dl>
         {extraHeaders.length > 0 && (
-          <details className="extra-headers">
+          <details className="extra-headers disclosure">
             <summary>Other headers · {extraHeaders.length}</summary>
-            <dl>
-              {extraHeaders.map(([name, value]) => (
-                <Field key={name} label={name}>
-                  {value}
-                </Field>
-              ))}
-            </dl>
+            <div>
+              <dl>
+                {extraHeaders.map(([name, value]) => (
+                  <Field key={name} label={name}>
+                    {value}
+                  </Field>
+                ))}
+              </dl>
+            </div>
           </details>
         )}
       </Section>
@@ -154,8 +163,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           ))}
         </Section>
       )}
-      <details>
-        <summary>Underlying events · {row.events.length}</summary>
+      <LazyDetails summary={`Underlying events · ${row.events.length}`}>
         <dl>
           <Field label="Request ID">{row.requestId ?? 'none'}</Field>
         </dl>
@@ -176,7 +184,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
             )}
           </div>
         ))}
-      </details>
+      </LazyDetails>
       <div className="pane-actions">
         <button type="button" className="button button-secondary" onClick={copyRequest}>
           Copy as JSON
@@ -191,7 +199,14 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
             Add to a run review
           </Link>
         )}
-        <span role="status">{copy}</span>
+        <span role="status">
+          {copy === 'Copied' && (
+            <svg className="copy-check" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16">
+              <path d="M2 8l4 4 8-8" fill="none" stroke="currentColor" strokeWidth="2" pathLength="1" />
+            </svg>
+          )}
+          {copy}
+        </span>
       </div>
     </>
   )

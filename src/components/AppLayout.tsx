@@ -172,7 +172,11 @@ export function AppLayout({
           ref={dialog}
           className="mobile-menu"
           aria-label="Navigation"
-          onClose={() => setOpen(false)}
+          onClose={async (event) => {
+            const menu = event.currentTarget
+            await Promise.allSettled(menu.getAnimations().map((animation) => animation.finished))
+            if (!menu.open) setOpen(false)
+          }}
         >
           <div className="mobile-menu-content">
             <div className="sidebar-header">
