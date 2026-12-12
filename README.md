@@ -96,7 +96,9 @@ All three decoys share the base URL `http://127.0.0.1:8081` by default.
 In **Lures**, inspect the configured endpoints, scripted replies and retained
 activity. To run a subset, set `AGENTPOT_LURES=agent,mcp` for example, then
 restart. The sidebar checks a local decoy heartbeat every five seconds.
-A heartbeat older than 15 seconds is stale. No test traffic is generated.
+A heartbeat older than 15 seconds shows **Heartbeat late**. If the decoy
+fails to bind or exits, the console stays open and shows **Not listening**.
+Restart AgentPot to bring the decoy back up. No test traffic is generated.
 
 | Decoy                        | Endpoints                                       | Behavior                                                                                                                                    |
 | ---------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |

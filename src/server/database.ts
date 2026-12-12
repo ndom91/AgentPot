@@ -55,6 +55,9 @@ export function database() {
     store.exec(`CREATE TABLE IF NOT EXISTS listener (
       id INTEGER PRIMARY KEY CHECK(id=1), instance TEXT, address TEXT, started INTEGER, seen INTEGER, last_error TEXT
     )`)
+    if (!store.prepare("SELECT 1 FROM pragma_table_info('listener') WHERE name='stopped'").get()) {
+      store.exec('ALTER TABLE listener ADD COLUMN stopped INTEGER')
+    }
     store.exec(`CREATE INDEX IF NOT EXISTS events_session_request ON events(request_id) WHERE ${sessionMessages}`)
     store.exec('COMMIT')
   } catch (error) {

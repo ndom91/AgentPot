@@ -7,8 +7,10 @@ export const getListener = createServerFn({ method: 'GET' }).handler(async () =>
   if (!(await readAuthState()).user) return null
   const { listenerStatus } = await import('./events.mjs')
   const instance = process.env.AGENTPOT_INSTANCE
+  const decoy = instance ? listenerStatus(instance) : null
   return {
+    now: Date.now(),
     operator: process.env.AGENTPOT_OPERATOR_ADDRESS ?? null,
-    decoy: instance ? listenerStatus(instance) : null,
+    decoy,
   }
 })

@@ -3,9 +3,10 @@ import { createServer } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
+import { heartbeatInterval, purgeInterval } from '../lib/listener.ts'
 import { enabledLures, endpoints, limits, lures } from '../lib/lures.ts'
 import { advanceConversation } from './conversations.ts'
-import { cleanupEvents, heartbeat, recordEvent } from './events.mjs'
+import { cleanupEvents, heartbeat, listenerStopped, recordEvent } from './events.mjs'
 
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
 const host = '127.0.0.1'
@@ -157,16 +158,14 @@ export function createDecoyServer() {
   )
   const requests = new Map()
   cleanupEvents()
-  const cleanup = setInterval(
-    () => {
-      try {
-        cleanupEvents()
-      } catch {
-        reportError('Event retention cleanup failed')
-      }
-    },
-    60 * 60 * 1000,
-  )
+  const started = Date.now()
+  const cleanup = setInterval(() => {
+    try {
+      cleanupEvents()
+    } catch {
+      reportError('Event retention cleanup failed')
+    }
+  }, purgeInterval)
   cleanup.unref()
   const server = createServer(async (req, res) => {
     const url = URL.parse(req.url || '/', 'http://localhost')
@@ -355,6 +354,7 @@ export function createDecoyServer() {
   server.headersTimeout = limits.headersTimeout
   server.maxConnections = limits.maxConnections
   server.on('close', () => clearInterval(cleanup))
+  server.started = started
   return server
 }
 
@@ -363,17 +363,21 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   server.listen(port, host, () => {
     const address = `${host}:${server.address().port}`
     console.log(`Decoy listening on http://${address}`)
-    const started = Date.now()
+    const instance = process.env.AGENTPOT_INSTANCE ?? ''
     const publish = () => {
       try {
-        heartbeat(process.env.AGENTPOT_INSTANCE ?? '', address, started, lastError)
+        if (server.listening) heartbeat(instance, address, server.started, lastError)
+        else listenerStopped(instance, address)
       } catch {
         reportError('Listener update failed')
       }
     }
     publish()
-    const timer = setInterval(publish, 5000)
+    const timer = setInterval(publish, heartbeatInterval)
     timer.unref()
-    server.on('close', () => clearInterval(timer))
+    server.on('close', () => {
+      clearInterval(timer)
+      publish()
+    })
   })
 }

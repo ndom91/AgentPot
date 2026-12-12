@@ -63,6 +63,7 @@ export function listenerStatus(instance: string): {
   address: string
   started: number
   seen: number
+  stopped: number | null
   last_error: string | null
   fresh: boolean
   uptime: number

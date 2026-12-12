@@ -13,6 +13,7 @@ const app = development
       stdio: 'inherit',
     })
   : spawn(process.execPath, ['prod-server.mjs'], { stdio: 'inherit' })
+const launched = Date.now()
 const decoy = spawn(process.execPath, ['src/server/decoy.mjs'], { stdio: 'inherit' })
 let stopping = false
 
@@ -25,6 +26,15 @@ function stop(code) {
 }
 
 app.on('exit', (code) => stop(code ?? 1))
-decoy.on('exit', (code) => stop(code ?? 1))
+decoy.on('exit', async () => {
+  if (stopping) return
+  console.error('Decoy stopped. The operator console is still running.')
+  try {
+    const { listenerStopped } = await import('./src/server/events.mjs')
+    listenerStopped(process.env.AGENTPOT_INSTANCE, `127.0.0.1:${process.env.AGENTPOT_DECOY_PORT || 8081}`, launched)
+  } catch (error) {
+    console.error('Could not record decoy shutdown', error)
+  }
+})
 process.on('SIGINT', () => stop(0))
 process.on('SIGTERM', () => stop(0))

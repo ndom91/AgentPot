@@ -19,6 +19,7 @@ import {
   heartbeat,
   listEvents,
   listenerStatus,
+  listenerStopped,
   lureActivity,
   queryEvents,
   recordEvent,
@@ -57,6 +58,20 @@ describe('decoy protocols', () => {
     db.exec('UPDATE listener SET seen = seen - 16000')
     db.close()
     expect(listenerStatus('current').fresh).toBe(false)
+    const seen = listenerStatus('current').seen
+    listenerStopped('current', '127.0.0.1:8081')
+    expect(listenerStatus('current')).toMatchObject({ seen, stopped: expect.any(Number), fresh: false })
+    heartbeat('current', '127.0.0.1:8081', Date.now(), null)
+    expect(listenerStatus('current')).toMatchObject({ stopped: null, fresh: true })
+    listenerStopped('older', '127.0.0.1:8081', Date.now() - 60000)
+    expect(listenerStatus('current').fresh).toBe(true)
+    listenerStopped('failed-bind', '127.0.0.1:8082', Date.now() + 1)
+    expect(listenerStatus('failed-bind')).toMatchObject({
+      address: '127.0.0.1:8082',
+      stopped: expect.any(Number),
+      seen: 0,
+      fresh: false,
+    })
     expect(countEvents()).toBe(count)
   })
   it('only serves configured lures and rejects unknown configuration', async () => {

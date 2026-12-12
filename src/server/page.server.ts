@@ -1,5 +1,6 @@
 import { redirect } from '@tanstack/react-router'
 import { setResponseHeader } from '@tanstack/react-start/server'
+import { enabledLures } from '../lib/lures'
 import { readAuthState } from './auth-guard.server'
 import { database, sessionMessages } from './database'
 import { countEvents, getRetentionPolicy } from './events.mjs'
@@ -7,14 +8,13 @@ import { countEvents, getRetentionPolicy } from './events.mjs'
 export function sidebarStats() {
   const counts = database()
     .prepare(`SELECT count(DISTINCT correlation) AS sessions,
-    (SELECT count(*) FROM evaluations) AS runs,
-    (SELECT page_count * page_size FROM pragma_page_count, pragma_page_size) AS databaseBytes
+    (SELECT count(*) FROM evaluations) AS runs
     FROM events WHERE ${sessionMessages}`)
     .get()
   return {
     sessions: Number(counts?.sessions),
     runs: Number(counts?.runs),
-    databaseBytes: Number(counts?.databaseBytes),
+    lures: enabledLures(process.env.AGENTPOT_LURES).length,
   }
 }
 

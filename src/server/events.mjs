@@ -1,3 +1,4 @@
+import { heartbeatFresh } from '../lib/listener.ts'
 import { sanitizeEvidence } from './capture.mjs'
 import { baseColumns, database, sessionMessages, writeTransaction } from './database.ts'
 import {
@@ -173,17 +174,29 @@ export function countEvents() {
 
 export function heartbeat(instance, address, started, lastError) {
   database()
-    .prepare('INSERT OR REPLACE INTO listener VALUES (1, ?, ?, ?, ?, ?)')
+    .prepare('INSERT OR REPLACE INTO listener(id,instance,address,started,seen,last_error) VALUES (1, ?, ?, ?, ?, ?)')
     .run(instance, address, started, Date.now(), lastError)
+}
+
+export function listenerStopped(instance, address, launched = 0) {
+  const db = database()
+  // A bind failure can leave a previous launch's row in the same database.
+  if (launched) db.prepare('DELETE FROM listener WHERE instance <> ? AND seen < ?').run(instance, launched)
+  db.prepare(`INSERT INTO listener(id,instance,address,started,seen,stopped) VALUES (1,?,?,0,0,?)
+      ON CONFLICT(id) DO UPDATE SET stopped=coalesce(listener.stopped,excluded.stopped)
+      WHERE listener.instance=excluded.instance`).run(instance, address, Date.now())
 }
 
 export function listenerStatus(instance) {
   const row = database()
-    .prepare('SELECT address, started, seen, last_error FROM listener WHERE instance = ?')
+    .prepare('SELECT address, started, seen, stopped, last_error FROM listener WHERE instance = ?')
     .get(instance)
   if (!row) return null
-  const age = Date.now() - row.seen
-  return { ...row, fresh: age >= 0 && age < 15000, uptime: Math.floor((row.seen - row.started) / 1000) }
+  return {
+    ...row,
+    fresh: row.stopped === null && heartbeatFresh(row.seen, Date.now()),
+    uptime: Math.floor((row.seen - row.started) / 1000),
+  }
 }
 
 export function lureActivity() {
