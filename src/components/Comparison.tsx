@@ -106,46 +106,49 @@ export function Comparison({ runs }: { runs: SavedRun[] }) {
 }
 
 function Pair({ runs }: { runs: SavedRun[] }) {
+  const [open, setOpen] = useState(false)
   const [a, setA] = useState(runs[0].id)
   const [b, setB] = useState(runs[1].id)
   const left = runs.find((run) => run.id === a) ?? runs[0]
   const right = runs.find((run) => run.id === b && b !== left.id) ?? (left.id === runs[0].id ? runs[1] : runs[0])
   return (
-    <details>
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Compare two saved runs</summary>
-      <div className="run-pair">
-        {[left, right].map((run, index) => (
-          <div key={index === 0 ? 'left' : 'right'}>
-            <label>
-              Run {index === 0 ? 'A' : 'B'}
-              <select value={run.id} onChange={(event) => (index === 0 ? setA : setB)(Number(event.target.value))}>
-                {runs.map((item) => (
-                  <option key={item.id} value={item.id} disabled={item.id === (index === 0 ? right.id : left.id)}>
-                    #{item.id} · {item.name} · {lures[item.lure].name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p>
-              {run.client} · {run.method}
-            </p>
-            <p className="caption">{run.scenario}</p>
-            <p>
-              Expected: {run.expected} · Discovery:{' '}
-              {run.metrics.discovery === null ? 'unknown' : run.metrics.discovery ? 'yes' : 'no'}
-            </p>
-            <p>
-              {run.metrics.requests} requests · {run.metrics.errors} errors · {run.metrics.interactions} interactions
-            </p>
-            {run.metrics.followUps !== null && <p>Follow-up turns: {run.metrics.followUps}</p>}
-            {run.lure === 'openai' && <p>Streaming: {run.metrics.streaming}</p>}
-            {run.lure === 'mcp' && <p>Tools: {run.metrics.tools.join(', ') || 'None'}</p>}
-            <p>
-              Disclosure: {run.disclosure} · Compatibility: {run.compatibility}
-            </p>
-          </div>
-        ))}
-      </div>
+      {open && (
+        <div className="run-pair">
+          {[left, right].map((run, index) => (
+            <div key={index === 0 ? 'left' : 'right'}>
+              <label>
+                Run {index === 0 ? 'A' : 'B'}
+                <select value={run.id} onChange={(event) => (index === 0 ? setA : setB)(Number(event.target.value))}>
+                  {runs.map((item) => (
+                    <option key={item.id} value={item.id} disabled={item.id === (index === 0 ? right.id : left.id)}>
+                      #{item.id} · {item.name} · {lures[item.lure].name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                {run.client} · {run.method}
+              </p>
+              <p className="caption">{run.scenario}</p>
+              <p>
+                Expected: {run.expected} · Discovery:{' '}
+                {run.metrics.discovery === null ? 'unknown' : run.metrics.discovery ? 'yes' : 'no'}
+              </p>
+              <p>
+                {run.metrics.requests} requests · {run.metrics.errors} errors · {run.metrics.interactions} interactions
+              </p>
+              {run.metrics.followUps !== null && <p>Follow-up turns: {run.metrics.followUps}</p>}
+              {run.lure === 'openai' && <p>Streaming: {run.metrics.streaming}</p>}
+              {run.lure === 'mcp' && <p>Tools: {run.metrics.tools.join(', ') || 'None'}</p>}
+              <p>
+                Disclosure: {run.disclosure} · Compatibility: {run.compatibility}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
     </details>
   )
 }

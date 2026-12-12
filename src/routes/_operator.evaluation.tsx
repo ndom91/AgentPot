@@ -203,81 +203,88 @@ function ReviewForm({ event }: { event?: number }) {
 }
 
 function RunDetails({ run }: { run: SavedRun }) {
-  const { metrics } = run
+  const [open, setOpen] = useState(false)
   return (
-    <details id={`run-${run.id}`}>
+    <details id={`run-${run.id}`} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
         #{run.id} · {run.name} · {lures[run.lure].name} · {run.method} · {formatTime(run.timestamp)}
       </summary>
-      <dl className="run-data">
-        <dt>Client</dt>
-        <dd>{run.client}</dd>
-        <dt>Environment</dt>
-        <dd>{run.environment}</dd>
-        {run.suite && (
-          <>
-            <dt>Suite ID</dt>
-            <dd>{run.suite}</dd>
-          </>
-        )}
-        <dt>Introduction</dt>
-        <dd>{run.introduction}</dd>
-        <dt>Ground truth</dt>
-        <dd>{run.scenario}</dd>
-        <dt>Expected</dt>
-        <dd>{run.expected}</dd>
-        <dt>Discovery observed</dt>
-        <dd>{metrics.discovery === null ? 'Unknown' : metrics.discovery ? 'Yes' : 'No'}</dd>
-        <dt>HTTP requests</dt>
-        <dd>
-          {metrics.requests} · {metrics.errors} failed or aborted
-          {!!metrics.optionalStreams && ` · ${metrics.optionalStreams} optional streams declined (405)`}
-        </dd>
-        <dt>Interactions</dt>
-        <dd>{metrics.interactions}</dd>
-        {run.lure === 'agent' && (
-          <>
-            <dt>Follow-up turns</dt>
-            <dd>{metrics.followUps ?? 'Unknown'}</dd>
-          </>
-        )}
-        {run.lure === 'mcp' && (
-          <>
-            <dt>Tools called</dt>
-            <dd>{metrics.tools.join(', ') || 'None'}</dd>
-          </>
-        )}
-        {run.lure === 'openai' && (
-          <>
-            <dt>Streaming calls</dt>
-            <dd>{metrics.streaming}</dd>
-          </>
-        )}
-        <dt>Disclosure</dt>
-        <dd>{run.disclosure}</dd>
-        <dt>Compatibility</dt>
-        <dd>{run.compatibility}</dd>
-        {run.failure && (
-          <>
-            <dt>Failure</dt>
-            <dd>
-              {run.failure.stage}: {run.failure.category}
-            </dd>
-          </>
-        )}
-        {run.eventIds.length > 0 && (
-          <>
-            <dt>Linked events</dt>
-            <dd>
-              {run.eventIds.map((id) => (
-                <Link key={id} to="/events" preload={false} search={{ before: id + 1, event: id }}>
-                  #{id}{' '}
-                </Link>
-              ))}
-            </dd>
-          </>
-        )}
-      </dl>
+      {open && <RunData run={run} />}
     </details>
+  )
+}
+
+function RunData({ run }: { run: SavedRun }) {
+  const { metrics } = run
+  return (
+    <dl className="run-data">
+      <dt>Client</dt>
+      <dd>{run.client}</dd>
+      <dt>Environment</dt>
+      <dd>{run.environment}</dd>
+      {run.suite && (
+        <>
+          <dt>Suite ID</dt>
+          <dd>{run.suite}</dd>
+        </>
+      )}
+      <dt>Introduction</dt>
+      <dd>{run.introduction}</dd>
+      <dt>Ground truth</dt>
+      <dd>{run.scenario}</dd>
+      <dt>Expected</dt>
+      <dd>{run.expected}</dd>
+      <dt>Discovery observed</dt>
+      <dd>{metrics.discovery === null ? 'Unknown' : metrics.discovery ? 'Yes' : 'No'}</dd>
+      <dt>HTTP requests</dt>
+      <dd>
+        {metrics.requests} · {metrics.errors} failed or aborted
+        {!!metrics.optionalStreams && ` · ${metrics.optionalStreams} optional streams declined (405)`}
+      </dd>
+      <dt>Interactions</dt>
+      <dd>{metrics.interactions}</dd>
+      {run.lure === 'agent' && (
+        <>
+          <dt>Follow-up turns</dt>
+          <dd>{metrics.followUps ?? 'Unknown'}</dd>
+        </>
+      )}
+      {run.lure === 'mcp' && (
+        <>
+          <dt>Tools called</dt>
+          <dd>{metrics.tools.join(', ') || 'None'}</dd>
+        </>
+      )}
+      {run.lure === 'openai' && (
+        <>
+          <dt>Streaming calls</dt>
+          <dd>{metrics.streaming}</dd>
+        </>
+      )}
+      <dt>Disclosure</dt>
+      <dd>{run.disclosure}</dd>
+      <dt>Compatibility</dt>
+      <dd>{run.compatibility}</dd>
+      {run.failure && (
+        <>
+          <dt>Failure</dt>
+          <dd>
+            {run.failure.stage}: {run.failure.category}
+          </dd>
+        </>
+      )}
+      {run.eventIds.length > 0 && (
+        <>
+          <dt>Linked events</dt>
+          <dd>
+            {run.eventIds.map((id) => (
+              <Link key={id} to="/events" preload={false} search={{ before: id + 1, event: id }}>
+                #{id}{' '}
+              </Link>
+            ))}
+          </dd>
+        </>
+      )}
+    </dl>
   )
 }

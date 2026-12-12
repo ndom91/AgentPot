@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { memo, type Ref, useEffect, useMemo, useRef } from 'react'
 import { lureName } from '../lib/event-search'
 import type { RequestRow } from '../server/requests'
 
@@ -39,7 +39,7 @@ type Props = {
   choose: (key: string) => void
 }
 
-export function RequestTable({ rows, days, same, lure, selected, choose }: Props) {
+export const RequestTable = memo(function RequestTable({ rows, days, same, lure, selected, choose }: Props) {
   const current = useRef<HTMLTableRowElement>(null)
   useEffect(() => {
     if (selected) {
@@ -48,7 +48,8 @@ export function RequestTable({ rows, days, same, lure, selected, choose }: Props
       current.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
   }, [selected])
-  const extra = (['peer', 'route', 'session'] as const).filter((key) => same[key] === undefined)
+  const groups = useMemo(() => runs(rows), [rows])
+  const extra = useMemo(() => (['peer', 'route', 'session'] as const).filter((key) => same[key] === undefined), [same])
   const labels = { peer: 'Peer', route: 'Route', session: 'MCP session' }
   const columns: [string, number][] = [
     ['Time (UTC)', 12],
@@ -74,7 +75,7 @@ export function RequestTable({ rows, days, same, lure, selected, choose }: Props
           <col key={label} style={{ width: `${(width * 100) / total}%` }} />
         ))}
       </colgroup>
-      {runs(rows).map(({ day, heading, gap, rows: batch }) => (
+      {groups.map(({ day, heading, gap, rows: batch }) => (
         <tbody key={batch[0].key}>
           {gap !== null && (
             // biome-ignore lint/a11y/noAriaHiddenOnFocusable: This decorative row has no focusable descendants.
@@ -106,58 +107,73 @@ export function RequestTable({ rows, days, same, lure, selected, choose }: Props
               </tr>
             </>
           )}
-          {batch.map((row) => {
-            const code = row.rpcError ?? row.status
-            const tone =
-              row.rpcError !== null
-                ? 'warning'
-                : (row.status ?? 0) >= 500
-                  ? 'danger'
-                  : (row.status ?? 0) >= 400
-                    ? 'warning'
-                    : 'muted'
-            return (
-              <tr
-                key={row.key}
-                className="request-row"
-                aria-current={row.key === selected}
-                ref={row.key === selected ? current : null}
-                onClick={() => choose(row.key)}
-              >
-                <td>
-                  <time dateTime={row.timestamp}>{row.timestamp.slice(11, 23)}</time>
-                </td>
-                <td className="muted">{row.since === null ? '—' : `+${row.since} ms`}</td>
-                {!lure && <td title={lureName(row.lure)}>{lureName(row.lure)}</td>}
-                <th scope="row">
-                  <button
-                    type="button"
-                    title={row.method}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      choose(row.key)
-                    }}
-                  >
-                    {row.method}
-                  </button>
-                </th>
-                <td className="request-result">
-                  <bdi>{row.result}</bdi>
-                </td>
-                {extra.map((key) => (
-                  <td key={key} title={row[key]}>
-                    <bdi>{row[key]}</bdi>
-                  </td>
-                ))}
-                <td className={tone}>{code ?? '—'}</td>
-                <td>{bytes(row.bytesIn)}</td>
-                <td>{bytes(row.bytesOut)}</td>
-                <td>{duration(row.duration)}</td>
-              </tr>
-            )
-          })}
+          {batch.map((row) => (
+            <Row
+              key={row.key}
+              row={row}
+              current={row.key === selected ? current : null}
+              choose={choose}
+              extra={extra}
+              lure={lure}
+            />
+          ))}
         </tbody>
       ))}
     </table>
   )
-}
+})
+
+const Row = memo(function Row({
+  row,
+  current,
+  choose,
+  extra,
+  lure,
+}: Pick<Props, 'choose' | 'lure'> & {
+  row: RequestRow
+  current: Ref<HTMLTableRowElement>
+  extra: (keyof Props['same'])[]
+}) {
+  const code = row.rpcError ?? row.status
+  const tone =
+    row.rpcError !== null
+      ? 'warning'
+      : (row.status ?? 0) >= 500
+        ? 'danger'
+        : (row.status ?? 0) >= 400
+          ? 'warning'
+          : 'muted'
+  return (
+    <tr className="request-row" aria-current={!!current} ref={current} onClick={() => choose(row.key)}>
+      <td>
+        <time dateTime={row.timestamp}>{row.timestamp.slice(11, 23)}</time>
+      </td>
+      <td className="muted">{row.since === null ? '—' : `+${row.since} ms`}</td>
+      {!lure && <td title={lureName(row.lure)}>{lureName(row.lure)}</td>}
+      <th scope="row">
+        <button
+          type="button"
+          title={row.method}
+          onClick={(e) => {
+            e.stopPropagation()
+            choose(row.key)
+          }}
+        >
+          {row.method}
+        </button>
+      </th>
+      <td className="request-result">
+        <bdi>{row.result}</bdi>
+      </td>
+      {extra.map((key) => (
+        <td key={key} title={row[key]}>
+          <bdi>{row[key]}</bdi>
+        </td>
+      ))}
+      <td className={tone}>{code ?? '—'}</td>
+      <td>{bytes(row.bytesIn)}</td>
+      <td>{bytes(row.bytesOut)}</td>
+      <td>{duration(row.duration)}</td>
+    </tr>
+  )
+})

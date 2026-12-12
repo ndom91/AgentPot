@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { RequestPane } from '../components/RequestPane'
 import { RequestTable } from '../components/RequestTable'
@@ -95,16 +95,22 @@ function Events() {
     setHighlight(undefined)
     void navigate({ search: { ...filters, ...patch } })
   }
+  const openRequest = useCallback(
+    (request?: string) => {
+      setHighlight(undefined)
+      void navigate({
+        search: { ...filters, pages: search.pages, request },
+        resetScroll: false,
+      })
+    },
+    [navigate, filters, search.pages],
+  )
   function choose(request?: string, closed = false) {
     if (closed || (!request && !inspecting && !search.request)) {
       setHighlight(request)
       return
     }
-    setHighlight(undefined)
-    void navigate({
-      search: { ...filters, pages: search.pages, request },
-      resetScroll: false,
-    })
+    openRequest(request)
   }
   useEffect(() => {
     function handle(e: KeyboardEvent) {
@@ -267,7 +273,14 @@ function Events() {
               <p>{eventCount ? 'Try another search or a longer window.' : 'Decoy activity will appear here.'}</p>
             </div>
           ) : (
-            <RequestTable rows={rows} days={data.days} same={same} lure={lure} selected={selectedKey} choose={choose} />
+            <RequestTable
+              rows={rows}
+              days={data.days}
+              same={same}
+              lure={lure}
+              selected={selectedKey}
+              choose={openRequest}
+            />
           )}
           {showOlderSkeleton && <SkeletonRows count={3} />}
           {list.hasNextPage && (
