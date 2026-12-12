@@ -47,7 +47,6 @@ export function hourFilter(range: ReturnType<typeof rangeFor>, index: number) {
 export function decoyState(decoy: ReturnType<typeof listenerStatus>) {
   return {
     listening: !!decoy?.fresh,
-    addr: decoy?.address ?? null,
     lastHeartbeat: decoy?.seen || null,
     stopped: decoy?.stopped ?? null,
   }

@@ -90,6 +90,8 @@ function Inventory({ data }: { data: Registry }) {
 }
 function Row({ l, data }: { l: Lure; data: Registry }) {
   const a = data.stats[l.id]
+  const base = data.base[l.kind]
+  const endpoint = (base ?? '') + l.path
   const params = { id: l.id }
   return (
     <article className="lu-row">
@@ -119,10 +121,8 @@ function Row({ l, data }: { l: Lure; data: Registry }) {
       <Toggle l={l} data={data} />
       <div className="lu-endpoint">
         <div className="lu-flex">
-          <code className="lu-ellipsis" title={l.path}>
-            POST {l.path}
-          </code>
-          {data.base[l.kind] ? <Copy text={data.base[l.kind] + l.path} /> : <small>Not published</small>}
+          <code title={endpoint}>POST {base?.startsWith('https://') ? endpoint : l.path}</code>
+          {base && <Copy text={endpoint} />}
         </div>
         <small className="lu-ellipsis lu-wide">{endpointNote(l)}</small>
       </div>

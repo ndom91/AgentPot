@@ -160,9 +160,9 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
                 </>
               )}
             </dl>
-            <strong>Endpoint</strong>
+            <strong>{data.base[d.kind] ? 'Endpoint' : 'Endpoint path · no public host'}</strong>
             <code className="lu-preview" data-error={!!errors.path}>
-              POST {data.base[d.kind] ?? 'Not published · '}
+              POST {data.base[d.kind]}
               {d.path}
             </code>
             {errors.path && <small className="lu-warn">{errors.path}</small>}

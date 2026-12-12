@@ -81,7 +81,7 @@ export function PathField() {
     <Field
       field="path"
       label="Endpoint path"
-      prefix={data.base[d.kind] ?? 'Not published'}
+      prefix={data.base[d.kind] ?? undefined}
       value={d.path}
       change={(path) => set({ ...d, path })}
       mono
@@ -95,6 +95,8 @@ export function PathField() {
             </button>
             .
           </>
+        ) : !errors.path && !data.base[d.kind] ? (
+          'To publish HTTP lures, set AGENTPOT_HTTP_HOST, route that hostname to the decoy and restart AgentPot.'
         ) : !errors.path ? (
           'Answers POST at this path. Must not overlap another lure.'
         ) : null

@@ -28,7 +28,7 @@ function SessionLink({
 }
 
 function Quiet({ data }: { data: OverviewData }) {
-  const enabled = data.lures.filter((l) => l.enabled)
+  const enabled = data.lures.filter((l) => l.enabled && data.base[l.kind])
   return (
     <>
       <h2>Latest interaction</h2>
@@ -43,7 +43,7 @@ function Quiet({ data }: { data: OverviewData }) {
                 <p>Agents find decoys by scanning ports and following links. These lures are serving:</p>
                 <ul>
                   {enabled.map((l) => {
-                    const url = `http://${data.decoy.addr}${l.path}`
+                    const url = data.base[l.kind] + l.path
                     return (
                       <li key={l.id}>
                         <span className="ov-state">{l.name}</span>

@@ -18,6 +18,19 @@ export function proxiedDecoy() {
   return process.env.AGENTPOT_CONTAINER === '1' || process.env.AGENTPOT_PROXY_IP !== undefined
 }
 
+export function endpointBases(address?: string) {
+  if (!proxiedDecoy()) {
+    const local = `http://${address ?? `[::1]:${process.env.AGENTPOT_DECOY_PORT || 8081}`}`
+    return { openai: local, mcp: local, http: local }
+  }
+  const hosts = publicHosts()
+  return {
+    openai: `https://${hosts.openai}`,
+    mcp: `https://${hosts.mcp}`,
+    http: hosts.http ? `https://${hosts.http}` : null,
+  }
+}
+
 export function consoleOrigin(env = process.env) {
   if (!env.BETTER_AUTH_URL) return null
   const url = new URL(env.BETTER_AUTH_URL)

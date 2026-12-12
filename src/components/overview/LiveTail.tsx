@@ -104,7 +104,7 @@ export function LiveTail({ data, now }: { data: OverviewData; now: number }) {
       </div>
       {!pause && !tail.length && decoy.listening && (
         <div className="ov-wait" role="status">
-          <span className="ov-state">Decoy listening on {decoy.addr}</span>
+          <span className="ov-state">Decoy listening</span>
           <p>Waiting for the first request. New events appear here as they’re recorded.</p>
         </div>
       )}

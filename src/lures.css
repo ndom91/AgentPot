@@ -246,7 +246,7 @@
   min-height: 70px;
 }
 .lu-row {
-  grid-template-columns: 1.55fr minmax(121px, 0.9fr) 1.85fr 1fr minmax(130px, 1fr) 0.65fr 0.63fr 172px;
+  grid-template-columns: 1.55fr minmax(130px, 0.9fr) 1.85fr 1fr minmax(130px, 1fr) 0.65fr 0.63fr 172px;
 }
 .lu-row > *,
 .lu-person > *,
@@ -536,7 +536,9 @@
   padding: 6px 10px;
   color: var(--fg-400);
   border-right: 0;
-  white-space: nowrap;
+  flex: none;
+  max-width: 55%;
+  overflow-wrap: anywhere;
 }
 .lu-field:where([data-mono="true"]) input,
 .lu-tool strong,
@@ -843,7 +845,7 @@
   .lu-row {
     gap: 9px;
     padding-inline: 14px;
-    grid-template-columns: 1.5fr 119px 1.5fr 0.9fr 114px 72px 72px 158px;
+    grid-template-columns: 1.5fr 130px 1.5fr 0.9fr 114px 72px 72px 158px;
   }
   .lu-tools {
     grid-template-columns: 170px 1fr;
@@ -857,7 +859,7 @@
 }
 @media (max-width: 1240px) {
   .lu-row {
-    grid-template-columns: 1.4fr 120px 1.4fr 160px;
+    grid-template-columns: 1.4fr 130px 1.4fr 160px;
     gap: 8px 18px;
   }
   .lu-row.lu-labels {
@@ -908,7 +910,7 @@
     border: 0;
   }
   .lu-row {
-    grid-template-columns: 1fr 120px 1fr 155px;
+    grid-template-columns: 1fr 130px 1fr 155px;
   }
   .lu-create {
     display: block;

@@ -71,6 +71,17 @@ export function MobileStatus() {
   )
 }
 
+function Address({ label, url }: { label: string; url?: string | null }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd className="sidebar-address" title={url ?? undefined}>
+        {url?.replace(/^https:\/\//, '') ?? '—'}
+      </dd>
+    </>
+  )
+}
+
 export function Decoy({ listener, initialOpen }: { listener: Listener; initialOpen?: boolean }) {
   const decoy = listener?.decoy
   const now = listener?.now ?? 0
@@ -94,10 +105,16 @@ export function Decoy({ listener, initialOpen }: { listener: Listener; initialOp
         {state === 'down' && <p className="decoy-note">No new events will be recorded.</p>}
       </div>
       <dl className="sidebar-facts">
-        <dt>Decoy</dt>
-        <dd>{decoy?.address ?? '—'}</dd>
-        <dt>Console</dt>
-        <dd>{listener?.operator ?? '—'}</dd>
+        {listener?.proxied ? (
+          <>
+            <Address label="OpenAI" url={listener.base.openai} />
+            <Address label="MCP" url={listener.base.mcp} />
+            {listener.base.http && <Address label="HTTP" url={listener.base.http} />}
+          </>
+        ) : (
+          <Address label="Decoy" url={decoy?.address} />
+        )}
+        <Address label="Console" url={listener?.operator} />
         <dt>Heartbeat</dt>
         <dd className="heartbeat">
           {decoy?.seen ? <Time value={decoy.seen}>{shortDuration(now - decoy.seen)} ago</Time> : '—'}

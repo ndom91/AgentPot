@@ -1,6 +1,6 @@
 import { createMemoryHistory, RouterContextProvider } from '@tanstack/react-router'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getRouter } from '../../router'
 import { database } from '../../server/database'
 import { queryOverview } from '../../server/overview'
@@ -12,6 +12,8 @@ beforeEach(() => {
   vi.stubEnv('AGENTPOT_LURES', 'agent,openai,mcp')
   database().exec('DELETE FROM events')
 })
+
+afterEach(() => vi.unstubAllEnvs())
 
 function render(data: ReturnType<typeof queryOverview>) {
   const router = getRouter()
@@ -42,6 +44,20 @@ it.each([
   expect(html).toContain('Non-empty hours, UTC')
   expect(html.match(/tabindex="0"/gi)).toHaveLength(1)
   expect(html).not.toContain('private')
+})
+
+it('only advertises endpoints configured on the proxy', () => {
+  vi.stubEnv('AGENTPOT_PROXY_IP', '::1')
+  vi.stubEnv('AGENTPOT_OPENAI_HOST', 'llm.example.com')
+  vi.stubEnv('AGENTPOT_MCP_HOST', 'mcp.example.com')
+  vi.stubEnv('AGENTPOT_HTTP_HOST', undefined)
+  const html = render(overviewFixture('quiet'))
+  expect(html).toContain('https://llm.example.com/v1/chat/completions')
+  expect(html).toContain('https://mcp.example.com/mcp')
+  expect(html).toContain('Unpublished')
+  expect(html).not.toContain('/api/agents/support')
+  vi.stubEnv('AGENTPOT_HTTP_HOST', 'agent.example.com')
+  expect(render(overviewFixture('quiet'))).toContain('https://agent.example.com/api/agents/support')
 })
 
 it('keeps the other blocks visible when a preview fails', () => {

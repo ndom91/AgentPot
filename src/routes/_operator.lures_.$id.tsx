@@ -144,10 +144,10 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
       )}
       <div className="lu-strip">
         <div>
-          <small>Endpoint</small>
+          <small>{data.base[saved.kind] ? 'Endpoint' : 'Endpoint path · no public host'}</small>
           <div className="lu-flex">
             <code>
-              {data.base[saved.kind] ?? 'Not published · '}
+              {data.base[saved.kind]}
               {saved.path}
             </code>
             {data.base[saved.kind] && <Copy text={data.base[saved.kind] + saved.path} />}

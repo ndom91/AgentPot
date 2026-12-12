@@ -2,6 +2,7 @@ import { newErrorId } from '../lib/error-id.ts'
 import type { Kind } from '../lib/lure-config.ts'
 import { decoyState, emptyHours, hourMs, type Period, rangeFor } from '../lib/overview.ts'
 import { database } from './database.ts'
+import { endpointBases } from './deployment.ts'
 import { listenerStatus } from './events.mjs'
 import { interactionPreview, type Session } from './overview-interaction.ts'
 
@@ -231,6 +232,7 @@ function aggregate(period: Period, now: Date, since: number) {
               AND NOT EXISTS (SELECT 1 FROM events p WHERE p.request_id=nullif(e.request_id,'') AND p.id<=?)`)
             .get(since, range.until, since)?.n,
         )
+  const decoy = listenerStatus(process.env.AGENTPOT_INSTANCE ?? '')
   return {
     range,
     hours,
@@ -246,7 +248,8 @@ function aggregate(period: Period, now: Date, since: number) {
       ...stats,
       statuses: [...statuses].map(([status, n]) => ({ status, n })).sort((a, b) => b.n - a.n || a.status - b.status),
     },
-    decoy: decoyState(listenerStatus(process.env.AGENTPOT_INSTANCE ?? '')),
+    decoy: decoyState(decoy),
+    base: endpointBases(decoy?.address),
   }
 }
 

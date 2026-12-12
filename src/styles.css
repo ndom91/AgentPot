@@ -277,6 +277,10 @@ button:disabled {
 [data-state="down"] {
   --state-color: var(--danger);
 }
+.sidebar-facts .sidebar-address {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .sidebar-facts .heartbeat {
   color: var(--state-color, var(--fg-200));
 }

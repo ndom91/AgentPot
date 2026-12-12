@@ -2,16 +2,18 @@ import { redirect } from '@tanstack/react-router'
 import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
 import { readAuthState } from './auth-guard.server'
 import { database, sessionEntries } from './database'
-import { proxiedDecoy } from './deployment'
+import { consoleOrigin, endpointBases, proxiedDecoy } from './deployment'
 import { countEvents, getRetentionPolicy, listenerStatus } from './events.mjs'
 
 export function listenerSnapshot() {
   const instance = process.env.AGENTPOT_INSTANCE
+  const decoy = instance ? listenerStatus(instance) : null
   return {
     now: Date.now(),
     proxied: proxiedDecoy(),
-    operator: process.env.AGENTPOT_OPERATOR_ADDRESS ?? null,
-    decoy: instance ? listenerStatus(instance) : null,
+    operator: consoleOrigin() ?? process.env.AGENTPOT_OPERATOR_ADDRESS ?? null,
+    base: endpointBases(decoy?.address),
+    decoy,
   }
 }
 

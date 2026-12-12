@@ -47,7 +47,7 @@ function Overview() {
   }, [])
   const data = useMemo(() => {
     if (!query.data || !listener || listener.now < Date.parse(query.data.range.until)) return query.data
-    return { ...query.data, decoy: decoyState(listener.decoy) }
+    return { ...query.data, decoy: decoyState(listener.decoy), base: listener.base }
   }, [query.data, listener])
   return (
     <Dashboard

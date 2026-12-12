@@ -95,11 +95,13 @@ function Strip({ data }: { data: OverviewData }) {
       {data.lures.map((l) => {
         const status = !l.enabled
           ? 'Off'
-          : data.decoy.listening
-            ? 'Serving'
-            : data.decoy.stopped
-              ? 'Not served'
-              : 'Unknown'
+          : !data.base[l.kind]
+            ? 'Unpublished'
+            : data.decoy.listening
+              ? 'Serving'
+              : data.decoy.stopped
+                ? 'Not served'
+                : 'Unknown'
         const content = (
           <>
             <div className="ov-line">

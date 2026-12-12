@@ -307,7 +307,15 @@ export function endpointNote(l: Draft) {
 }
 export function Toggle({ l, data, updated }: { l: Lure; data: Registry; updated?: (l: Lure) => void }) {
   const m = useRegistryMutation()
-  const status = m.isPending ? 'Applying…' : !l.enabled ? 'Off' : data.live ? 'Serving' : 'Not served'
+  const status = m.isPending
+    ? 'Applying…'
+    : !l.enabled
+      ? 'Off'
+      : !data.base[l.kind]
+        ? 'Unpublished'
+        : data.live
+          ? 'Serving'
+          : 'Not served'
   return (
     <div className="lu-flex lu-state">
       <Switch

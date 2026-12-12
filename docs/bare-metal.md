@@ -50,6 +50,8 @@ AGENTPOT_MCP_HOST=mcp.example.com
 
 `AGENTPOT_PROXY_IP` is the proxy's connection address **at the decoy**, not your workstation's IP. Omit the last three settings if you only want the console. To leave the console private, keep the loopback `BETTER_AUTH_URL` and skip the console proxy.
 
+**Customer Support shows “Unpublished”?** HTTP lures need their own hostname. Add `AGENTPOT_HTTP_HOST=agent.example.com` to `.env`, create the DNS record and include the name in the decoy proxy rule and TLS certificate. Restart AgentPot and reload the proxy. The sidebar and lure URLs come from this configuration. Verify the default HTTP lure with `curl https://agent.example.com/.well-known/agent-support.json`.
+
 | `AGENTPOT_CAPTURE` | New captures                                                                                       |
 | ------------------ | -------------------------------------------------------------------------------------------------- |
 | `metadata`         | Peer IPs, selected headers, request and protocol details. No message bodies or tool arguments.     |
