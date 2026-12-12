@@ -50,12 +50,10 @@
   background: var(--ok);
   flex: none;
 }
-.ov-state[data-state="Unpublished"],
 .ov-state[data-state="Unknown"],
 .ov-state[data-state="Off"] {
   color: var(--fg-400);
 }
-.ov-state[data-state="Unpublished"]::before,
 .ov-state[data-state="Unknown"]::before,
 .ov-state[data-state="Off"]::before {
   background: var(--fg-500);

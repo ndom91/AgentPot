@@ -277,6 +277,30 @@ button:disabled {
 [data-state="down"] {
   --state-color: var(--danger);
 }
+.app-tooltip {
+  background: #05070a;
+  color: #e6e9ec;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font: 500 12px / 1.35 var(--font-sans);
+  z-index: 50;
+  max-width: min(260px, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+}
+.app-tooltip-arrow {
+  fill: #05070a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-tooltip {
+    animation: tooltip-in 120ms ease-out;
+  }
+}
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
 .sidebar-facts .sidebar-address {
   white-space: normal;
   overflow-wrap: anywhere;

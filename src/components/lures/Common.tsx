@@ -4,6 +4,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { type Draft, family, freePath, type Lure, routes } from '../../lib/lure-config'
 import { getRegistry, updateRegistry } from '../../server/lure-actions'
 import type { Activity } from '../../server/lure-activity'
+import { Tooltip } from '../Tooltip'
 import '../../lures.css'
 
 export type Registry = Awaited<ReturnType<typeof getRegistry>>
@@ -305,6 +306,10 @@ export function endpointNote(l: Draft) {
     .find((r) => r.on)
   return other ? `+ ${other.method} ${other.path}` : 'POST'
 }
+export function unpublishedHint(kind: Draft['kind']) {
+  return `AGENTPOT_${kind.toUpperCase()}_HOST is missing. Set it to the public hostname in .env and restart AgentPot.`
+}
+
 export function Toggle({ l, data, updated }: { l: Lure; data: Registry; updated?: (l: Lure) => void }) {
   const m = useRegistryMutation()
   const status = m.isPending
@@ -335,7 +340,15 @@ export function Toggle({ l, data, updated }: { l: Lure; data: Registry; updated?
       />
       {updated && <span className="lu-wide">Enabled</span>}
       <span role="status" data-state={status}>
-        {status}
+        {status === 'Unpublished' ? (
+          <Tooltip label={unpublishedHint(l.kind)}>
+            <button type="button" className="unpublished">
+              {status}
+            </button>
+          </Tooltip>
+        ) : (
+          status
+        )}
       </span>
       {m.error && <small role="alert">{m.error.message}</small>}
     </div>

@@ -2,7 +2,8 @@ import { Link } from '@tanstack/react-router'
 import { Component, type ReactNode, useState } from 'react'
 import { newErrorId } from '../../lib/error-id'
 import { type OverviewData, type Period, rangeFor, relative } from '../../lib/overview'
-import { Modal, Tag } from '../lures/Common'
+import { Modal, Tag, unpublishedHint } from '../lures/Common'
+import { Tooltip } from '../Tooltip'
 import { CaptureField, EmptyGrid } from './CaptureField'
 import { Latest } from './Latest'
 import { LiveTail } from './LiveTail'
@@ -114,7 +115,7 @@ function Strip({ data }: { data: OverviewData }) {
             <Counts item={l} />
           </>
         )
-        return l.deleted ? (
+        const link = l.deleted ? (
           <Link key={l.id} to="/events" search={{ ...search, lureId: l.id }} preload={false}>
             {content}
           </Link>
@@ -122,6 +123,13 @@ function Strip({ data }: { data: OverviewData }) {
           <Link key={l.id} to="/lures/$id" params={{ id: l.id }} preload={false}>
             {content}
           </Link>
+        )
+        return status === 'Unpublished' ? (
+          <Tooltip key={l.id} label={unpublishedHint(l.kind)}>
+            {link}
+          </Tooltip>
+        ) : (
+          link
         )
       })}
       <Link to="/events" search={{ ...search, lure: 'unmatched' }} preload={false}>

@@ -232,6 +232,20 @@
   background: var(--ok);
   border-color: var(--ok);
 }
+.lu-state [data-state="Unpublished"]::before,
+.ov-state[data-state="Unpublished"]::before {
+  display: none;
+}
+.lu-state .unpublished,
+.ov-state[data-state="Unpublished"] {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent);
+  padding: 1px 5px;
+  font: inherit;
+  font-weight: 600;
+  cursor: help;
+}
 .lu-state [data-state="Not served"]::before {
   background: var(--danger);
   border-color: var(--danger);

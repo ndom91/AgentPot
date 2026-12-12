@@ -5,6 +5,7 @@ import { getRouter } from '../../router'
 import { database } from '../../server/database'
 import { queryOverview } from '../../server/overview'
 import { fixtureRequest, fixtureTime, overviewFixture } from '../../server/overview.fixtures'
+import { TooltipProvider } from '../Tooltip'
 import { Dashboard } from './Dashboard'
 
 beforeEach(() => {
@@ -20,14 +21,16 @@ function render(data: ReturnType<typeof queryOverview>) {
   router.update({ context: router.options.context, history: createMemoryHistory({ initialEntries: ['/'] }) })
   return renderToStaticMarkup(
     <RouterContextProvider router={router}>
-      <Dashboard
-        data={data}
-        period={data.range.period}
-        now={fixtureTime.getTime()}
-        checked={fixtureTime.getTime()}
-        change={vi.fn()}
-        retry={vi.fn()}
-      />
+      <TooltipProvider>
+        <Dashboard
+          data={data}
+          period={data.range.period}
+          now={fixtureTime.getTime()}
+          checked={fixtureTime.getTime()}
+          change={vi.fn()}
+          retry={vi.fn()}
+        />
+      </TooltipProvider>
     </RouterContextProvider>,
   )
 }
