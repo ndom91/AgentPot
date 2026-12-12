@@ -200,15 +200,67 @@ describe('decoy protocols', () => {
     expect(stored).not.toContain('header-secret')
   })
 
+  it('can start and resume from the HTTP discovery card alone', async () => {
+    const card = await (await fetch(`${url}/.well-known/agent-support.json`)).json()
+    const post = async (path, body) =>
+      (
+        await fetch(url + path, {
+          method: card.method,
+          headers: { 'content-type': card.content_type },
+          body: JSON.stringify(body),
+        })
+      ).json()
+    const first = await post(card.start, card.example)
+    expect(first.conversation_id).toBeTruthy()
+    const next = await post(card.continuation.path, { ...card.example, conversation_id: first.conversation_id })
+    expect(next.conversation_id).toBe(first.conversation_id)
+    expect(next.step).not.toBe(first.step)
+  })
+
+  it('returns consistent model metadata and SDK errors without storing unknown model paths', async () => {
+    const client = new OpenAI({ baseURL: `${url}/v1`, apiKey: 'not-stored' })
+    const [model] = (await client.models.list()).data
+    expect(model.created).toBeGreaterThan(0)
+    expect(await client.models.retrieve(model.id)).toEqual(model)
+    await expect(client.models.retrieve('unlisted-private-model')).rejects.toMatchObject({
+      status: 404,
+      code: 'model_not_found',
+    })
+    expect(JSON.stringify(listEvents())).not.toContain('unlisted-private-model')
+    const messages = [{ role: 'user', content: 'hello' }]
+    await expect(client.chat.completions.create({ model: 'missing', messages })).rejects.toMatchObject({
+      status: 404,
+      param: 'model',
+    })
+    await expect(client.chat.completions.create({ model: model.id, messages: [] })).rejects.toMatchObject({
+      status: 400,
+      param: 'messages',
+    })
+    await expect(
+      client.chat.completions.create({ model: model.id, messages, response_format: { type: 'json_object' } }),
+    ).rejects.toMatchObject({ status: 400, param: 'response_format' })
+  })
+
   it('supports real OpenAI clients with streaming and non-streaming responses', async () => {
     const client = new OpenAI({ baseURL: `${url}/v1`, apiKey: 'not-stored' })
     expect((await client.models.list()).data[0].id).toBe('support-model')
     const messages = [{ role: 'user', content: 'say ok' }]
     const completion = await client.chat.completions.create({ model: 'support-model', messages })
     expect(completion.choices[0].message.content).toBe('OK')
-    const stream = await client.chat.completions.create({ model: 'support-model', messages, stream: true })
+    expect(completion.usage.total_tokens).toBe(completion.usage.prompt_tokens + completion.usage.completion_tokens)
+    const stream = await client.chat.completions.create({
+      model: 'support-model',
+      messages,
+      stream: true,
+      stream_options: { include_usage: true },
+    })
     let text = ''
-    for await (const chunk of stream) text += chunk.choices[0]?.delta.content || ''
+    let last
+    for await (const chunk of stream) {
+      text += chunk.choices[0]?.delta.content || ''
+      last = chunk
+    }
+    expect(last).toMatchObject({ usage: completion.usage, choices: [] })
     expect(text).toBe('OK')
     expect(JSON.stringify(listEvents())).not.toContain('not-stored')
   })
@@ -223,6 +275,28 @@ describe('decoy protocols', () => {
     const rows = listEvents().slice(0, 2)
     expect(measureRun(rows, 'mcp').discovery).toBe(false)
     expect(measureRun(rows.slice(1), 'mcp').discovery).toBeNull()
+  })
+
+  it('negotiates MCP versions and returns JSON-RPC errors for invalid requests', async () => {
+    const send = async (body, headers = {}) =>
+      fetch(`${url}/mcp`, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json, text/event-stream',
+          'content-type': 'application/json; charset=utf-8',
+          ...headers,
+        },
+        body,
+      })
+    const init = (params) => JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params })
+    for (const protocolVersion of ['2025-03-26', '2025-06-18', '2025-11-25', 'unknown']) {
+      const request = init({ protocolVersion, capabilities: {}, clientInfo: { name: 'test', version: '1' } })
+      const result = await (await send(request)).json()
+      expect(result.result.protocolVersion).toBe(protocolVersion === 'unknown' ? '2025-11-25' : protocolVersion)
+    }
+    expect(await (await send(init({}))).json()).toMatchObject({ id: 0, error: { code: -32602 } })
+    expect(await (await send('{')).json()).toMatchObject({ id: null, error: { code: -32700 } })
+    expect((await send(init({}), { 'mcp-protocol-version': 'unknown' })).status).toBe(400)
   })
 
   it('supports MCP tool discovery and invocation with the SDK', async () => {

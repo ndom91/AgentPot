@@ -345,7 +345,7 @@ function Model({ d }: { d: Extract<Draft, { kind: 'openai' }> }) {
                 {
                   [
                     'Default or liveness reply.',
-                    'Model list with one model.',
+                    'List and retrieve the advertised model.',
                     'Legacy text completions.',
                     'Zero vectors, 1536 dimensions.',
                   ][i]
@@ -356,7 +356,7 @@ function Model({ d }: { d: Extract<Draft, { kind: 'openai' }> }) {
           )
         })}
         <p>
-          Not simulated: tool calls, structured output and images. Requests that ask for them get the default reply.
+          Optional tools and images get the default reply. Forced tool calls and structured output return a 400 error.
         </p>
       </Section>
     </>

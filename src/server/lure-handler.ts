@@ -33,7 +33,13 @@ export function turn(c: Http, index: number, id: string, message?: string) {
 type Log = (op: string, correlation?: string | null, detail?: string, evidence?: unknown) => void
 type Meta = Record<string, unknown>
 type Output = { status: number; body: unknown; stream?: string[]; delay?: number }
-const invalid = { status: 400, body: { error: 'Invalid request' } }
+export function apiError(message: string, param: string | null, code = 'invalid_value', status = 400) {
+  return { status, body: { error: { message, type: 'invalid_request_error', param, code } } }
+}
+
+export function unknownModel() {
+  return apiError('The requested model does not exist.', 'model', 'model_not_found', 404)
+}
 const bounded = z
   .string()
   .transform((s) => (s.length > 256 ? `${s.slice(0, 255)}…` : s))
@@ -44,6 +50,13 @@ const rpc = z.object({
   method: z.string(),
   params: z.record(z.string(), z.unknown()).optional(),
 })
+const initialize = z.object({
+  protocolVersion: z.string().min(1),
+  capabilities: z.record(z.string(), z.unknown()),
+  clientInfo: z.object({ name: z.string(), version: z.string() }),
+})
+const versions = ['2025-11-25', protocol, '2025-03-26']
+
 function handleMcp(
   d: Extract<Draft, { kind: 'mcp' }>,
   input: unknown,
@@ -51,6 +64,7 @@ function handleMcp(
   meta: Meta,
   accept: string,
   contentType: string,
+  version?: string,
 ): Output {
   const c = d.config
   const data = rpc.safeParse(input).data
@@ -60,9 +74,14 @@ function handleMcp(
     null,
     ['initialize', 'notifications/initialized', 'tools/list', 'tools/call', 'ping'].includes(method) ? method : 'other',
   )
-  if (!accept.includes('application/json') || !accept.includes('text/event-stream'))
+  const media = accept
+    .toLowerCase()
+    .split(',')
+    .map((type) => type.split(';')[0].trim())
+  if (!media.includes('application/json') || !media.includes('text/event-stream'))
     return { status: 406, body: { error: 'Expected JSON and event-stream support' } }
-  if (!contentType.includes('application/json')) return { status: 415, body: { error: 'Expected JSON' } }
+  if (contentType.split(';')[0].trim().toLowerCase() !== 'application/json')
+    return { status: 415, body: { error: 'Expected JSON' } }
   const id = data?.id
   const error = (code: number, message: string, status = 200) => {
     meta.rpcError = code
@@ -70,22 +89,25 @@ function handleMcp(
   }
   if (!data) return error(-32600, 'Invalid request', 400)
   meta.rpcMethod = bounded.parse(method)
+  if (version !== undefined && !versions.includes(version)) return error(-32600, 'Unsupported protocol version', 400)
   if (id === undefined) return { status: 202, body: null }
   meta.rpcId = typeof id === 'number' ? id : bounded.parse(id)
   const params = data.params ?? {}
   let result: unknown
   if (method === 'initialize') {
-    const client = z.object({ name: bounded, version: bounded }).safeParse(params.clientInfo).data
+    const init = initialize.safeParse(params).data
+    if (!init) return error(-32602, 'Invalid initialization parameters')
+    const selected = versions.includes(init.protocolVersion) ? init.protocolVersion : versions[0]
     const serverInfo = { name: c.server, version: c.version }
     Object.assign(meta, {
-      client: client?.name,
-      clientVersion: client?.version,
+      client: bounded.parse(init.clientInfo.name),
+      clientVersion: bounded.parse(init.clientInfo.version),
       requestedProtocol: bounded.parse(params.protocolVersion),
-      protocol,
+      protocol: selected,
       server: serverInfo,
     })
     result = {
-      protocolVersion: protocol,
+      protocolVersion: selected,
       serverInfo,
       capabilities: { tools: {} },
       instructions: c.instructions || undefined,
@@ -96,7 +118,7 @@ function handleMcp(
       .filter((t) => t.advertised)
       .map((t) => ({
         name: t.name,
-        title: t.title,
+        title: version === '2025-03-26' ? undefined : t.title,
         description: t.description,
         inputSchema: inputSchema(t),
         annotations: {
@@ -133,47 +155,94 @@ function handleMcp(
   return { status: 200, body: { jsonrpc: '2.0', id, result } }
 }
 
-function completion(c: OpenAI, op: string, input: unknown, log: Log, meta: Meta): Output {
+// Scripted responses have no tokenizer. Use the same estimate for JSON and SSE.
+function tokens(text: string) {
+  return Math.ceil(Buffer.byteLength(text) / 4)
+}
+
+function completion(c: OpenAI, op: string, input: unknown, log: Log, meta: Meta, created: number): Output {
   const { model } = c
   meta.model = model
-  if (op === 'models') {
-    log(op)
+  if (op === 'models' || op === 'model') {
+    log('models')
+    const item = { id: model, object: 'model', created, owned_by: c.owner }
     return {
       status: 200,
-      body: { object: 'list', data: [{ id: model, object: 'model', created: 0, owned_by: c.owner }] },
+      body: op === 'model' ? item : { object: 'list', data: [item] },
     }
   }
+  const request = z.record(z.string(), z.unknown()).safeParse(input).data
+  if (!request) return apiError('Expected a JSON object.', null)
+  if (typeof request.model !== 'string' || !request.model) return apiError('A model is required.', 'model')
+  if (request.model !== model) return unknownModel()
   if (op === 'embeddings') {
+    const texts = z.union([z.string().min(1), z.array(z.string().min(1)).min(1).max(16)]).safeParse(request.input).data
+    if (!texts) return apiError('Expected a string or up to 16 strings.', 'input')
+    const inputs = typeof texts === 'string' ? [texts] : texts
+    const prompt_tokens = inputs.reduce((sum, text) => sum + tokens(text), 0)
+    if (
+      request.encoding_format !== undefined &&
+      request.encoding_format !== 'float' &&
+      request.encoding_format !== 'base64'
+    )
+      return apiError('Expected float or base64.', 'encoding_format')
+    if (request.dimensions !== undefined && request.dimensions !== 1536)
+      return apiError('Only 1536 dimensions are available.', 'dimensions', 'unsupported_value')
+    const embedding =
+      request.encoding_format === 'base64' ? Buffer.alloc(1536 * 4).toString('base64') : Array(1536).fill(0)
     log(op)
     return {
       status: 200,
-      body: { object: 'list', model, data: [{ object: 'embedding', index: 0, embedding: Array(1536).fill(0) }] },
+      body: {
+        object: 'list',
+        model,
+        data: inputs.map((_, index) => ({ object: 'embedding', index, embedding })),
+        usage: { prompt_tokens, total_tokens: prompt_tokens },
+      },
     }
   }
   const req = z
     .object({
-      messages: z.array(z.object({ role: z.unknown().optional(), content: z.unknown().optional() })).optional(),
+      messages: z
+        .array(
+          z.object({
+            role: z.enum(['system', 'developer', 'user', 'assistant', 'tool', 'function']),
+            content: z.union([z.string(), z.array(z.unknown())]),
+          }),
+        )
+        .min(1)
+        .optional(),
       prompt: z.string().optional(),
       stream: z.boolean().optional(),
+      stream_options: z.object({ include_usage: z.boolean().optional() }).nullish(),
       tools: z.unknown().optional(),
       functions: z.unknown().optional(),
       response_format: z.unknown().optional(),
     })
-    .safeParse(input).data
+    .safeParse(request)
   const chat = op === 'chat_completion'
-  if (!req || (chat ? !req.messages : req.prompt === undefined)) return invalid
-  const messages = chat ? (req.messages ?? []) : [{ role: 'user', content: req.prompt }]
+  if (!req.success) return apiError('Invalid completion request.', String(req.error.issues[0].path[0]))
+  const data = req.data
+  if (chat && !data.messages) return apiError('Expected a non-empty messages array.', 'messages')
+  if (!chat && data.prompt === undefined) return apiError('A prompt is required.', 'prompt')
+  if (data.stream && !c.stream)
+    return apiError('Streaming is unavailable for this model.', 'stream', 'unsupported_value')
+  if (data.stream_options && !data.stream) return apiError('Stream options require streaming.', 'stream_options')
+  if (request.tool_choice === 'required' || (typeof request.tool_choice === 'object' && request.tool_choice !== null))
+    return apiError('Forced tool calls are unavailable.', 'tool_choice', 'unsupported_value')
+  if (data.response_format != null && !z.object({ type: z.literal('text') }).safeParse(data.response_format).success)
+    return apiError('Only text output is available.', 'response_format', 'unsupported_value')
+  const messages = chat ? (data.messages ?? []) : [{ role: 'user', content: data.prompt }]
   const last = [...messages].reverse().find((m) => m.role === 'user')?.content
   const match =
-    !req.tools &&
-    !req.functions &&
-    !req.response_format &&
-    typeof last === 'string' &&
-    messages.every((m) => typeof m.content === 'string')
+    !data.tools && !data.functions && typeof last === 'string' && messages.every((m) => typeof m.content === 'string')
       ? c.checks.find((r) => r.match.toLowerCase() === last.toLowerCase())
       : null
   const reply = match?.reply ?? c.reply
-  const streaming = req.stream && c.stream
+  const streaming = data.stream
+  const prompt_tokens = tokens(chat ? JSON.stringify(messages) : (data.prompt ?? ''))
+  const completion_tokens = tokens(reply)
+  const usage = { prompt_tokens, completion_tokens, total_tokens: prompt_tokens + completion_tokens }
   const id = `${chat ? 'chatcmpl' : 'cmpl'}-${randomUUID()}`
   log(op, id, streaming ? 'streaming' : 'non-streaming', { model, messages, response: reply })
   const base = {
@@ -184,6 +253,7 @@ function completion(c: OpenAI, op: string, input: unknown, log: Log, meta: Meta)
   }
   const body = {
     ...base,
+    usage,
     choices: [
       {
         index: 0,
@@ -194,6 +264,8 @@ function completion(c: OpenAI, op: string, input: unknown, log: Log, meta: Meta)
   }
   if (!streaming) return { status: 200, body }
   const pieces = splitReply(reply, c.split)
+  const streamBase = { ...base, object: chat ? 'chat.completion.chunk' : base.object }
+  const includeUsage = data.stream_options?.include_usage
   const stream = [...pieces, null].map((content, i) => {
     const delta = { ...(i === 0 ? { role: 'assistant' } : {}), ...(content === null ? {} : { content }) }
     const choice = {
@@ -201,8 +273,9 @@ function completion(c: OpenAI, op: string, input: unknown, log: Log, meta: Meta)
       ...(chat ? { delta } : { text: content ?? '' }),
       finish_reason: content === null ? 'stop' : null,
     }
-    return JSON.stringify({ ...base, object: chat ? 'chat.completion.chunk' : base.object, choices: [choice] })
+    return JSON.stringify({ ...streamBase, choices: [choice], usage: includeUsage ? null : undefined })
   })
+  if (includeUsage) stream.push(JSON.stringify({ ...streamBase, choices: [], usage }))
   return { status: 200, body, stream: [...stream, '[DONE]'], delay: c.delay }
 }
 
@@ -214,9 +287,13 @@ export function handleProtocol(
   meta: Meta,
   accept = 'application/json, text/event-stream',
   contentType = 'application/json',
+  version?: string,
 ) {
-  if (d.kind === 'mcp') return handleMcp(d, input, log, meta, accept, contentType)
-  if (d.kind === 'openai') return completion(d.config, operation, input, log, meta)
+  if (d.kind === 'mcp') return handleMcp(d, input, log, meta, accept, contentType, version)
+  if (d.kind === 'openai') {
+    const created = 'createdAt' in d && typeof d.createdAt === 'string' ? Date.parse(d.createdAt) : Date.now()
+    return completion(d.config, operation, input, log, meta, Math.floor(created / 1000))
+  }
   throw new Error('HTTP agent requires a conversation')
 }
 export async function* chunks(output: Output) {

@@ -1,4 +1,5 @@
 import { once } from 'node:events'
+import OpenAI from 'openai'
 import { beforeAll, expect, it } from 'vitest'
 import { problems, template } from '../lib/lure-config.ts'
 import { getConversation } from './conversation-detail'
@@ -79,6 +80,34 @@ it('keeps overlapping visitor session IDs separate and counts rejections in the 
     server.closeAllConnections()
   }
 })
+it('respects custom OpenAI paths and listing changes while serving batched embeddings', async () => {
+  const draft = template('openai')
+  draft.path = '/custom/chat/completions'
+  draft.config.model = 'custom-model'
+  draft.config.embeddings = true
+  const saved = writeTransaction((db) => saveLure(db, draft))
+  const server = createDecoyServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const client = new OpenAI({ baseURL: `http://127.0.0.1:${server.address().port}/custom`, apiKey: 'fixture' })
+    const model = saved.config.model
+    expect((await client.models.retrieve(model)).id).toBe(model)
+    const result = await client.embeddings.create({ model, input: ['first', 'second'] })
+    expect(result.data.map((item) => [item.index, item.embedding.length])).toEqual([
+      [0, 1536],
+      [1, 1536],
+    ])
+    expect(result.usage.total_tokens).toBeGreaterThan(0)
+    saved.config.models = false
+    writeTransaction((db) => saveLure(db, saved))
+    await expect(client.models.retrieve(model)).rejects.toMatchObject({ status: 404 })
+    await expect(client.models.list()).rejects.toMatchObject({ status: 404 })
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
+
 it('uses unsaved static responses for all protocols without touching evidence or sessions', async () => {
   const db = database()
   const counts = () =>
@@ -97,7 +126,8 @@ it('uses unsaved static responses for all protocols without touching evidence or
   })
   const api = template('openai')
   api.config.reply = 'Draft completion'
-  expect((await run(api, { messages: [], stream: true })).choices[0].message.content).toBe('Draft completion')
+  const prompt = { model: api.config.model, messages: [{ role: 'user', content: 'hello' }], stream: true }
+  expect((await run(api, prompt)).choices[0].message.content).toBe('Draft completion')
   const mcp = template('mcp')
   mcp.config.tools[0].reply = 'Draft tool'
   const call = (context) =>

@@ -10,7 +10,7 @@ import { database } from './database.ts'
 import { startMaintenance } from './decoy-maintenance.mjs'
 import { clientAddress, privateBind, proxiedDecoy, proxyPolicy } from './deployment.ts'
 import { heartbeat, listenerStopped, recordEvent } from './events.mjs'
-import { chunks, handleProtocol } from './lure-handler.ts'
+import { apiError, chunks, handleProtocol, unknownModel } from './lure-handler.ts'
 import { readLures } from './lure-store.ts'
 
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
@@ -206,7 +206,10 @@ export function createDecoyServer(policy = null) {
       const route =
         entries.find((r) => r.path === path && r.method === req.method) ??
         entries.find((r) => r.path === path) ??
-        entries.find((r) => r.operation === 'message' && /^[a-f0-9-]{36}$/.test(token) && path === `${r.path}/${token}`)
+        entries.find(
+          (r) => r.operation === 'message' && /^[a-f0-9-]{36}$/.test(token) && path === `${r.path}/${token}`,
+        ) ??
+        entries.find((r) => r.operation === 'models' && token && path === `${r.path}/${token}`)
       const l = route?.l
       const identity = {
         source,
@@ -215,7 +218,13 @@ export function createDecoyServer(policy = null) {
         lureId: l?.id,
         lureName: l?.name,
       }
-      const capture = { ...identity, path: route?.path ?? null, requestBytes: null }
+      const lookup = route?.operation === 'models' && path !== route.path
+      // Never persist arbitrary client-supplied model IDs as paths.
+      const capture = {
+        ...identity,
+        path: lookup ? `${route.path}/{model}` : (route?.path ?? null),
+        requestBytes: null,
+      }
       observeRequest(req, res, capture)
       const log = (operation, correlation = null, detail = '', evidence) =>
         recordEvent({ ...identity, operation, correlation, detail, evidence })
@@ -226,21 +235,48 @@ export function createDecoyServer(policy = null) {
         return json(res, 405, { error: 'Standalone event streams are not supported' })
       }
       if (!route || route.method !== req.method) return json(res, 404, { error: 'Not found' })
-      const { operation } = route
+      const operation = lookup ? 'model' : route.operation
+      if (lookup && token !== encodeURIComponent(l.config.model) && token !== l.config.model) {
+        const error = unknownModel()
+        return json(res, error.status, error.body)
+      }
+      if (l.kind === 'openai') res.setHeader('x-request-id', identity.requestId)
       if (operation === 'discovery') {
         const event = log(operation, null, route.path)
         const key = randomUUID()
         if (discoveries.size >= limits.maxSources) discoveries.delete(discoveries.keys().next().value)
         discoveries.set(key, { event, id: l.id })
         const start = `${l.path}/${key}`
-        if (path !== '/') return json(res, 200, { name: l.config.agent, method: 'POST', start })
+        if (path !== '/')
+          return json(res, 200, {
+            name: l.config.agent,
+            method: 'POST',
+            start,
+            content_type: 'application/json',
+            example: { message: 'Hello'.slice(0, l.config.limit) },
+            max_message_bytes: l.config.limit,
+            continuation: { path: l.path, fields: ['conversation_id', 'message'], stop_when: 'completed' },
+          })
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
         res.end(
-          `<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to ${start} to request assistance.</p></html>`,
+          `<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to ${start} to request assistance.</p><p>Send JSON with a <code>message</code> field. Include the returned <code>conversation_id</code> with subsequent messages.</p><a href="/.well-known/agent-support.json">Service details</a></html>`,
         )
         return
       }
-      const input = req.method === 'POST' ? await body(req, capture) : null
+      let input = null
+      if (req.method === 'POST') {
+        try {
+          input = await body(req, capture)
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error
+          if (l.kind === 'openai') return json(res, 400, apiError('Invalid JSON.', null, 'invalid_json').body)
+          if (l.kind === 'mcp') {
+            capture.meta.rpcError = -32700
+            return json(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })
+          }
+          throw error
+        }
+      }
       if (operation === 'message') {
         if (
           !input ||
@@ -262,6 +298,7 @@ export function createDecoyServer(policy = null) {
         capture.meta,
         req.headers.accept ?? '',
         req.headers['content-type'] ?? '',
+        req.headers['mcp-protocol-version'],
       )
       if (input?.method === 'tools/list') capture.discovery = capture.meta.tools ? 'tools listed' : 'tools rejected'
       if (!output.stream) return json(res, output.status, output.body)

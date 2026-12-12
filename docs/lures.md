@@ -48,7 +48,7 @@ curl 'http://[::1]:8081/api/agents/support' \
 - The default agent asks five questions, then returns `completed: true`. Further messages with that ID repeat the closing reply.
 - Active IDs survive restarts and expire after 30 minutes of inactivity by default. Expired IDs can't be reused.
 
-The JSON discovery card and HTML directory issue start links. Using one lets AgentPot link the first turn to a specific discovery request. A direct POST works without discovery.
+The JSON discovery card and HTML directory issue start links. Using one lets AgentPot link the first turn to a specific discovery request. The card includes a JSON example, the message size limit in bytes and the path for follow-up messages. A direct POST works without discovery.
 
 ### OpenAI-compatible API
 
@@ -58,9 +58,13 @@ curl 'http://[::1]:8081/v1/chat/completions' \
   -d '{"model":"support-model","messages":[{"role":"user","content":"say pong"}]}'
 ```
 
-**Expected:** `choices[0].message.content` is `PONG`. Liveness checks match the last user message exactly, ignoring case. Other messages get a canned reply. Requests for tools, structured output or images get the default reply too. No model runs.
+**Expected:** `choices[0].message.content` is `PONG`. Liveness checks match the last user message exactly, ignoring case. Other messages, optional tools and images get the default reply. No model runs.
 
-You can configure streaming, legacy text completions, and embeddings that return zero vectors. If a client requires an API key, use a dummy value.
+Use `GET /v1/models` to find the configured model ID and `GET /v1/models/support-model` to retrieve its metadata. Both routes follow the model listing switch. Send that ID in `model`. Unknown models return `404`; invalid messages, forced tool calls, structured output and requests for disabled streaming return `400`.
+
+Usage counts are estimates (one token per four UTF-8 bytes, rounded up). Chat input includes the serialized messages. With streaming, set `stream_options.include_usage` to `true` for a final usage chunk before `[DONE]`.
+
+You can configure streaming, legacy text completions, and embeddings that return 1,536-dimensional zero vectors for up to 16 strings in float or base64 format. If a client requires an API key, use a dummy value.
 
 ### MCP server
 
@@ -73,7 +77,7 @@ curl 'http://[::1]:8081/mcp' \
 
 **Expected:** `result.tools` includes `review_task`. The initial server advertises one tool. A new MCP lure starts with three simulated tools. Each advertised tool has an input schema and returns static text or a configured error. Arguments never run as commands.
 
-The server uses stateless Streamable HTTP. It doesn't issue session IDs. Clients may try to open a standalone event stream with `GET /mcp`; the server responds with `405`.
+The server uses stateless Streamable HTTP. It doesn't issue session IDs. It negotiates `2025-11-25`, `2025-06-18` or `2025-03-26` during initialization. An unsupported `MCP-Protocol-Version` header returns `400`. Clients may try to open a standalone event stream with `GET /mcp`; the server responds with `405`.
 
 ## Change a lure
 
