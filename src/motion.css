@@ -56,13 +56,8 @@
     opacity: 0;
     transition: opacity 900ms ease-in;
   }
-  .skeleton-rows,
-  .skeleton-chart,
-  .page-skeleton .metrics i {
+  .skeleton-rows {
     animation: placeholder-pulse 1s ease-in-out 3;
-  }
-  .overview-tables {
-    animation: reveal-data var(--motion-fast) ease-out;
   }
   .confirm-dialog {
     opacity: 0;

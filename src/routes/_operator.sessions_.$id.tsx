@@ -5,10 +5,12 @@ import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { ConversationBody } from '../components/Conversation'
 import { ConfirmDialog, ExportDialog } from '../components/Dialogs'
+import { RequestPane } from '../components/RequestPane'
 import { TextLink } from '../components/TextLink'
 import { refreshOperator } from '../lib/operator-cache'
 import type { Conversation } from '../server/conversation-detail'
 import '../conversation.css'
+import '../requests.css'
 
 const key = z.string().min(1).max(128)
 const page = z.int().min(1).max(10000).optional().catch(undefined)
@@ -18,6 +20,11 @@ const read = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     const { requireOperator } = await import('../server/page.server')
     await requireOperator(`/sessions/${encodeURIComponent(data.id)}`)
+    const completion = /^openai-(\d+)$/.exec(data.id)
+    if (completion) {
+      const { queryRequestDetail } = await import('../server/requests')
+      return queryRequestDetail({ event: Number(completion[1]), lure: 'openai', window: 'all' })
+    }
     const { getConversation } = await import('../server/conversation-detail')
     return getConversation(data.id, data.q, Date.now(), data.requests)
   })
@@ -37,7 +44,8 @@ function history(id: string, { q, requests }: z.infer<typeof search>) {
     queryFn: ({ signal }) => read({ data: { id, q, requests }, signal }),
     gcTime: typeof window === 'undefined' ? Infinity : 0,
     staleTime: 5000,
-    refetchInterval: (query) => (query.state.data?.state === 'Active' ? 10000 : false),
+    refetchInterval: (query) =>
+      query.state.data && 'state' in query.state.data && query.state.data.state === 'Active' ? 10000 : false,
   })
 }
 export const Route = createFileRoute('/_operator/sessions_/$id')({
@@ -54,6 +62,7 @@ export const Route = createFileRoute('/_operator/sessions_/$id')({
 })
 function Session() {
   const { id } = Route.useParams()
+  const navigate = Route.useNavigate()
   const filters = Route.useSearch()
   const { data } = useSuspenseQuery(history(id, filters))
   if (!data)
@@ -65,6 +74,19 @@ function Session() {
           Sessions
         </TextLink>
       </section>
+    )
+  if ('events' in data)
+    return (
+      <article className="conversation">
+        <header className="conversation-head">
+          <h1>
+            <TextLink to="/">Overview</TextLink> / OpenAI session
+          </h1>
+        </header>
+        <div className="request-pane">
+          <RequestPane row={data} close={() => void navigate({ to: '/' })} />
+        </div>
+      </article>
     )
   return (
     <article className="conversation" key={id}>

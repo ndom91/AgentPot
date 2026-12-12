@@ -22,6 +22,7 @@ import { Route as OperatorRetentionRouteImport } from './routes/_operator.retent
 import { Route as OperatorSessionsRouteImport } from './routes/_operator.sessions'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiExportRouteImport } from './routes/api/export'
+import { Route as ApiOverviewRouteImport } from './routes/api/overview'
 import { Route as OperatorLuresIdRouteImport } from './routes/_operator.lures_.$id'
 import { Route as OperatorLuresNewRouteImport } from './routes/_operator.lures_.new'
 import { Route as OperatorSessionsIdRouteImport } from './routes/_operator.sessions_.$id'
@@ -91,6 +92,11 @@ const ApiExportRoute = ApiExportRouteImport.update({
   path: '/api/export',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOverviewRoute = ApiOverviewRouteImport.update({
+  id: '/api/overview',
+  path: '/api/overview',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OperatorLuresIdRoute = OperatorLuresIdRouteImport.update({
   id: '/lures_/$id',
   path: '/lures/$id',
@@ -125,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/sessions': typeof OperatorSessionsRoute
   '/api/$': typeof ApiSplatRoute
   '/api/export': typeof ApiExportRoute
+  '/api/overview': typeof ApiOverviewRoute
   '/lures/$id': typeof OperatorLuresIdRoute
   '/lures/new': typeof OperatorLuresNewRoute
   '/sessions/$id': typeof OperatorSessionsIdRoute
@@ -142,6 +149,7 @@ export interface FileRoutesByTo {
   '/sessions': typeof OperatorSessionsRoute
   '/api/$': typeof ApiSplatRoute
   '/api/export': typeof ApiExportRoute
+  '/api/overview': typeof ApiOverviewRoute
   '/': typeof OperatorIndexRoute
   '/lures/$id': typeof OperatorLuresIdRoute
   '/lures/new': typeof OperatorLuresNewRoute
@@ -162,6 +170,7 @@ export interface FileRoutesById {
   '/_operator/sessions': typeof OperatorSessionsRoute
   '/api/$': typeof ApiSplatRoute
   '/api/export': typeof ApiExportRoute
+  '/api/overview': typeof ApiOverviewRoute
   '/_operator/': typeof OperatorIndexRoute
   '/_operator/lures_/$id': typeof OperatorLuresIdRoute
   '/_operator/lures_/new': typeof OperatorLuresNewRoute
@@ -183,6 +192,7 @@ export interface FileRouteTypes {
     | '/sessions'
     | '/api/$'
     | '/api/export'
+    | '/api/overview'
     | '/lures/$id'
     | '/lures/new'
     | '/sessions/$id'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/sessions'
     | '/api/$'
     | '/api/export'
+    | '/api/overview'
     | '/'
     | '/lures/$id'
     | '/lures/new'
@@ -219,6 +230,7 @@ export interface FileRouteTypes {
     | '/_operator/sessions'
     | '/api/$'
     | '/api/export'
+    | '/api/overview'
     | '/_operator/'
     | '/_operator/lures_/$id'
     | '/_operator/lures_/new'
@@ -233,6 +245,7 @@ export interface RootRouteChildren {
   SignupRoute: typeof SignupRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ApiExportRoute: typeof ApiExportRoute
+  ApiOverviewRoute: typeof ApiOverviewRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -329,6 +342,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiExportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/overview': {
+      id: '/api/overview'
+      path: '/api/overview'
+      fullPath: '/api/overview'
+      preLoaderRoute: typeof ApiOverviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_operator/lures_/$id': {
       id: '/_operator/lures_/$id'
       path: '/lures/$id'
@@ -397,6 +417,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupRoute: SignupRoute,
   ApiSplatRoute: ApiSplatRoute,
   ApiExportRoute: ApiExportRoute,
+  ApiOverviewRoute: ApiOverviewRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

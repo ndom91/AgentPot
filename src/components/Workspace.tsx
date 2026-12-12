@@ -1,6 +1,9 @@
 import { useIsFetching } from '@tanstack/react-query'
 import { Outlet, useRouterState } from '@tanstack/react-router'
 import { Suspense, useEffect, useState } from 'react'
+import { rangeFor } from '../lib/overview'
+import { EmptyGrid } from './overview/CaptureField'
+import '../overview.css'
 
 export function WorkspaceError() {
   return (
@@ -54,6 +57,33 @@ export function SkeletonRows({ count = 5 }: { count?: number }) {
 function PageSkeleton({ path }: { path: string }) {
   const conversation = path.startsWith('/sessions/')
   const title = conversation ? 'Conversation' : pages[path as keyof typeof pages]
+  if (path === '/')
+    return (
+      <div className="overview" role="status" aria-label="Loading overview">
+        <div className="toolbar">
+          <h1>Overview</h1>
+        </div>
+        <div className="ov-inventory">
+          <div className="ov-placeholder" />
+        </div>
+        <div className="ov-hero">
+          <div className="ov-chart">
+            <EmptyGrid range={rangeFor('7d', new Date())} />
+          </div>
+          <div className="ov-numbers">
+            <div className="ov-placeholder" />
+          </div>
+        </div>
+        <div className="ov-bottom">
+          <section>
+            <div className="ov-placeholder" />
+          </section>
+          <section>
+            <div className="ov-placeholder" />
+          </section>
+        </div>
+      </div>
+    )
   return (
     <div className="page-skeleton" role="status">
       <div className="toolbar">
@@ -61,24 +91,7 @@ function PageSkeleton({ path }: { path: string }) {
         <span className="sr-only"> Loading…</span>
       </div>
       <div aria-hidden="true">
-        {path === '/' ? (
-          <>
-            <div className="overview-grid metrics">
-              {['Events', 'Sessions', 'Visitor inputs', 'Rejected requests'].map((label) => (
-                <div key={label}>
-                  {label}
-                  <i />
-                  <i />
-                </div>
-              ))}
-            </div>
-            <div className="skeleton-chart" />
-            <div className="overview-tables">
-              <SkeletonRows />
-              <SkeletonRows />
-            </div>
-          </>
-        ) : conversation ? (
+        {conversation ? (
           <div className="skeleton-report">
             <SkeletonRows count={2} />
             <SkeletonRows count={2} />

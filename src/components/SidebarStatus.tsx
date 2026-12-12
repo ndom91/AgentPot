@@ -1,18 +1,40 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, useContext, useState } from 'react'
 import { heartbeatInterval, listenerState, nextPurge, shortDuration } from '../lib/listener'
 import { limits } from '../lib/lures'
+import type { OverviewData } from '../lib/overview'
 import { getListener } from '../server/listener'
 
 type Listener = Awaited<ReturnType<typeof getListener>>
-const ListenerContext = createContext<Listener>(null)
+export const ListenerContext = createContext<Listener>(null)
 
 export function ListenerProvider({ children, initial }: { children: ReactNode; initial: Listener }) {
+  const client = useQueryClient()
   const listener = useQuery({
     queryKey: ['listener'],
     initialData: initial,
     staleTime: heartbeatInterval,
-    queryFn: ({ signal }) => getListener({ signal: AbortSignal.any([signal, AbortSignal.timeout(heartbeatInterval)]) }),
+    queryFn: async ({ signal }) => {
+      const active = client.getQueryCache().find<OverviewData>({ queryKey: ['overview'], exact: false, type: 'active' })
+      const previous = active?.state.data
+      const result = await getListener({
+        signal: AbortSignal.any([signal, AbortSignal.timeout(heartbeatInterval)]),
+        data: previous && {
+          period: previous.range.period,
+          until: previous.range.until,
+          through: previous.through,
+          version: previous.version,
+        },
+      })
+      if (result && 'update' in result && result.update) {
+        const { update, ...snapshot } = result
+        if (previous && active?.state.data === previous && active.isActive()) {
+          client.setQueryData(active.queryKey, { ...update, newEvents: previous.newEvents + update.newEvents })
+        }
+        return snapshot
+      }
+      return result
+    },
     refetchInterval: heartbeatInterval,
     gcTime: 0,
   })

@@ -48,7 +48,8 @@ type Raw = Pick<Event, 'operation' | 'id' | 'timestamp' | 'detail' | 'correlatio
 // Keep evidence out of the grouping scan. A missing request ID must never join unrelated events.
 function grouped(where: string) {
   return `SELECT coalesce(nullif(request_id,''),'event-'||id) AS key, request_id AS requestId,
-  min(timestamp) AS timestamp, min(id) AS firstId, lure, source AS peer,
+  coalesce(min(timestamp) FILTER (WHERE operation='http_request'),min(timestamp)) AS timestamp,
+  min(id) AS firstId, lure, source AS peer,
   lure_id AS lureId,lure_name||CASE WHEN lure_id IN (SELECT id FROM lures) THEN '' ELSE ' (deleted)' END AS label,
   max(http_method) AS verb,max(http_path) AS path,max(http_status) AS status,
   max(request_bytes) AS bytesIn,max(response_bytes) AS bytesOut,max(duration_ms) AS duration,
@@ -56,6 +57,7 @@ function grouped(where: string) {
   json_group_array(json_object('id',id,'timestamp',timestamp,'operation',operation,'detail',detail,
     'correlation',correlation,'capture_status',capture_status) ORDER BY id) AS raw
   FROM events WHERE ${where} GROUP BY coalesce(nullif(request_id,''),'event-'||id)
+  HAVING count(*) FILTER (WHERE correlation GLOB 'test_*')=0
   ORDER BY timestamp DESC,firstId DESC`
 }
 
@@ -110,9 +112,8 @@ type RequestRecord = ReturnType<typeof describe>
 function matches(row: RequestRecord, filters: RequestSearch) {
   if (filters.lureId && filters.lureId !== row.lureId) return false
   if (filters.peer && row.peer !== filters.peer) return false
-  const recorded = row.events.find((event) => event.operation === 'http_request')?.timestamp
-  if (filters.from && (!recorded || recorded < filters.from)) return false
-  if (filters.until && (!recorded || recorded > filters.until)) return false
+  if (filters.from && row.timestamp < filters.from) return false
+  if (filters.until && row.timestamp > filters.until) return false
   const { q, method, status } = filters
   if (method && row.method !== method) return false
   if (status && (status === 'rpc' ? row.rpcError === null : !String(row.status).startsWith(status[0]))) return false
