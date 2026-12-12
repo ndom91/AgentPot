@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as EvaluationRouteImport } from './routes/evaluation'
+import { Route as EventsRouteImport } from './routes/events'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LuresRouteImport } from './routes/lures'
 import { Route as RetentionRouteImport } from './routes/retention'
@@ -28,6 +29,11 @@ const IndexRoute = IndexRouteImport.update({
 const EvaluationRoute = EvaluationRouteImport.update({
   id: '/evaluation',
   path: '/evaluation',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventsRoute = EventsRouteImport.update({
+  id: '/events',
+  path: '/events',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -74,6 +80,7 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/evaluation': typeof EvaluationRoute
+  '/events': typeof EventsRoute
   '/login': typeof LoginRoute
   '/lures': typeof LuresRoute
   '/retention': typeof RetentionRoute
@@ -86,6 +93,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/evaluation': typeof EvaluationRoute
+  '/events': typeof EventsRoute
   '/login': typeof LoginRoute
   '/lures': typeof LuresRoute
   '/retention': typeof RetentionRoute
@@ -99,6 +107,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/evaluation': typeof EvaluationRoute
+  '/events': typeof EventsRoute
   '/login': typeof LoginRoute
   '/lures': typeof LuresRoute
   '/retention': typeof RetentionRoute
@@ -113,6 +122,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/evaluation'
+    | '/events'
     | '/login'
     | '/lures'
     | '/retention'
@@ -125,6 +135,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/evaluation'
+    | '/events'
     | '/login'
     | '/lures'
     | '/retention'
@@ -137,6 +148,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/evaluation'
+    | '/events'
     | '/login'
     | '/lures'
     | '/retention'
@@ -150,6 +162,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   EvaluationRoute: typeof EvaluationRoute
+  EventsRoute: typeof EventsRoute
   LoginRoute: typeof LoginRoute
   LuresRoute: typeof LuresRoute
   RetentionRoute: typeof RetentionRoute
@@ -174,6 +187,13 @@ declare module '@tanstack/react-router' {
       path: '/evaluation'
       fullPath: '/evaluation'
       preLoaderRoute: typeof EvaluationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/events': {
+      id: '/events'
+      path: '/events'
+      fullPath: '/events'
+      preLoaderRoute: typeof EventsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -238,6 +258,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   EvaluationRoute: EvaluationRoute,
+  EventsRoute: EventsRoute,
   LoginRoute: LoginRoute,
   LuresRoute: LuresRoute,
   RetentionRoute: RetentionRoute,

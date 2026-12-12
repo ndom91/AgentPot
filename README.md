@@ -70,7 +70,8 @@ The agent asks, "What task are you trying to complete?" and returns a
 `conversation_id`. Include that ID alongside `message` in your next request
 to continue the conversation.
 
-Open [Events](http://127.0.0.1:5173/) to see why one message produced two
+The [Overview](http://127.0.0.1:5173/) summarizes retained events for today, the last seven days, or the last 30 days (UTC).
+Open [Events](http://127.0.0.1:5173/events) to see why one message produced two
 rows. One records the HTTP request, including its status and timing. The
 other records the message and the decoy's reply. They share a request ID.
 

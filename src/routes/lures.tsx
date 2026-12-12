@@ -47,7 +47,7 @@ function Lures() {
                       {route.method} {route.path}
                     </code>
                   ))}
-                <Link to="/" preload={false} search={{ lure: id }}>
+                <Link to="/events" preload={false} search={{ lure: id }}>
                   View events ({stats?.events ?? 0})
                 </Link>
               </div>

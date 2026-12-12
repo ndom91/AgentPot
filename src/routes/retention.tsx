@@ -25,7 +25,7 @@ function eventCount(count: number) {
 }
 
 function Retention() {
-  const { username, policy, snapshot, storage } = Route.useLoaderData()
+  const { username, policy, snapshot, storage, stats } = Route.useLoaderData()
   const empty = !snapshot.count && !snapshot.runs
   const [change, setChange] = useState<Change>()
   const [notice, setNotice] = useState('')
@@ -34,7 +34,7 @@ function Retention() {
     setChange(next)
   }
   return (
-    <AppLayout username={username} policy={policy} eventCount={snapshot.count}>
+    <AppLayout username={username} policy={policy} eventCount={snapshot.count} stats={stats}>
       <div className="retention">
         <header className="toolbar">
           <div>

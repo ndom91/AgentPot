@@ -261,7 +261,7 @@ function RunDetails({ run }: { run: SavedRun }) {
             <dt>Linked events</dt>
             <dd>
               {run.eventIds.map((id) => (
-                <Link key={id} to="/" preload={false} search={{ before: id + 1, event: id }}>
+                <Link key={id} to="/events" preload={false} search={{ before: id + 1, event: id }}>
                   #{id}{' '}
                 </Link>
               ))}

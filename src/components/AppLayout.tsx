@@ -2,13 +2,14 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { version } from '../../package.json'
 import { authClient } from '../lib/auth-client'
-import { limits } from '../lib/lures'
+import { limits, lureIds } from '../lib/lures'
 import { getListener } from '../server/listener'
 
 type Props = {
   children: ReactNode
   username: string
   eventCount: number
+  stats: { sessions: number; runs: number; databaseBytes: number }
   policy: { days: number; maxEvents: number }
 }
 
@@ -47,7 +48,9 @@ function Listeners({ listener }: { listener: Listener }) {
   return (
     <section className="sidebar-section" aria-label="Listeners">
       <h2>Listeners</h2>
-      <p role="status">{status(listener)}</p>
+      <p role="status" className={decoy?.fresh ? 'listener-live' : undefined}>
+        {status(listener)}
+      </p>
       <dl className="capture-details">
         <div>
           <dt>Console</dt>
@@ -91,6 +94,7 @@ function Brand({ onNavigate }: { onNavigate?: () => void }) {
 function SidebarContent({
   username,
   eventCount,
+  stats,
   policy,
   signOut,
   listener,
@@ -106,17 +110,20 @@ function SidebarContent({
           preload={false}
           onClick={onNavigate}
         >
+          Overview
+        </Link>
+        <Link to="/events" search={{}} preload={false} onClick={onNavigate}>
           <span>Events</span>
           <span className="sidebar-count">{eventCount.toLocaleString('en-US')}</span>
         </Link>
         <Link to="/sessions" search={{}} preload={false} onClick={onNavigate}>
-          Sessions
+          Sessions <span className="sidebar-count">{stats.sessions.toLocaleString('en-US')}</span>
         </Link>
         <Link to="/lures" preload={false} onClick={onNavigate}>
-          Lures
+          Lures <span className="sidebar-count">{lureIds.length}</span>
         </Link>
         <Link to="/evaluation" search={{}} preload={false} onClick={onNavigate}>
-          Evaluation
+          Evaluation <span className="sidebar-count">{stats.runs}</span>
         </Link>
         <Link to="/retention" preload={false} onClick={onNavigate}>
           Retention
@@ -134,11 +141,24 @@ function SidebarContent({
             <dt>Cap</dt>
             <dd>{policy.maxEvents.toLocaleString('en-US')} events</dd>
           </div>
+          <div>
+            <dt>Database</dt>
+            <dd>{(stats.databaseBytes / 1048576).toFixed(1)} MiB</dd>
+          </div>
+          <div>
+            <dt>Body limit</dt>
+            <dd>
+              {limits.maxBody / 1024} KiB · {limits.requestTimeout / 1000} s
+            </dd>
+          </div>
         </dl>
         <p className="capture-warning">Forwarded headers ignored. Free text is not scanned for secrets.</p>
       </section>
       <div className="sidebar-account">
-        <span>{username}</span>
+        <span>
+          {username}
+          <small className="block sidebar-version">local operator</small>
+        </span>
         <button className="button button-secondary" type="button" disabled={signOut.pending} onClick={signOut.submit}>
           {signOut.pending ? 'Signing out…' : 'Sign out'}
         </button>
@@ -148,7 +168,7 @@ function SidebarContent({
   )
 }
 
-export function AppLayout({ children, username, eventCount, policy }: Props) {
+export function AppLayout({ children, username, eventCount, policy, stats }: Props) {
   const listener = useListener()
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -181,7 +201,14 @@ export function AppLayout({ children, username, eventCount, policy }: Props) {
     return () => desktop.removeEventListener('change', closeOnDesktop)
   }, [])
 
-  const content = { username, eventCount, policy, listener, signOut: { pending, error, submit: () => void signOut() } }
+  const content = {
+    username,
+    eventCount,
+    policy,
+    stats,
+    listener,
+    signOut: { pending, error, submit: () => void signOut() },
+  }
   return (
     <div className="app-shell">
       <aside className="app-sidebar">
