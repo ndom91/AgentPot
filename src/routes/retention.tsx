@@ -75,7 +75,7 @@ function Retention() {
                         type="number"
                         name="maxEvents"
                         required
-                        min={1}
+                        min={2}
                         max={100000}
                         defaultValue={policy.maxEvents}
                       />{' '}
@@ -89,6 +89,7 @@ function Retention() {
                     </span>
                   </label>
                 </div>
+                {policy.maxEvents < 2 && <p>Raise the event cap to at least 2 to allow HTTP follow-ups.</p>}
                 <button className="button button-secondary" type="submit">
                   Review limits…
                 </button>
@@ -206,6 +207,7 @@ function Retention() {
                   {storage.history.map((item) => (
                     <li key={item.id}>
                       {formatTime(item.timestamp)} · {item.reason} · {eventCount(item.removed)}
+                      {item.removedRuns !== null && ` · ${item.removedRuns} evaluation runs`}
                     </li>
                   ))}
                 </ol>

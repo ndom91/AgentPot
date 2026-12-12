@@ -17,8 +17,8 @@ export class EventsChangedError extends Error {}
 const MiB = 1024 * 1024
 
 export function migrateRetention(db: DatabaseSync) {
-  if (db.prepare('SELECT 1 FROM event_schema_migrations WHERE version=3').get()) return
-  db.exec(`
+  if (!db.prepare('SELECT 1 FROM event_schema_migrations WHERE version=3').get())
+    db.exec(`
     CREATE TABLE retention (
       singleton INTEGER PRIMARY KEY CHECK(singleton=1), days INTEGER, maxEvents INTEGER, maxMiB INTEGER,
       revision INTEGER, evidenceBytes INTEGER, checked TEXT
@@ -34,6 +34,10 @@ export function migrateRetention(db: DatabaseSync) {
     CREATE TABLE purges (id INTEGER PRIMARY KEY, timestamp TEXT, reason TEXT, removed INTEGER);
     INSERT INTO event_schema_migrations VALUES (3);
   `)
+  if (!db.prepare('SELECT 1 FROM event_schema_migrations WHERE version=5').get()) {
+    db.exec(`ALTER TABLE purges ADD COLUMN removedRuns INTEGER;
+      INSERT INTO event_schema_migrations VALUES (5);`)
+  }
 }
 
 export function readLimits(db: DatabaseSync) {
@@ -52,6 +56,7 @@ export function storageReport(db: DatabaseSync) {
     timestamp: string
     reason: string
     removed: number
+    removedRuns: number | null
   }[]
   return { ...usage, databaseBytes: size(''), walBytes: size('-wal'), history }
 }
@@ -66,17 +71,29 @@ export function snapshot(db: DatabaseSync) {
     .get() as Omit<Review, 'removed' | 'removedRuns'>
 }
 
-function logPurge(db: DatabaseSync, reason: string, removed: number) {
-  if (!removed) return
-  db.prepare('INSERT INTO purges(timestamp,reason,removed) VALUES (?,?,?)').run(
+function runCount(db: DatabaseSync) {
+  return Number(db.prepare('SELECT count(*) AS n FROM evaluations').get()?.n)
+}
+
+function logPurge(db: DatabaseSync, reason: string, removed: number, removedRuns: number) {
+  if (!removed && !removedRuns) return
+  db.prepare('INSERT INTO purges(timestamp,reason,removed,removedRuns) VALUES (?,?,?,?)').run(
     new Date().toISOString(),
     reason,
     removed,
+    removedRuns,
   )
   db.exec('DELETE FROM purges WHERE id <= (SELECT max(id)-100 FROM purges)')
 }
 
 export function enforceLimits(db: DatabaseSync, reason = 'Automatic') {
+  const runs = runCount(db)
+  const removed = trim(db)
+  logPurge(db, reason, removed, runs - runCount(db))
+  return removed
+}
+
+function trim(db: DatabaseSync) {
   const { days, maxEvents, maxMiB } = readLimits(db)
   const cutoff = new Date(Date.now() - days * 86400000).toISOString()
   db.prepare('DELETE FROM evaluations WHERE timestamp < ?').run(cutoff)
@@ -98,7 +115,6 @@ export function enforceLimits(db: DatabaseSync, reason = 'Automatic') {
     )
   }
   db.prepare('UPDATE retention SET checked=?').run(new Date().toISOString())
-  logPurge(db, reason, removed)
   return removed
 }
 
@@ -106,7 +122,7 @@ function apply(db: DatabaseSync, change: Change) {
   if (change.kind === 'limits') {
     const { days, maxEvents, maxMiB } = change.limits
     db.prepare('UPDATE retention SET days=?,maxEvents=?,maxMiB=?,revision=revision+1').run(days, maxEvents, maxMiB)
-    return enforceLimits(db, 'Limits changed')
+    return trim(db)
   }
   if (change.kind === 'before')
     db.prepare('DELETE FROM evaluations WHERE timestamp < ?').run(`${change.date}T00:00:00.000Z`)
@@ -116,7 +132,6 @@ function apply(db: DatabaseSync, change: Change) {
       ? db.prepare('DELETE FROM events WHERE timestamp < ?').run(`${change.date}T00:00:00.000Z`).changes
       : db.prepare('DELETE FROM events').run().changes,
   )
-  logPurge(db, change.kind === 'all' ? 'Delete everything' : `Before ${change.date} UTC`, removed)
   return removed
 }
 
@@ -135,9 +150,18 @@ export function reviewChange(db: DatabaseSync, change: Change, expected?: Review
     )
       throw new EventsChangedError('Events changed; review again')
     const removed = apply(db, change)
-    const removedRuns = current.runs - Number(db.prepare('SELECT count(*) AS n FROM evaluations').get()?.n)
+    const removedRuns = current.runs - runCount(db)
     if (expected && (removed !== expected.removed || removedRuns !== expected.removedRuns))
       throw new EventsChangedError('Events changed; review again')
+    if (expected) {
+      const reason =
+        change.kind === 'limits'
+          ? 'Limits changed'
+          : change.kind === 'all'
+            ? 'Delete everything'
+            : `Before ${change.date} UTC`
+      logPurge(db, reason, removed, removedRuns)
+    }
     db.exec(expected ? 'COMMIT' : 'ROLLBACK')
     return { ...current, removed, removedRuns }
   } catch (error) {

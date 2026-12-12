@@ -25,7 +25,7 @@ const change = z.discriminatedUnion('kind', [
     kind: z.literal('limits'),
     limits: z.object({
       days: z.int().min(1).max(365),
-      maxEvents: z.int().min(1).max(100000),
+      maxEvents: z.int().min(2).max(100000),
       maxMiB: z.int().min(1).max(512),
     }),
   }),

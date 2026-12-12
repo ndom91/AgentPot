@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, it } from 'vitest'
 import { reviewSchema } from '../lib/evaluation'
 import { listRuns, saveReview } from './evaluation-store'
-import { changeRetention, queryEvents, recordEvent } from './events.mjs'
+import { changeRetention, getStorage, queryEvents, recordEvent } from './events.mjs'
 import { runSuite } from './experiment.server'
 
 beforeAll(() => {
@@ -37,6 +37,7 @@ it('runs discovery controls and synthetic interactions in isolation and respects
     const preview = changeRetention(change)
     expect(preview.removedRuns).toBe(8)
     changeRetention(change, preview)
+    expect(getStorage().history[0]).toMatchObject({ removed: 0, removedRuns: 8 })
   } finally {
     if (original === undefined) delete process.env.AGENTPOT_LURES
     else process.env.AGENTPOT_LURES = original
@@ -82,4 +83,5 @@ it('links only reviewed requests, excludes captured text and removes reviews wit
   expect(() => changeRetention(change, preview)).toThrow('Events changed')
   changeRetention(change, changeRetention(change))
   expect(listRuns()).toEqual([])
+  expect(getStorage().history[0]).toMatchObject({ removed: 4, removedRuns: 2 })
 })

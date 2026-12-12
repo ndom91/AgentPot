@@ -9,6 +9,7 @@ import OpenAI from 'openai'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createDecoyServer } from './decoy.mjs'
 import {
+  changeRetention,
   cleanupEvents,
   countEvents,
   deleteEvents,
@@ -358,4 +359,28 @@ describe('decoy protocols', () => {
       db.close()
     }
   })
+})
+
+it('keeps the latest message and its request at the minimum event cap', async () => {
+  const { days, maxEvents, maxMiB } = getRetentionPolicy()
+  function cap(n) {
+    const change = { kind: 'limits', limits: { days, maxEvents: n, maxMiB } }
+    changeRetention(change, changeRetention(change))
+  }
+  try {
+    cap(2)
+    let conversation_id
+    for (let turn = 1; turn <= 4; turn++) {
+      const response = await fetch(`${url}/api/agents/support`, {
+        method: 'POST',
+        body: JSON.stringify({ conversation_id, message: 'test' }),
+      })
+      const reply = await response.json()
+      expect(reply.completed).toBe(turn === 4)
+      conversation_id = reply.conversation_id
+      expect(countEvents()).toBe(2)
+    }
+  } finally {
+    cap(maxEvents)
+  }
 })

@@ -106,6 +106,9 @@ conversations have a session ID that ties multiple turns together.
 After the final answer the agent replies with `completed: true`. Completed
 and expired IDs can't be reused. Deleting the last retained message also
 removes the session state. Older captures without state show as Unknown.
+Each HTTP turn needs two rows (message and request). New limits require at
+least two events. If you previously chose one, raise it in Retention to allow
+follow-ups. Other traffic can still evict an active conversation at low caps.
 
 ## Evaluation
 
