@@ -140,14 +140,11 @@ button:disabled {
 }
 .app-shell {
   display: flex;
-  min-height: 100dvh;
+  height: 100dvh;
 }
 .app-sidebar {
   flex: 0 0 240px;
   min-width: 0;
-  position: sticky;
-  top: 0;
-  height: 100dvh;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -413,6 +410,20 @@ button:disabled {
   display: flex;
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.workspace > :where(.overview, .report, .retention, .sessions, .lu, .conversation, .page-skeleton) {
+  position: relative;
+  overflow: auto;
+  scroll-padding-top: 64px;
+}
+.workspace :where(.toolbar, .conversation-head) {
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-100);
 }
 .workspace-refresh {
   position: absolute;

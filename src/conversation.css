@@ -76,6 +76,23 @@
   display: flex;
   flex: 1;
 }
+@container (width > 990px) {
+  .conversation-body {
+    min-height: 0;
+  }
+  .conversation-main,
+  .conversation-details {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .conversation-main > *,
+  .conversation-details > * {
+    flex: none;
+  }
+}
+.conversation > .request-pane {
+  flex: 1;
+}
 .conversation-main,
 .conversation-details {
   display: flex;
@@ -241,6 +258,7 @@
 }
 @container (max-width: 990px) {
   .conversation-body {
+    flex: none;
     flex-direction: column;
   }
   .conversation-main {

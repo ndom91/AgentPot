@@ -402,14 +402,28 @@
   padding-block: 6px;
   font-size: 12px;
 }
+.lu:has(> .lu-layout) {
+  display: flex;
+  flex-direction: column;
+}
+.lu:has(> .lu-layout) > :not(.lu-layout) {
+  flex: none;
+}
 .lu-layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 480px;
-  min-height: calc(100dvh - 144px);
+  grid-template-rows: minmax(0, 1fr);
 }
 .lu-create {
   grid-template-columns: minmax(0, 1fr) 400px;
-  min-height: calc(100dvh - 56px);
+}
+.lu-create > *,
+.lu-settings > fieldset,
+.lu-rail > [role="tabpanel"] {
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 .lu-cards,
 .lu-picker,
@@ -488,22 +502,21 @@
   display: flex;
   flex-direction: column;
 }
-.lu-settings fieldset {
+.lu-settings > fieldset {
   flex: 1;
+  min-height: 0;
 }
 .lu-settings :where(input, textarea, select, button) {
-  scroll-margin-block: 72px 132px;
+  scroll-margin-block: 48px;
 }
 .lu-save :where(strong) + small {
   margin-left: 12px;
 }
 .lu-save {
+  flex: none;
   padding: 14px 24px;
-  position: sticky;
-  bottom: 0;
   background: var(--bg-200);
   border-top: 1px solid var(--line-200);
-  z-index: 2;
 }
 .lu-save small,
 .lu .lu-mark {
@@ -532,6 +545,10 @@
 .lu-rail-body textarea,
 .lu-options strong {
   font: 12px / 18px var(--font-mono);
+}
+.lu-field {
+  /* Keep absolutely positioned screen-reader labels in the field's scroll pane. */
+  position: relative;
 }
 .lu-field label:where(:not(.lu-sr)) {
   display: block;
@@ -676,18 +693,17 @@
   min-width: 0;
 }
 :where(.lu-layout:not(.lu-create)) .lu-rail {
-  position: sticky;
-  top: 0;
-  align-self: start;
-  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.lu-rail > [role="tabpanel"] {
+  flex: 1;
 }
 .lu-rail-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   padding: 18px 20px;
-  max-height: calc(100dvh - 41px);
-  overflow: auto;
 }
 .lu-rail-body p {
   margin-top: 6px;
@@ -885,23 +901,36 @@
   }
 }
 @media (max-width: 1000px) {
-  :where(.lu-layout:not(.lu-create)) .lu-rail {
-    position: static;
-    min-height: 0;
-  }
-  .lu-layout:not(.lu-create),
-  .lu-layout.lu-create {
-    grid-template-columns: 1fr;
+  .lu-layout:not(.lu-create) {
+    grid-template-columns: minmax(0, 1fr);
   }
   .lu-rail {
     border: 0;
   }
-  .lu-rail-body {
-    position: static;
-    max-height: none;
-  }
   .lu-row {
     grid-template-columns: 1fr 120px 1fr 155px;
+  }
+  .lu-create {
+    display: block;
+    overflow: auto;
+  }
+  .lu-create > * {
+    overflow: visible;
+  }
+}
+@media (min-width: 768px) and (max-width: 1000px) {
+  .lu-layout {
+    display: block;
+    overflow: auto;
+  }
+  .lu-settings > fieldset,
+  .lu-rail > [role="tabpanel"] {
+    overflow: visible;
+    flex: auto;
+  }
+  .lu-save {
+    position: sticky;
+    bottom: 0;
   }
 }
 @media (max-width: 767px) {
@@ -1003,10 +1032,6 @@
   .lu-person button {
     grid-row: 1;
     grid-column: 2;
-  }
-  .lu-layout,
-  .lu-layout.lu-create {
-    min-height: 0;
   }
   .lu-section,
   .lu-rail-body,

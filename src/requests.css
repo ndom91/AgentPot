@@ -3,7 +3,6 @@
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  height: 100dvh;
   background: var(--bg-100);
 }
 .requests .toolbar {
@@ -299,9 +298,6 @@
   }
 }
 @media (max-width: 767px) {
-  .requests {
-    height: calc(100dvh - 48px);
-  }
   .requests .toolbar {
     padding: 10px 12px;
     gap: 8px;
