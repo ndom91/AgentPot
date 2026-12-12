@@ -1,0 +1,204 @@
+import { interval, type RequestSearch } from '../lib/requests'
+import { database } from './database'
+import type { Event } from './events.mjs'
+
+type Facts = {
+  headers?: Record<string, string>
+  session?: string | null
+  policy?: string
+  rpcMethod?: string
+  rpcId?: number | string
+  rpcError?: number
+  rpcResult?: boolean
+  client?: string
+  clientVersion?: string
+  requestedProtocol?: string
+  protocol?: string
+  server?: { name: string; version: string }
+  tools?: string[]
+  requestedTool?: string
+  toolError?: boolean
+  model?: string
+  chunks?: number
+  error?: string
+}
+type Group = {
+  key: string
+  timestamp: string
+  lure: string
+  peer: string
+  verb: string | null
+  path: string | null
+  status: number | null
+  bytesIn: number | null
+  bytesOut: number | null
+  duration: number | null
+  outcome: string | null
+  meta: string | null
+  raw: string
+  requestId: string | null
+}
+type Raw = Pick<Event, 'operation' | 'id' | 'timestamp' | 'detail' | 'correlation' | 'capture_status'>
+
+// Keep evidence out of the grouping scan. A missing request ID must never join unrelated events.
+function grouped(where: string) {
+  return `SELECT coalesce(nullif(request_id,''),'event-'||id) AS key, request_id AS requestId,
+  min(timestamp) AS timestamp, min(id) AS firstId, lure, source AS peer,
+  max(http_method) AS verb,max(http_path) AS path,max(http_status) AS status,
+  max(request_bytes) AS bytesIn,max(response_bytes) AS bytesOut,max(duration_ms) AS duration,
+  max(http_outcome) AS outcome,max(request_meta) AS meta,
+  json_group_array(json_object('id',id,'timestamp',timestamp,'operation',operation,'detail',detail,
+    'correlation',correlation,'capture_status',capture_status) ORDER BY id) AS raw
+  FROM events WHERE ${where} GROUP BY coalesce(nullif(request_id,''),'event-'||id)
+  ORDER BY timestamp DESC,firstId DESC`
+}
+
+function summary(method: string, f: Facts, events: Raw[], status: number | null, outcome: string | null) {
+  if (outcome === 'aborted') return 'aborted'
+  if (f.rpcError != null) return `JSON-RPC error ${f.rpcError}`
+  if (f.error) return f.error
+  if (status && status >= 400) return `HTTP ${status}`
+  const interaction = events.find((e) => e.operation !== 'http_request' && e.operation !== 'request')
+  switch (method) {
+    case 'initialize':
+      return (
+        [f.client && `client ${f.client}`, f.protocol && `protocol ${f.protocol}`].filter(Boolean).join(' · ') || '—'
+      )
+    case 'notifications/initialized':
+      return status === 202 ? 'accepted, no reply' : '—'
+    case 'tools/list':
+      return f.tools
+        ? `${f.tools.length} ${f.tools.length === 1 ? 'tool' : 'tools'} listed`
+        : events.find((e) => e.operation === 'http_request')?.detail || '—'
+    case 'tools/call':
+      return f.toolError
+        ? 'tool error'
+        : interaction?.operation === 'tool_call'
+          ? `${interaction.detail} → static result`
+          : '—'
+  }
+  if (interaction?.operation === 'message') return interaction.detail.replace(/^question (\d+)$/, 'script step q$1')
+  if (interaction?.operation === 'discovery') return 'support directory'
+  if (interaction?.operation === 'models') return f.model ?? 'models listed'
+  if (interaction?.operation === 'chat_completion')
+    return [f.model, f.chunks !== undefined ? `${f.chunks} chunks` : interaction.detail].filter(Boolean).join(' · ')
+  return f.rpcResult ? 'JSON-RPC result' : interaction?.detail || '—'
+}
+
+function describe({ raw, meta, ...group }: Group) {
+  const events: Raw[] = JSON.parse(raw)
+  const facts: Facts = meta ? JSON.parse(meta) : {}
+  const route = [group.verb, group.path].filter(Boolean).join(' ') || '—'
+  const method =
+    facts.rpcMethod ||
+    events.find((e) => e.operation === 'request')?.detail ||
+    events.find((e) => e.operation !== 'http_request')?.operation ||
+    group.verb ||
+    '—'
+  const session =
+    group.lure !== 'mcp' ? '—' : facts.session === undefined ? 'not stored' : (facts.session ?? 'none sent')
+  const result = summary(method, facts, events, group.status, group.outcome)
+  return { ...group, route, method, session, result, rpcError: facts.rpcError ?? null, events, facts }
+}
+type RequestRecord = ReturnType<typeof describe>
+function matches(row: RequestRecord, filters: RequestSearch) {
+  const { q, method, status } = filters
+  if (method && row.method !== method) return false
+  if (status && (status === 'rpc' ? row.rpcError === null : !String(row.status).startsWith(status[0]))) return false
+  if (!q) return true
+  const term = q.trim().toLowerCase()
+  return (
+    row.events.some((e) => String(e.id) === term.replace(/^#/, '')) ||
+    `${row.method} ${row.route}`.toLowerCase().includes(term)
+  )
+}
+
+function* scan(filters: RequestSearch, now: number, through: number) {
+  const window = filters.window ?? '24h'
+  const cutoff =
+    window === 'all' ? '' : new Date(now - { '1h': 1, '24h': 24, '7d': 168 }[window] * 3600000).toISOString()
+  const query = grouped(filters.lure ? 'id<=? AND lure=?' : 'id<=?')
+  for (const entry of database()
+    .prepare(query)
+    .iterate(through, ...(filters.lure ? [filters.lure] : []))) {
+    const group = entry as Group
+    if (group.timestamp < cutoff) break
+    yield describe(group)
+  }
+}
+
+function rawEvents(row: RequestRecord) {
+  return database()
+    .prepare('SELECT * FROM events WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id')
+    .all(JSON.stringify(row.events.map((e) => e.id))) as (Event & { request_meta: string | null })[]
+}
+
+function detail(row: RequestRecord) {
+  return { ...row, events: rawEvents(row) }
+}
+export type RequestDetail = ReturnType<typeof detail>
+export type RequestRow = Omit<RequestRecord, 'facts' | 'events'> & ReturnType<typeof interval>
+
+export function queryRequests(filters: RequestSearch, now = Date.now()) {
+  const through = Number(database().prepare('SELECT max(id) as id FROM events').get()?.id ?? 0)
+  const rows: RequestRow[] = []
+  const methods = new Set<string>()
+  const days: Record<string, number> = {}
+  const same: { peer?: string; route?: string; session?: string } = {}
+  let selected: RequestDetail | null = null
+  let selectedKey: string | undefined
+  let count = 0
+  let rawCount = 0
+  const limit = (filters.pages ?? 1) * 50
+  for (const row of scan(filters, now, through)) {
+    methods.add(row.method)
+    if (!matches(row, filters)) continue
+    const day = row.timestamp.slice(0, 10)
+    days[day] = (days[day] ?? 0) + 1
+    for (const key of ['peer', 'route', 'session'] as const) {
+      if (!count) same[key] = row[key]
+      else if (same[key] !== row[key]) delete same[key]
+    }
+    if (
+      row.key === filters.request ||
+      (!filters.request && filters.event && row.events.some((e) => e.id === filters.event))
+    ) {
+      selectedKey = row.key
+      if (!filters.closed) selected = detail(row)
+    }
+    if (count > 0 && count <= limit) Object.assign(rows[count - 1], interval(rows[count - 1].timestamp, row.timestamp))
+    count++
+    rawCount += row.events.length
+    if (count <= limit) {
+      const { events, facts, ...summary } = row
+      rows.push({ ...summary, since: null, pause: null })
+    }
+  }
+  return { rows, selected, selectedKey, days, count, rawCount, same, methods: [...methods].sort(), now, through }
+}
+
+export function* exportRequests(
+  filters: RequestSearch,
+  raw: boolean,
+  now = Date.now(),
+  through = Number.MAX_SAFE_INTEGER,
+) {
+  // Finish the SQLite scan before yielding to a slow download; never hold a read lock across pulls.
+  const ids: number[][] = []
+  for (const row of scan(filters, now, through)) if (matches(row, filters)) ids.push(row.events.map((e) => e.id))
+  const query = database().prepare(grouped('id IN (SELECT value FROM json_each(?))'))
+  for (let offset = 0; offset < ids.length; offset += 50) {
+    const batch = ids.slice(offset, offset + 50)
+    const sizes = new Map(batch.map((group) => [group[0], group.length]))
+    for (const entry of query.all(JSON.stringify(batch.flat()))) {
+      const row = describe(entry as Group)
+      const { events, ...request } = row
+      if (sizes.get(events[0].id) !== events.length) continue
+      if (!raw) yield request
+      else {
+        const full = detail(row)
+        if (full.events.length === events.length) yield full
+      }
+    }
+  }
+}

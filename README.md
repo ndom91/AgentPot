@@ -71,9 +71,9 @@ The agent asks, "What task are you trying to complete?" and returns a
 to continue the conversation.
 
 The [Overview](http://127.0.0.1:5173/) summarizes retained events for today, the last seven days, or the last 30 days (UTC).
-Open [Events](http://127.0.0.1:5173/events) to see why one message produced two
-rows. One records the HTTP request, including its status and timing. The
-other records the message and the decoy's reply. They share a request ID.
+Open [Events](http://127.0.0.1:5173/events) and select the request. Expand
+**Underlying events** to see its HTTP record and the message record with
+the decoy's reply. They share a request ID.
 
 Choose **View full session** in the event details to read the conversation
 from the beginning. [Sessions](http://127.0.0.1:5173/sessions) shows 50 messages
@@ -81,8 +81,10 @@ at a time, oldest first. Search by part of a conversation ID or peer address.
 If several peers used the same ID, matching any one of them brings up the
 whole retained conversation.
 
-Download JSON or JSONL from Events (all retained rows or the selected lure)
-or an individual session. Exports include sensitive evidence as stored text,
+Events groups records by request ID. Records without an ID stand alone.
+Filters and JSON/JSONL downloads cover the whole matching set, not just
+the first 50 requests. Include raw events to download captured content.
+Individual sessions also offer downloads. Evidence is sensitive stored text,
 including truncation markers. The download excludes new arrivals; rows deleted
 while it streams may be missing. New captures name the unverified visitor field
 and report stored bytes, bytes dropped from long strings, and bytes cut from
@@ -183,7 +185,12 @@ visitor messages, selected model prompts, MCP tool arguments, and synthetic
 replies. Set `AGENTPOT_CAPTURE=metadata` to skip content on new events.
 Changing modes leaves earlier captures intact.
 
-AgentPot discards HTTP headers, query strings, and unrecognized paths. It
+Both modes retain selected request metadata: Accept and language/encoding
+preferences, User-Agent, content and transport headers, cache directives,
+browser hints, fetch metadata and MCP protocol/session IDs. Values are
+bounded to 256 characters. These visitor claims can contain sensitive data.
+AgentPot discards other headers (including Authorization, cookies, forwarding
+headers and custom API keys), query strings and unrecognized paths. It
 redacts values in credential-named JSON fields. **Free text is never scanned
 for secrets or personal information.** A password pasted into a message can
 still end up in the database.

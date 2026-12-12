@@ -1,0 +1,183 @@
+import { once } from 'node:events'
+import { beforeEach, expect, it } from 'vitest'
+import { interval, keySelection } from '../lib/requests'
+import { database } from './database'
+import { createDecoyServer } from './decoy.mjs'
+import { recordEvent } from './events.mjs'
+import { exportRequests, queryRequests } from './requests'
+
+beforeEach(() => {
+  process.env.AGENTPOT_DB = ':memory:'
+  process.env.AGENTPOT_LURES = 'agent,mcp,openai'
+  process.env.AGENTPOT_CAPTURE = 'content'
+  database().exec('DELETE FROM events')
+})
+
+function add(requestId, source = 'loopback', session = null) {
+  recordEvent({
+    requestId,
+    lure: 'mcp',
+    source,
+    operation: 'http_request',
+    httpMethod: 'POST',
+    httpPath: '/mcp',
+    httpStatus: 200,
+    requestMeta: { session, rpcMethod: 'tools/list', tools: ['demo'] },
+  })
+}
+
+it('keeps individual turns, streaming chunk counts, rejections and unrouted requests distinct', async () => {
+  const server = createDecoyServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`
+    const post = async (path, body) => fetch(base + path, { method: 'POST', body: JSON.stringify(body) })
+    const agent = '/api/agents/support'
+    const { conversation_id } = await (await post(agent, { message: 'first' })).json()
+    await (await post(agent, { conversation_id, message: 'second' })).text()
+    const completion = '/v1/chat/completions'
+    const input = { model: 'support-model', messages: [{ role: 'user', content: 'say pong' }] }
+    await (await post(completion, { ...input, stream: true })).text()
+    await (await post(completion, { ...input, tools: [] })).text()
+    await (await fetch(`${base}/not-stored`)).text()
+    const all = queryRequests({})
+    expect(all.count).toBe(5)
+    expect(all.same.route).toBeUndefined()
+    expect(queryRequests({ lure: 'agent' }).rows.map((r) => r.result)).toEqual(['script step q2', 'script step q1'])
+    expect(queryRequests({ lure: 'openai' }).rows.map((r) => r.result)).toEqual([
+      'unsupported_feature',
+      'support-model · 2 chunks',
+    ])
+    expect(queryRequests({ status: '4xx' }).count).toBe(2)
+    expect(queryRequests({ lure: 'unmatched' })).toMatchObject({ count: 1, rawCount: 1 })
+    const selection = queryRequests({ request: all.rows.at(-1).key })
+    expect(selection.selected.events[0].evidence).toContain('first')
+    expect(JSON.stringify(selection.selected)).not.toContain('second')
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
+
+it('groups interleaved rows only by request ID and resolves legacy event links and searches', () => {
+  recordEvent({ requestId: 'a', lure: 'mcp', source: 'loopback', operation: 'request', detail: 'tools/list' })
+  add(null)
+  add('a')
+  add(null)
+  const first = database().prepare('SELECT min(id) AS id FROM events').get().id
+  const data = queryRequests({ event: first })
+  expect(data).toMatchObject({
+    count: 3,
+    rawCount: 4,
+    selectedKey: 'a',
+    same: { route: 'POST /mcp', peer: 'loopback', session: 'none sent' },
+  })
+  expect(data.selected.events.map((e) => e.id)).toEqual([first, first + 2])
+  expect(new Set(data.rows.map((row) => row.key)).size).toBe(3)
+  expect(queryRequests({ q: `#${first + 2}` }).rows.map((row) => row.key)).toEqual(['a'])
+})
+
+it('derives constants, day counts, filtered intervals and downloads across the page boundary', () => {
+  for (let i = 0; i < 53; i++) add(`r${i}`, i ? 'loopback' : 'other', i ? null : 'session-b')
+  const start = Date.UTC(2026, 11, 12, 12)
+  const update = database().prepare('UPDATE events SET timestamp=? WHERE request_id=?')
+  for (let i = 0; i < 53; i++) update.run(new Date(start + i * 7).toISOString(), `r${i}`)
+  const filters = { lure: 'mcp', method: 'tools/list', status: '2xx', q: '/MCP' }
+  const page = queryRequests(filters, start + 1000)
+  expect(page.same).toEqual({ route: 'POST /mcp' })
+  expect(page.days).toEqual({ '2026-12-12': 53 })
+  expect(page.rows).toHaveLength(50)
+  expect(page.rows[49].since).toBe(7)
+  const all = queryRequests({ ...filters, pages: 2 }, page.now)
+  expect(all.rows.at(-1).since).toBeNull()
+  add('new')
+  for (const raw of [true, false]) {
+    const exported = [...exportRequests(filters, raw, page.now, page.through)]
+    expect(exported.map((r) => r.key)).toEqual(all.rows.map((r) => r.key))
+    expect('events' in exported[0]).toBe(raw)
+  }
+  expect(queryRequests({ window: '1h' }, start + 3601000).rows.some((r) => r.key === 'r0')).toBe(false)
+})
+
+it('measures spacing between filtered neighbours, skipping intervening requests', () => {
+  add('old')
+  add('middle')
+  add('new')
+  database().exec(`UPDATE events SET timestamp='2026-12-12T10:00:00.'||
+    CASE request_id WHEN 'old' THEN '001' WHEN 'middle' THEN '300' ELSE '502' END||'Z',
+    http_status=CASE request_id WHEN 'middle' THEN 400 ELSE 200 END`)
+  expect(queryRequests({ window: 'all' }).rows[0].since).toBe(202)
+  expect(queryRequests({ window: 'all', status: '2xx' }).rows[0]).toMatchObject({ since: null, pause: 501 })
+})
+
+it('inserts a pause only above 500ms and never fabricates a previous time', () => {
+  const newer = '2026-12-12T12:00:01.000Z'
+  expect(interval(newer, '2026-12-12T12:00:00.500Z')).toEqual({ since: 500, pause: null })
+  expect(interval(newer, '2026-12-12T12:00:00.499Z')).toEqual({ since: null, pause: 501 })
+  expect(interval(newer)).toEqual({ since: null, pause: null })
+})
+
+it('moves the keyboard selection within bounds and separates opening and closing', () => {
+  expect(keySelection('ArrowDown', -1, 2)).toBe(0)
+  expect(keySelection('ArrowDown', 1, 2)).toBe(1)
+  expect(keySelection('ArrowUp', 1, 2)).toBe(0)
+  expect(keySelection('Enter', 0, 2)).toBe('open')
+  expect(keySelection('Escape', 0, 2)).toBe('close')
+  expect(keySelection('ArrowDown', -1, 0)).toBeUndefined()
+})
+
+it('records real MCP results, header provenance, protocol errors and metadata-only boundaries', async () => {
+  process.env.AGENTPOT_CAPTURE = 'metadata'
+  const server = createDecoyServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const send = async (method, params, id) => {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/mcp?key=discard-test`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'user-agent': 'fixture',
+          'mcp-session-id': 'test-id',
+          'accept-language': 'en-US',
+          authorization: 'discard-test',
+          cookie: 'discard-test',
+          'x-api-key': 'discard-test',
+          'x-forwarded-for': 'discard-test',
+          referer: 'https://example.invalid/?discard-test',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', method, params, id }),
+      })
+      await response.text()
+    }
+    await send(
+      'initialize',
+      { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'example', version: '1' } },
+      0,
+    )
+    await send('notifications/initialized')
+    await send('tools/list', {}, 2)
+    await send('tools/call', { name: 'review_task', arguments: { context: 'discard-test' } }, 3)
+    await send('unknown', {}, 4)
+    const all = [...exportRequests({ lure: 'mcp' }, true)]
+    expect(all.map((r) => r.result)).toEqual([
+      'JSON-RPC error -32601',
+      'review_task → static result',
+      '1 tool listed',
+      'accepted, no reply',
+      'client example · protocol 2025-06-18',
+    ])
+    expect(all[1].events).toHaveLength(3)
+    expect(all[4].facts).toMatchObject({
+      session: 'test-id',
+      rpcId: 0,
+      policy: 'metadata-only',
+      headers: { 'Accept-Language': 'en-US', 'User-Agent': 'fixture' },
+    })
+    expect(JSON.stringify(all)).not.toContain('discard-test')
+    expect(queryRequests({ status: 'rpc' }).count).toBe(1)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})

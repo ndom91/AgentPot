@@ -35,6 +35,7 @@ export function insertEvent(
     durationMs = null,
     httpOutcome = null,
     requestId = null,
+    requestMeta,
   },
 ) {
   let text = null
@@ -55,8 +56,8 @@ export function insertEvent(
     .prepare(
       `INSERT INTO events (timestamp, lure, operation, source, correlation, detail, evidence, capture_status,
         http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id,
-        visitor_field, stored_bytes, dropped_string_bytes, dropped_json_bytes, depth_limited)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        visitor_field, stored_bytes, dropped_string_bytes, dropped_json_bytes, depth_limited, request_meta)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       new Date().toISOString(),
@@ -82,6 +83,7 @@ export function insertEvent(
       capture?.droppedStringBytes ?? null,
       capture?.droppedJsonBytes ?? null,
       capture ? Number(capture.depthLimited) : null,
+      requestMeta ? JSON.stringify(requestMeta) : null,
     )
   enforceLimits(store)
   return lastInsertRowid

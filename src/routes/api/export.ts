@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { parseLure } from '../../lib/event-search'
+import { requestFilters } from '../../lib/requests'
 
 export const Route = createFileRoute('/api/export')({
   server: {
@@ -20,11 +21,26 @@ export const Route = createFileRoute('/api/export')({
           return new Response('Invalid export filter', { status: 400, headers })
         }
         const { exportEvents } = await import('../../server/events.mjs')
-        const rows = exportEvents({ lure, conversation })
+        const filters = requestFilters.safeParse(Object.fromEntries(params))
+        const now = Number(params.get('at') ?? Date.now())
+        const through = Number(params.get('through') ?? Number.MAX_SAFE_INTEGER)
+        if (
+          !filters.success ||
+          !Number.isSafeInteger(now) ||
+          now < 0 ||
+          now > 8640000000000000 ||
+          !Number.isSafeInteger(through) ||
+          through < 0
+        )
+          return new Response('Invalid export filter', { status: 400, headers })
+        const { exportRequests } = await import('../../server/requests')
+        const rows = conversation
+          ? exportEvents({ conversation })
+          : exportRequests(filters.data, params.get('raw') === '1', now, through)
         const json = format === 'json'
         headers.set(
           'Content-Disposition',
-          `attachment; filename="agentpot-${conversation ? 'session' : 'events'}.${format}"`,
+          `attachment; filename="agentpot-${conversation ? 'session' : 'requests'}.${format}"`,
         )
         headers.set('Content-Type', json ? 'application/json' : 'application/x-ndjson')
         const encoder = new TextEncoder()

@@ -23,7 +23,9 @@ and MCP decoys; do not describe planned functionality as implemented.
   credentials, or connect decoys to real production systems.
 - Keep decoys isolated from administrative interfaces and
   sensitive data. Do not assume the current scaffold is hardened for exposure.
-- Discard HTTP headers and query strings; redact credential-named JSON fields
+- Discard query strings and all HTTP headers except the bounded metadata
+  allowlist in decoy.mjs. Never capture authorization, cookies, forwarding
+  headers or arbitrary custom headers. Redact credential-named JSON fields
   before persistence. Free text is intentionally not scanned and may contain
   secrets. Treat captured content as sensitive and dangerous to render.
 - Work only against systems and agents the operator owns or is authorized to test.

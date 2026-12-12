@@ -173,8 +173,12 @@ function Retention() {
                     <dd>Visitor messages, selected model prompts, MCP tool arguments and synthetic responses.</dd>
                   </>
                 )}
+                <dt>Visitor metadata</dt>
+                <dd>
+                  Selected browser, content, transport and MCP headers and protocol fields, even in metadata-only mode.
+                </dd>
                 <dt>Discarded</dt>
-                <dd>HTTP headers, query strings and unrecognized paths.</dd>
+                <dd>Other headers, query strings and unrecognized paths.</dd>
               </dl>
             </section>
             <section>

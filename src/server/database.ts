@@ -32,6 +32,11 @@ export function database() {
         ALTER TABLE events ADD COLUMN depth_limited INTEGER;
         INSERT INTO event_schema_migrations VALUES(4);`)
     }
+    if (!store.prepare('SELECT 1 FROM event_schema_migrations WHERE version=6').get()) {
+      store.exec(`ALTER TABLE events ADD COLUMN request_meta TEXT;
+        CREATE INDEX events_request ON events(request_id);
+        INSERT INTO event_schema_migrations VALUES(6);`)
+    }
     store.exec(`CREATE TABLE IF NOT EXISTS evaluations (
       id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, report TEXT NOT NULL
     );

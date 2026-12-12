@@ -36,7 +36,48 @@ async function body(req, capture) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
+function bounded(value) {
+  if (typeof value !== 'string') return undefined
+  return value.length > 256 ? `${value.slice(0, 255)}…` : value
+}
+
+const headerNames = [
+  'Accept',
+  'Accept-Encoding',
+  'Accept-Language',
+  'User-Agent',
+  'MCP-Protocol-Version',
+  'Content-Type',
+  'Content-Length',
+  'Content-Encoding',
+  'Transfer-Encoding',
+  'Connection',
+  'Cache-Control',
+  'Pragma',
+  'Priority',
+  'DNT',
+  'Sec-GPC',
+  'Sec-CH-UA',
+  'Sec-CH-UA-Mobile',
+  'Sec-CH-UA-Platform',
+  'Sec-Fetch-Dest',
+  'Sec-Fetch-Mode',
+  'Sec-Fetch-Site',
+  'Sec-Fetch-User',
+  'Upgrade-Insecure-Requests',
+]
+
 function observeRequest(req, res, capture) {
+  const headers = {}
+  for (const name of headerNames) {
+    const value = bounded(req.headers[name.toLowerCase()])
+    if (value !== undefined) headers[name] = value
+  }
+  capture.meta = {
+    headers,
+    session: capture.lure === 'mcp' ? (bounded(req.headers['mcp-session-id']) ?? null) : undefined,
+    policy: process.env.AGENTPOT_CAPTURE === 'metadata' ? 'metadata-only' : 'content',
+  }
   const started = process.hrtime.bigint()
   const method = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(req.method) ? req.method : null
   let responseBytes = 0
@@ -66,6 +107,7 @@ function observeRequest(req, res, capture) {
         lure: capture.lure,
         operation: 'http_request',
         detail: capture.discovery,
+        requestMeta: capture.meta,
         source: capture.source,
         httpMethod: method,
         httpPath: capture.path,
@@ -191,6 +233,7 @@ export function createDecoyServer() {
         return
       }
       if (operation === 'models') {
+        capture.meta.model = model
         log(operation)
         json(res, 200, { object: 'list', data: [{ id: model, object: 'model', created: 0, owned_by: 'local' }] })
         return
@@ -207,6 +250,7 @@ export function createDecoyServer() {
           return
         }
         if (input.tools || input.response_format || input.functions) {
+          capture.meta.error = 'unsupported_feature'
           json(res, 400, { error: { message: 'Unsupported feature', type: 'invalid_request_error' } })
           return
         }
@@ -227,15 +271,19 @@ export function createDecoyServer() {
           })),
           response: reply,
         })
+        capture.meta.model = model
         if (input.stream) {
+          capture.meta.chunks = 0
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
           for (const choice of [
             { index: 0, delta: { role: 'assistant', content: reply }, finish_reason: null },
             { index: 0, delta: {}, finish_reason: 'stop' },
-          ])
+          ]) {
             res.write(
               `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [choice] })}\n\n`,
             )
+            capture.meta.chunks++
+          }
           res.end('data: [DONE]\n\n')
         } else {
           json(res, 200, {
@@ -258,15 +306,32 @@ export function createDecoyServer() {
         log(operation, null, method)
         const mcp = createMcp(log)
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
-        if (method === 'tools/list') {
-          // A JSON-RPC error can also arrive over HTTP 200. Keep only the outcome.
-          const send = transport.send.bind(transport)
-          transport.send = (reply, options) => {
-            if (reply.id === input.id && input.id != null) {
-              capture.discovery = Array.isArray(reply.result?.tools) ? 'tools listed' : 'tools rejected'
+        const meta = capture.meta
+        meta.rpcMethod = bounded(input?.method)
+        meta.rpcId = typeof input?.id === 'number' ? input.id : bounded(input?.id)
+        if (method === 'initialize') {
+          meta.client = bounded(input.params?.clientInfo?.name)
+          meta.clientVersion = bounded(input.params?.clientInfo?.version)
+          meta.requestedProtocol = bounded(input.params?.protocolVersion)
+        }
+        if (method === 'tools/call') meta.requestedTool = bounded(input.params?.name)
+        // JSON-RPC errors can arrive over HTTP 200. Retain only selected result facts.
+        const send = transport.send.bind(transport)
+        transport.send = (reply, options) => {
+          if (reply.id === input?.id && input?.id != null) {
+            meta.rpcError = reply.error?.code
+            meta.rpcResult = reply.result !== undefined
+            if (method === 'tools/list') {
+              meta.tools = reply.result?.tools?.map((item) => item.name)
+              capture.discovery = meta.tools ? 'tools listed' : 'tools rejected'
             }
-            return send(reply, options)
+            if (method === 'initialize') {
+              meta.protocol = reply.result?.protocolVersion
+              meta.server = reply.result?.serverInfo
+            }
+            if (method === 'tools/call') meta.toolError = reply.result?.isError === true
           }
+          return send(reply, options)
         }
         res.on('close', () => {
           void transport.close()
