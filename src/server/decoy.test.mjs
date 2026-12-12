@@ -199,6 +199,9 @@ describe('decoy protocols', () => {
   })
 
   it('supports MCP tool discovery and invocation with the SDK', async () => {
+    const stream = await fetch(`${url}/mcp`)
+    expect(stream.status).toBe(405)
+    expect(stream.headers.get('allow')).toBe('POST')
     const client = new Client({ name: 'test-client', version: '1.0.0' })
     await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)))
     expect((await client.listTools()).tools[0].name).toBe('review_task')

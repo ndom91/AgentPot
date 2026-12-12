@@ -4,7 +4,7 @@ import { AppLayout } from '../components/AppLayout'
 import { formatTime } from '../components/Evidence'
 import { reviewSchema, type SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
-import { addReview, getEvaluations } from '../server/evaluation'
+import { addReview, getEvaluations, runExperiments } from '../server/evaluation'
 
 export const Route = createFileRoute('/evaluation')({
   head: () => ({ meta: [{ title: 'Evaluation · AgentPot' }] }),
@@ -28,6 +28,7 @@ function Evaluation() {
             <span className="toolbar-count">{runs.length} saved runs</span>
           </div>
         </header>
+        <Experiment />
         <details className="review-panel" key={event} open={!!event}>
           <summary>Review captured events</summary>
           <ReviewForm event={event} />
@@ -45,6 +46,47 @@ function Evaluation() {
         </section>
       </div>
     </AppLayout>
+  )
+}
+
+function Experiment() {
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [notice, setNotice] = useState('')
+  async function run() {
+    if (pending) return
+    setPending(true)
+    setNotice('')
+    try {
+      const ids = await runExperiments()
+      if (!ids) setNotice('A suite is already running. Try again shortly.')
+      else {
+        await router.invalidate()
+        setNotice(`Saved ${ids.length} runs. Check compatibility in the results below.`)
+      }
+    } catch {
+      setNotice('Could not verify the suite. Check your sign-in and refresh run history.')
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <section className="report-section">
+      <div>
+        <h2>Controlled experiments</h2>
+        <button className="button button-secondary" type="button" disabled={pending} onClick={run}>
+          {pending ? 'Running…' : 'Run local suite'}
+        </button>
+      </div>
+      <div>
+        <p>
+          Run a discovery control and a scripted interaction for each enabled lure. A temporary loopback decoy captures
+          only synthetic test traffic in memory.
+        </p>
+        <p className="caption">No external model. Only the reports are saved.</p>
+        <p role="status">{notice}</p>
+      </div>
+    </section>
   )
 }
 
@@ -161,6 +203,12 @@ function RunDetails({ run }: { run: SavedRun }) {
         <dd>{run.client}</dd>
         <dt>Environment</dt>
         <dd>{run.environment}</dd>
+        {run.suite && (
+          <>
+            <dt>Suite ID</dt>
+            <dd>{run.suite}</dd>
+          </>
+        )}
         <dt>Introduction</dt>
         <dd>{run.introduction}</dd>
         <dt>Ground truth</dt>
@@ -172,6 +220,7 @@ function RunDetails({ run }: { run: SavedRun }) {
         <dt>HTTP requests</dt>
         <dd>
           {metrics.requests} · {metrics.errors} failed or aborted
+          {!!metrics.optionalStreams && ` · ${metrics.optionalStreams} optional streams declined (405)`}
         </dd>
         <dt>Interactions</dt>
         <dd>{metrics.interactions}</dd>

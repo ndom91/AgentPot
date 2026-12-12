@@ -155,6 +155,11 @@ export function createDecoyServer() {
         json(res, 500, { error: 'Request could not be processed' })
         return
       }
+      if (route?.lure === 'mcp' && req.method === 'GET') {
+        res.setHeader('Allow', route.method)
+        json(res, 405, { error: 'Standalone event streams are not supported' })
+        return
+      }
       if (!route || route.method !== req.method) {
         json(res, 404, { error: 'Not found' })
         return

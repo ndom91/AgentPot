@@ -22,3 +22,9 @@ export const addReview = createServerFn({ method: 'POST' })
     const { saveReview } = await import('./evaluation-store')
     return saveReview(data)
   })
+
+export const runExperiments = createServerFn({ method: 'POST' }).handler(async () => {
+  await authorize()
+  const { runSuite } = await import('./experiment.server')
+  return runSuite()
+})

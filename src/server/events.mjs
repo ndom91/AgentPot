@@ -24,9 +24,12 @@ export function database() {
   if (process.env.AGENTPOT_CAPTURE && !['content', 'metadata'].includes(process.env.AGENTPOT_CAPTURE)) {
     throw new Error('AGENTPOT_CAPTURE must be content or metadata')
   }
-  const path = resolve(process.env.AGENTPOT_DB || './data/events.sqlite')
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  closeSync(openSync(path, 'a', 0o600))
+  const path =
+    process.env.AGENTPOT_DB === ':memory:' ? ':memory:' : resolve(process.env.AGENTPOT_DB || './data/events.sqlite')
+  if (path !== ':memory:') {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    closeSync(openSync(path, 'a', 0o600))
+  }
   const store = new DatabaseSync(path)
   try {
     store.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')

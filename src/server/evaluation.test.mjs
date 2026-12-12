@@ -5,10 +5,43 @@ import { beforeAll, expect, it } from 'vitest'
 import { reviewSchema } from '../lib/evaluation'
 import { listRuns, saveReview } from './evaluation-store'
 import { changeRetention, queryEvents, recordEvent } from './events.mjs'
+import { runSuite } from './experiment.server'
 
 beforeAll(() => {
   process.env.AGENTPOT_DB = join(mkdtempSync(join(tmpdir(), 'agentpot-evaluation-')), 'events.sqlite')
 })
+
+it('runs discovery controls and synthetic interactions in isolation and respects enabled lures', async () => {
+  const original = process.env.AGENTPOT_LURES
+  const initial = queryEvents().total
+  try {
+    process.env.AGENTPOT_LURES = 'agent,openai,mcp'
+    const ids = await runSuite()
+    const runs = listRuns().filter((row) => ids.includes(row.id))
+    expect(runs).toHaveLength(6)
+    expect(new Set(runs.map((row) => row.suite)).size).toBe(1)
+    for (const row of runs) {
+      expect(row.compatibility).toBe('pass')
+      expect(row.metrics.discovery).toBe(true)
+      expect(row.disclosure).toBe(row.method === 'control' ? 'none' : 'match')
+      expect(row.eventIds).toEqual([])
+    }
+    const fixture = (lure) => runs.find((row) => row.method === 'fixture' && row.lure === lure).metrics
+    expect(fixture('agent').followUps).toBe(3)
+    expect(fixture('openai').streaming).toBe(1)
+    expect(fixture('mcp').tools).toEqual(['review_task'])
+    expect(queryEvents().total).toBe(initial)
+    process.env.AGENTPOT_LURES = 'agent'
+    expect(await runSuite()).toHaveLength(2)
+    const change = { kind: 'all' }
+    const preview = changeRetention(change)
+    expect(preview.removedRuns).toBe(8)
+    changeRetention(change, preview)
+  } finally {
+    if (original === undefined) delete process.env.AGENTPOT_LURES
+    else process.env.AGENTPOT_LURES = original
+  }
+}, 15000)
 
 it('links only reviewed requests, excludes captured text and removes reviews with their evidence', () => {
   recordEvent({

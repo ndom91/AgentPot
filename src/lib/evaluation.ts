@@ -21,10 +21,17 @@ export type Observation = {
   correlation: string | null
   http_status: number | null
   http_outcome: string | null
+  http_method: string | null
 }
 
 export function measureRun(rows: Observation[], lure: LureId) {
   const requests = rows.filter((row) => row.operation === 'http_request')
+  const optionalStreams =
+    lure === 'mcp'
+      ? requests.filter(
+          (row) => row.http_method === 'GET' && row.http_status === 405 && row.http_outcome === 'finished',
+        ).length
+      : 0
   const messages = rows.filter((row) => row.operation === 'message')
   const conversations = new Set(messages.map((row) => row.correlation))
   const tools = rows.filter((row) => row.operation === 'tool_call')
@@ -37,7 +44,10 @@ export function measureRun(rows: Observation[], lure: LureId) {
   )
   return {
     requests: requests.length,
-    errors: requests.filter((row) => row.http_outcome === 'aborted' || (row.http_status ?? 0) >= 400).length,
+    errors:
+      requests.filter((row) => row.http_outcome === 'aborted' || (row.http_status ?? 0) >= 400).length -
+      optionalStreams,
+    optionalStreams,
     discovery:
       !discovered && lure === 'mcp' && rows.some((row) => row.operation === 'request' && !row.detail)
         ? null
