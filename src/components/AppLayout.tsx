@@ -41,7 +41,10 @@ function SidebarContent({
           <span>Events</span>
           <span className="sidebar-count">{eventCount.toLocaleString('en-US')}</span>
         </Link>
-        {['Sessions', 'Lures', 'Evaluation'].map((name) => (
+        <Link to="/sessions" search={{}} preload={false} onClick={onNavigate}>
+          Sessions
+        </Link>
+        {['Lures', 'Evaluation'].map((name) => (
           <span className="nav-unavailable" key={name}>
             {name}
             <span className="sr-only"> (not available yet)</span>

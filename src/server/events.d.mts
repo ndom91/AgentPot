@@ -23,6 +23,15 @@ export type EventEvidence = Pick<Event, 'id' | 'timestamp' | 'lure' | 'capture_s
 export type DeletionSnapshot = { count: number; lastIssuedId: number }
 
 export function listEvents(): Event[]
+export type HttpSession = {
+  correlation: string
+  source: string
+  sources: number
+  firstActivity: string
+  lastActivity: string
+  messages: number
+}
+export function querySessions(options?: { page?: number }): { sessions: HttpSession[]; hasMore: boolean }
 export function queryEvents(options?: {
   lure?: string | null
   before?: number | null

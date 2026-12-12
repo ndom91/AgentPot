@@ -409,6 +409,46 @@ input {
 .event-table :where(td:last-child) {
   overflow-wrap: anywhere;
 }
+.sessions {
+  container-type: inline-size;
+}
+.session-table tbody th,
+.session-table tbody td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 860px) {
+  .session-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .session-table tbody,
+  .session-table tr,
+  .session-table tbody th {
+    display: block;
+  }
+  .session-table tr {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line-200);
+  }
+  .session-table tbody th,
+  .session-table tbody td {
+    padding: 3px 0;
+    border: 0;
+  }
+  .session-table tbody td {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  .session-table td::before {
+    content: attr(data-label);
+    color: var(--fg-400);
+    font-family: var(--font-sans);
+  }
+}
 .event-pane {
   width: min(400px, 42%);
   flex-shrink: 0;

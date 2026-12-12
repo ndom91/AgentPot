@@ -146,6 +146,21 @@ export function listEvents() {
   return database().prepare(`SELECT ${summaryColumns}, evidence FROM events ORDER BY id DESC LIMIT 200`).all()
 }
 
+const sessionMessages = `lure = 'agent' AND operation = 'message' AND correlation <> ''`
+const sessionPageSize = 50
+
+export function querySessions({ page = 1 } = {}) {
+  const sessions = database()
+    .prepare(
+      `SELECT correlation, min(source) AS source, count(DISTINCT source) AS sources,
+        min(timestamp) AS firstActivity, max(timestamp) AS lastActivity, count(*) AS messages
+      FROM events WHERE ${sessionMessages}
+      GROUP BY correlation ORDER BY lastActivity DESC, max(id) DESC LIMIT ? OFFSET ?`,
+    )
+    .all(sessionPageSize + 1, (page - 1) * sessionPageSize)
+  return { sessions: sessions.slice(0, sessionPageSize), hasMore: sessions.length > sessionPageSize }
+}
+
 export function queryEvents({ lure = null, before = null, after = null, event = null } = {}) {
   const store = database()
   const limit = 50
