@@ -66,7 +66,7 @@ export function Decoy({ listener, initialOpen }: { listener: Listener; initialOp
       </div>
       <div>
         <p role="status" className="decoy-status">
-          {labels[state]}
+          <span key={state}>{labels[state]}</span>
         </p>
         {state === 'late' && <p className="decoy-note">Requests may still be served.</p>}
         {state === 'down' && <p className="decoy-note">No new events will be recorded.</p>}

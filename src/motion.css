@@ -1,0 +1,94 @@
+:root {
+  --motion-fast: 150ms;
+  --motion-open: 220ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-limits svg {
+    transition: transform var(--motion-open) var(--motion-ease);
+  }
+  @supports (interpolate-size: allow-keywords) {
+    .sidebar-limits::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      height: 0;
+      transition:
+        height var(--motion-open) var(--motion-ease),
+        content-visibility var(--motion-open) allow-discrete;
+    }
+    .sidebar-limits[open]::details-content {
+      height: auto;
+    }
+  }
+  .decoy-status span {
+    display: inline-block;
+    animation: status-in var(--motion-fast) ease-out;
+  }
+  .request-pane {
+    animation: inspector-in var(--motion-open) var(--motion-ease);
+  }
+  .skeleton-rows,
+  .skeleton-chart,
+  .page-skeleton .metrics i {
+    animation: placeholder-pulse 1s ease-in-out 3;
+  }
+  .overview-tables {
+    animation: reveal-data var(--motion-fast) ease-out;
+  }
+  .confirm-dialog {
+    opacity: 0;
+    scale: 0.96;
+    transition:
+      opacity var(--motion-fast),
+      scale var(--motion-fast) var(--motion-ease),
+      overlay var(--motion-fast) allow-discrete,
+      display var(--motion-fast) allow-discrete;
+  }
+  .confirm-dialog[open] {
+    opacity: 1;
+    scale: 1;
+    transition-duration: var(--motion-open);
+  }
+  .confirm-dialog::backdrop {
+    opacity: 0;
+    transition:
+      opacity var(--motion-fast),
+      overlay var(--motion-fast) allow-discrete,
+      display var(--motion-fast) allow-discrete;
+  }
+  .confirm-dialog[open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    .confirm-dialog[open] {
+      opacity: 0;
+      scale: 0.96;
+    }
+    .confirm-dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+}
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes inspector-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+@keyframes placeholder-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes reveal-data {
+  from {
+    opacity: 0.6;
+  }
+}

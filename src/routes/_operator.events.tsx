@@ -292,14 +292,19 @@ function Events() {
             </button>
           )}
         </div>
-        {selected && <RequestPane key={selected.key} row={selected} close={() => choose()} />}
-        {inspecting && detail.isPending && (
-          <aside className="request-pane" aria-label="Request detail" aria-busy="true">
-            <span className="sr-only">Loading request…</span>
-            <button type="button" className="button button-secondary" onClick={() => choose()}>
-              Close
-            </button>
-            {showDetailSkeleton && <SkeletonRows count={8} />}
+        {inspecting && (selected || detail.isPending) && (
+          <aside className="request-pane" aria-label="Request detail" aria-busy={detail.isPending}>
+            {selected ? (
+              <RequestPane key={selected.key} row={selected} close={() => choose()} />
+            ) : (
+              <>
+                <span className="sr-only">Loading request…</span>
+                <button type="button" className="button button-secondary" onClick={() => choose()}>
+                  Close
+                </button>
+                {showDetailSkeleton && <SkeletonRows count={8} />}
+              </>
+            )}
           </aside>
         )}
       </div>

@@ -48,7 +48,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
     }
   }
   return (
-    <aside className="request-pane" aria-label="Request detail">
+    <>
       <header>
         <div>
           <h2>
@@ -193,6 +193,6 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
         )}
         <span role="status">{copy}</span>
       </div>
-    </aside>
+    </>
   )
 }

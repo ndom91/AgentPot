@@ -54,7 +54,7 @@ it('shows the body limit only in Limits and keeps times out of the status announ
   )
   expect(html.split(`${limits.maxBody / 1024} KiB`)).toHaveLength(2)
   expect(html).toMatch(/<summary>.*KiB.*<\/summary>/)
-  expect(html).toMatch(/role="status"[^>]*>Listening<\/p>/)
+  expect(html).toMatch(/role="status"[^>]*><span>Listening<\/span><\/p>/)
   expect(html).toContain('up 20 min')
   expect(html).toContain('4 s ago')
   expect(html).toContain(`title="${new Date(decoy.seen).toISOString()}"`)

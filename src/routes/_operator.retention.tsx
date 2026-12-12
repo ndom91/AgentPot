@@ -224,6 +224,7 @@ function Retention() {
 function ReviewDialog({ change, close }: { change: Change; close: (message: string) => void }) {
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
+  const outcome = useRef('')
   const [reviewed, setReviewed] = useState<Review>()
   const [typed, setTyped] = useState('')
   const [pending, setPending] = useState(false)
@@ -260,14 +261,14 @@ function ReviewDialog({ change, close }: { change: Change; close: (message: stri
       const client = router.options.context.queryClient
       client.removeQueries({ type: 'inactive' })
       await client.invalidateQueries()
-      close(
+      outcome.current =
         result === 'changed'
           ? 'Events or limits changed. Review the updated count and confirm again.'
-          : `${limits ? 'Limits saved. ' : ''}Deleted ${eventCount(result.removed)} and ${result.removedRuns} evaluation runs.`,
-      )
+          : `${limits ? 'Limits saved. ' : ''}Deleted ${eventCount(result.removed)} and ${result.removedRuns} evaluation runs.`
     } catch {
-      close('Could not verify the change. Reload to check the current limits and count.')
+      outcome.current = 'Could not verify the change. Reload to check the current limits and count.'
     }
+    dialog.current?.close()
   }
 
   return (
@@ -276,7 +277,11 @@ function ReviewDialog({ change, close }: { change: Change; close: (message: stri
       ref={dialog}
       aria-labelledby="delete-title"
       aria-describedby="delete-description"
-      onClose={() => close('')}
+      onClose={async (event) => {
+        const element = event.currentTarget
+        await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+        if (element.isConnected && !element.open) close(outcome.current)
+      }}
       onCancel={(event) => {
         if (pending) event.preventDefault()
       }}
