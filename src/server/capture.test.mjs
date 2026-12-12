@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { sanitizeEvidence } from './capture.mjs'
 
 describe('capture policy', () => {
+  it('redacts compound credential names before serialization', () => {
+    const fields = ['private_key_pem', 'awsSecretAccessKey', 'authorization-header', 'passphrase', 'access_key']
+    const capture = sanitizeEvidence({ nested: Object.fromEntries(fields.map((key) => [key, 'fixture'])) })
+    expect(Object.values(JSON.parse(capture.text).nested)).toEqual(fields.map(() => '[REDACTED]'))
+    expect(capture.redacted).toBe(true)
+  })
   it('redacts token fields in nested arrays without scanning their surrounding text', () => {
     const result = sanitizeEvidence({
       text: 'token=visible',

@@ -194,7 +194,9 @@ function Retention() {
                 <dd>{storage.walBytes?.toLocaleString('en-US') ?? 'Unknown'} bytes</dd>
               </div>
             </dl>
-            <p>The evidence cap covers UTF-8 capture content, not metadata or physical disk space.</p>
+            <p>
+              The evidence cap counts UTF-8 content and request metadata, including headers. Disk usage can be higher.
+            </p>
             <p>
               Deleting events may not shrink the database. Copies can remain in the database, its write-ahead log or
               backups.

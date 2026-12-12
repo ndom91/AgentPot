@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { beforeAll, expect, it } from 'vitest'
+import { database } from './database.ts'
 import { changeRetention, countEvents, getRetentionPolicy, getStorage, listEvents, recordEvent } from './events.mjs'
 
 beforeAll(() => {
@@ -43,4 +44,21 @@ it('deletes only records strictly before the UTC cutoff and requires a fresh con
   expect(listEvents().every((row) => row.timestamp === '2001-01-01T00:00:00.000Z')).toBe(true)
   expect(() => changeRetention(change, review)).toThrow('Events changed')
   expect(getStorage().history[0].removed).toBe(1)
+})
+
+it('charges UTF-8 request metadata even without content and releases bytes on purge', () => {
+  const clear = { kind: 'all' }
+  changeRetention(clear, changeRetention(clear))
+  const db = database()
+  expect(db.prepare('PRAGMA secure_delete').get().secure_delete).toBe(1)
+  db.exec('UPDATE retention SET maxEvents=1000,maxMiB=1')
+  const requestMeta = { headers: { Accept: '界'.repeat(200), 'User-Agent': '界'.repeat(200) } }
+  const size = Buffer.byteLength(JSON.stringify(requestMeta))
+  const capacity = Math.floor(1048576 / size)
+  for (let i = 0; i <= capacity; i++)
+    recordEvent({ lure: 'agent', operation: 'http_request', source: 'test', requestMeta })
+  expect(countEvents()).toBe(capacity)
+  expect(getStorage().evidenceBytes).toBe(capacity * size)
+  changeRetention(clear, changeRetention(clear))
+  expect(getStorage().evidenceBytes).toBe(0)
 })

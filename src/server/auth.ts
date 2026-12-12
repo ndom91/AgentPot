@@ -20,7 +20,7 @@ function createAuth() {
   const path = authDatabasePath()
   preparePrivateDatabase(path)
   const database = new DatabaseSync(path)
-  database.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;')
+  database.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;')
 
   return betterAuth({
     secret,

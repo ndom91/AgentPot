@@ -204,9 +204,17 @@ still end up in the database.
 
 The default limits are **7 days, 10,000 events and 512 MiB of stored evidence**.
 Change them in **Retention**. The first limit reached wins. The byte limit
-counts UTF-8 evidence after redaction and truncation, excluding metadata.
+counts UTF-8 evidence after redaction and truncation plus stored request
+metadata, including headers in metadata-only mode. On upgrade, existing
+request metadata counts toward the limit at the next cleanup. The cap does
+not include SQLite overhead, indexes, evaluation reports or logs.
 Each request and interaction counts separately. Cleanup runs at startup,
 hourly, and on every insert.
+
+SQLite secure deletion overwrites deleted content in database pages.
+Deletion is not guaranteed physical erasure: older copies may remain in
+the write-ahead log, filesystem snapshots, backups and exports. Redaction
+changes apply only to new captures.
 
 <details>
 <summary>Reading the evidence</summary>

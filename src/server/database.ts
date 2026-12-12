@@ -18,9 +18,10 @@ export function database() {
   preparePrivateDatabase(path)
   const store = new DatabaseSync(path)
   try {
-    store.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')
+    store.exec(
+      'PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE',
+    )
     migrate(store)
-    migrateRetention(store)
     if (!store.prepare('SELECT 1 FROM event_schema_migrations WHERE version=4').get()) {
       store.exec(`ALTER TABLE events ADD COLUMN visitor_field TEXT;
         ALTER TABLE events ADD COLUMN stored_bytes INTEGER;
@@ -34,6 +35,7 @@ export function database() {
         CREATE INDEX events_request ON events(request_id);
         INSERT INTO event_schema_migrations VALUES(6);`)
     }
+    migrateRetention(store)
     store.exec(`CREATE TABLE IF NOT EXISTS evaluations (
       id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, report TEXT NOT NULL
     );

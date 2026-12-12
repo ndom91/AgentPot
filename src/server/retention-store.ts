@@ -16,6 +16,10 @@ export class EventsChangedError extends Error {}
 
 const MiB = 1024 * 1024
 
+function captureBytes(prefix = '') {
+  return `coalesce(length(CAST(${prefix}evidence AS BLOB)),0) + coalesce(length(CAST(${prefix}request_meta AS BLOB)),0)`
+}
+
 export function migrateRetention(db: DatabaseSync) {
   if (!db.prepare('SELECT 1 FROM event_schema_migrations WHERE version=3').get())
     db.exec(`
@@ -37,6 +41,20 @@ export function migrateRetention(db: DatabaseSync) {
   if (!db.prepare('SELECT 1 FROM event_schema_migrations WHERE version=5').get()) {
     db.exec(`ALTER TABLE purges ADD COLUMN removedRuns INTEGER;
       INSERT INTO event_schema_migrations VALUES (5);`)
+  }
+  if (!db.prepare('SELECT 1 FROM event_schema_migrations WHERE version=7').get()) {
+    db.exec(`
+      DROP TRIGGER evidence_added;
+      DROP TRIGGER evidence_removed;
+      UPDATE retention SET evidenceBytes=(SELECT coalesce(sum(${captureBytes()}),0) FROM events), revision=revision+1;
+      CREATE TRIGGER evidence_added AFTER INSERT ON events BEGIN
+        UPDATE retention SET evidenceBytes=evidenceBytes+(${captureBytes('NEW.')});
+      END;
+      CREATE TRIGGER evidence_removed AFTER DELETE ON events BEGIN
+        UPDATE retention SET evidenceBytes=evidenceBytes-(${captureBytes('OLD.')});
+      END;
+      INSERT INTO event_schema_migrations VALUES (7);
+    `)
   }
 }
 
@@ -108,8 +126,8 @@ function trim(db: DatabaseSync) {
     removed += Number(
       db
         .prepare(`DELETE FROM events WHERE id <= (
-      SELECT id FROM (SELECT id, sum(length(CAST(evidence AS BLOB))) OVER (ORDER BY id) AS freed
-        FROM events WHERE evidence IS NOT NULL) WHERE freed >= ? ORDER BY id LIMIT 1
+      SELECT id FROM (SELECT id, sum(${captureBytes()}) OVER (ORDER BY id) AS freed
+        FROM events) WHERE freed >= ? ORDER BY id LIMIT 1
     )`)
         .run(bytes - maxMiB * MiB).changes,
     )
