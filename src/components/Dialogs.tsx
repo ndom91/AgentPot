@@ -7,9 +7,11 @@ export function ConfirmDialog(props: ComponentProps<'dialog'>) {
 export function ExportDialog({
   count,
   params,
+  allEvents = false,
 }: {
   count: number
   params: Record<string, string | number | object | undefined>
+  allEvents?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const session = !!params.conversation
@@ -21,12 +23,16 @@ export function ExportDialog({
         disabled={!count}
         onClick={() => dialog.current?.showModal()}
       >
-        {session ? 'Export…' : `Export ${count}…`}
+        {allEvents ? 'Export all events…' : session ? 'Export…' : `Export ${count}…`}
       </button>
       <ConfirmDialog ref={dialog} aria-labelledby="export-heading">
         <form action="/api/export" method="get" onSubmit={() => dialog.current?.close()}>
           <h2 id="export-heading">
-            {session ? 'Export conversation' : `Export ${count} ${count === 1 ? 'request' : 'requests'}`}
+            {allEvents
+              ? 'Export all events'
+              : session
+                ? 'Export conversation'
+                : `Export ${count} ${count === 1 ? 'request' : 'requests'}`}
           </h2>
           <p>Exports include visitor-supplied text and may contain secrets that redaction missed.</p>
           {Object.entries(params).map(

@@ -182,7 +182,7 @@ function Limits({ started, initialOpen = false }: { started?: number; initialOpe
 function PurgeTime() {
   const listener = useContext(ListenerContext)
   if (!listener?.decoy || listener.decoy.stopped !== null) return <>—</>
-  const next = nextPurge(listener.decoy.started, listener.now)
+  const next = nextPurge(listener.now)
   return <Time value={next}>{clock(next)}</Time>
 }
 

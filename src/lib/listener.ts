@@ -20,6 +20,6 @@ export function shortDuration(ms: number) {
   return `${Math.floor(seconds / 86400)} d`
 }
 
-export function nextPurge(started: number, now: number) {
-  return started + (Math.floor((now - started) / purgeInterval) + 1) * purgeInterval
+export function nextPurge(now: number) {
+  return now + purgeInterval - (now % purgeInterval)
 }

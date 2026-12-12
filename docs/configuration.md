@@ -13,7 +13,7 @@ The launcher reads `.env` in the repository root. Start with [`.env.example`](..
 | `BETTER_AUTH_SECRET`  | Required                               | Random secret of at least 32 characters. Generate one with `openssl rand -base64 32`. |
 | `BETTER_AUTH_URL`     | `http://127.0.0.1:5173` in the example | Match the console URL, including its port.                                            |
 | `AGENTPOT_SIGNUP`     | `on`                                   | Set to `off` to close `/signup`. First-run setup still works.                         |
-| `AGENTPOT_CAPTURE`    | `content`                              | Set to `metadata` to omit message and tool content from new captures.                 |
+| `AGENTPOT_CAPTURE`    | `content`                              | Initial capture mode. A mode saved in Retention takes precedence.                     |
 | `AGENTPOT_LURES`      | `agent,openai,mcp`                     | Initial SQLite import only. See [Lure defaults](./lures.md#first-run-defaults).       |
 | `AGENTPOT_DB`         | `data/events.sqlite`                   | Captures, conversations, evaluations, lure configuration and custom personas.         |
 | `AGENTPOT_AUTH_DB`    | `data/auth.sqlite`                     | Operator accounts and sign-in sessions.                                               |

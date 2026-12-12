@@ -34,9 +34,9 @@ const remove = createServerFn({ method: 'POST' })
     const { assertSameOrigin } = await import('../server/session')
     await assertSameOrigin()
     const { requireOperator } = await import('../server/page.server')
-    await requireOperator('/sessions')
+    const user = await requireOperator('/sessions')
     const { deleteConversation } = await import('../server/conversation-detail')
-    return deleteConversation(data.id, data.revision)
+    return deleteConversation(data.id, data.revision, user.username ?? user.name)
   })
 function history(id: string, { q, requests }: z.infer<typeof search>) {
   return queryOptions({

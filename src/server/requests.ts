@@ -47,7 +47,7 @@ type Group = {
 type Raw = Pick<Event, 'operation' | 'id' | 'timestamp' | 'detail' | 'correlation' | 'capture_status'>
 
 // Keep evidence out of the grouping scan. A missing request ID must never join unrelated events.
-function grouped(where: string) {
+function grouped(where: string, includeAll = false) {
   return `SELECT coalesce(nullif(request_id,''),'event-'||id) AS key, request_id AS requestId,
   coalesce(min(timestamp) FILTER (WHERE operation='http_request'),min(timestamp)) AS timestamp,
   min(id) AS firstId, lure, source AS peer,
@@ -58,7 +58,7 @@ function grouped(where: string) {
   json_group_array(json_object('id',id,'timestamp',timestamp,'operation',operation,'detail',detail,
     'correlation',correlation,'capture_status',capture_status) ORDER BY id) AS raw
   FROM events WHERE ${where} GROUP BY coalesce(nullif(request_id,''),'event-'||id)
-  HAVING count(*) FILTER (WHERE correlation GLOB 'test_*')=0
+  ${includeAll ? '' : "HAVING count(*) FILTER (WHERE correlation GLOB 'test_*')=0"}
   ORDER BY timestamp DESC,firstId DESC`
 }
 
@@ -169,6 +169,25 @@ function detail(row: RequestRecord) {
   return { ...row, events: rawEvents(row), mcpKey: first ? `mcp-${first}` : null }
 }
 export type RequestDetail = ReturnType<typeof detail>
+// A limit may cut through a request. Group only the selected IDs, then use
+// the same raw JSON shape as Events, without expanding to its other records.
+export function* exportSelected(ids: number[]) {
+  const db = database()
+  const groups = db
+    .prepare(`SELECT json_group_array(id) AS ids,count(*) AS n FROM events WHERE id IN (SELECT value FROM json_each(?))
+    GROUP BY coalesce(nullif(request_id,''),'event-'||id) ORDER BY max(timestamp) DESC,max(id) DESC`)
+    .all(JSON.stringify(ids))
+  if (groups.reduce((sum, group) => sum + Number(group.n), 0) !== ids.length)
+    throw new Error('Events changed during export')
+  const query = db.prepare(grouped('id IN (SELECT value FROM json_each(?))', true))
+  for (const group of groups) {
+    const row = query.get(group.ids) as Group | undefined
+    if (!row) throw new Error('Events changed during export')
+    const full = detail(describe(row))
+    if (full.events.length !== group.n) throw new Error('Events changed during export')
+    yield full
+  }
+}
 export function sessionRequests(session: string, page: number, anchor: number) {
   const where = `lure='mcp' AND request_id IN (SELECT request_id FROM events WHERE ${mcpRequests}
     AND json_extract(request_meta,'$.session')=? AND lure_id IS (SELECT lure_id FROM events WHERE id=?) ORDER BY timestamp DESC,id DESC LIMIT 50 OFFSET ?)`

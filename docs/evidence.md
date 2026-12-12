@@ -22,7 +22,7 @@ Events hides HTTP `404` requests by default. Check **404** in **Status** to incl
 
 ## What gets stored
 
-By default, AgentPot writes visitor messages, selected model prompts, MCP tool arguments and synthetic replies to local SQLite. Set `AGENTPOT_CAPTURE=metadata` in [`.env`](./configuration.md#settings) and restart to omit content from new captures. Earlier captures stay intact.
+By default, AgentPot writes visitor messages, selected model prompts, MCP tool arguments and synthetic replies to local SQLite. `AGENTPOT_CAPTURE` sets the initial mode. Saving **Retention → Capture** takes precedence and applies to new events without restarting. **Metadata only** keeps earlier captures unless you check **Also delete stored content now**, which removes stored content and derived mentions while retaining event metadata.
 
 | Data                         | Handling in both capture modes                                                                                                                                                                                       |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -50,7 +50,7 @@ Downloads exclude new arrivals. Rows deleted while a download streams may be mis
 
 ## Retention and deletion
 
-The defaults are **7 days, 10,000 events and 512 MiB of stored evidence**. Change them in **Retention**. The first limit reached wins. Cleanup runs at startup, hourly and on every insert.
+The defaults are **7 days, 10,000 events and 512 MiB of stored evidence**. Change them in **Retention**. Cleanup runs at startup, on the UTC hour, on every insert and when you save limits. AgentPot removes the oldest events until all limits are met. Review and export the affected events before saving a lower limit.
 
 Each request and interaction counts separately. An HTTP turn needs two rows. If you previously set a limit of one event, raise it to allow follow-ups. Other traffic can still evict an active conversation at low limits.
 
@@ -60,6 +60,8 @@ The byte limit counts UTF-8 evidence after redaction and truncation, plus stored
 
 1. Open **Retention → Delete now**. Choose all events or events before a date (midnight UTC).
 2. Check the preview. Deletion affects every account and can remove [linked evaluations](./evaluation.md#compare-results).
-3. Confirm the deletion. Above 100 events, type the count. If the event set changes, review the updated count and confirm again. Capture continues after deletion.
+3. Confirm the deletion. To delete everything, type `delete everything` exactly. If the event set changes, review the updated count and confirm again. Capture continues after deletion.
 
-Retention shows the latest 20 purges, the database size and its write-ahead log size. Deleting rows may leave the SQLite file the same size. SQLite secure deletion overwrites deleted content in database pages, but older copies may remain in the write-ahead log, filesystem snapshots, backups and exports.
+Retention shows 30 days of purge history, the database size and its write-ahead log size. Deleting rows may leave the SQLite file the same size. SQLite secure deletion overwrites deleted content in database pages, but older copies may remain in the write-ahead log, filesystem snapshots, backups and exports.
+
+When the log exceeds twice the database size, **Checkpoint and compact** runs a checkpoint and `VACUUM`. The decoy continues answering and holds up to 1,000 new events in memory until compaction finishes. It reports any events dropped beyond that bound. Saving limits never compacts the database.

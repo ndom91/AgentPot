@@ -40,7 +40,6 @@ export function database() {
         CREATE INDEX events_request ON events(request_id);
         INSERT INTO event_schema_migrations VALUES(6);`)
     }
-    migrateRetention(store)
     store.exec(`CREATE TABLE IF NOT EXISTS evaluations (
       id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, report TEXT NOT NULL
     );
@@ -78,6 +77,7 @@ export function database() {
     END;
     CREATE INDEX IF NOT EXISTS mcp_sessions ON events(json_extract(request_meta,'$.session'))
       WHERE lure='mcp' AND operation='http_request';`)
+    migrateRetention(store)
     backfillTurns(store)
     migrateLures(store)
     store.exec('COMMIT')

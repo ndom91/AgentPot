@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { rangeFor } from '../lib/overview'
 import { EmptyGrid } from './overview/CaptureField'
 import '../overview.css'
+import '../retention.css'
 
 export function WorkspaceError() {
   return (
@@ -54,7 +55,46 @@ export function SkeletonRows({ count = 5 }: { count?: number }) {
   )
 }
 
+export function RetentionSkeleton() {
+  return (
+    <div className="retention" role="status" aria-label="Loading retention">
+      <div className="toolbar">
+        <h1>Retention</h1>
+      </div>
+      <div className="rt-strip">
+        {['Events', 'Evidence', 'Oldest event', 'On disk', 'Next cleanup'].map((label) => (
+          <div key={label}>
+            {label}
+            <i className="rt-block" />
+          </div>
+        ))}
+      </div>
+      <div className="rt-layout">
+        <div className="rt-settings">
+          {['Limits', 'Capture', 'Delete now'].map((label) => (
+            <section key={label}>
+              <h2>{label}</h2>
+              <i className="rt-block" />
+            </section>
+          ))}
+        </div>
+        <div className="rt-rail">
+          <section>
+            <h2>On disk</h2>
+            <i className="rt-block" />
+          </section>
+          <section>
+            <h2>Purge history</h2>
+            <i className="rt-block" />
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function PageSkeleton({ path }: { path: string }) {
+  if (path === '/retention') return <RetentionSkeleton />
   const conversation = path.startsWith('/sessions/')
   const title = conversation ? 'Conversation' : pages[path as keyof typeof pages]
   if (path === '/')
@@ -104,21 +144,6 @@ function PageSkeleton({ path }: { path: string }) {
             </div>
             <SkeletonRows count={12} />
           </>
-        ) : path === '/retention' ? (
-          <div className="retention-columns">
-            <div>
-              <h2>Keep</h2>
-              <SkeletonRows count={5} />
-              <h2>Capture</h2>
-              <SkeletonRows count={3} />
-            </div>
-            <div>
-              <h2>What is stored</h2>
-              <SkeletonRows count={4} />
-              <h2>Storage</h2>
-              <SkeletonRows count={4} />
-            </div>
-          </div>
         ) : path === '/evaluation' ? (
           <>
             <div className="report-section">

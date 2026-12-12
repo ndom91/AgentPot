@@ -1,4 +1,4 @@
-const sensitiveKeys = [
+export const sensitiveKeys = [
   'password',
   'passwd',
   'secret',
@@ -18,8 +18,9 @@ const sensitiveKeys = [
   'credentials',
 ]
 const maxDepth = 16
-const maxString = 4096
-const maxEvidence = 8192
+export const maxString = 4096
+export const maxEvidence = 8192
+export const redaction = '[redacted]'
 
 export function sanitizeEvidence(value) {
   let redacted = false
@@ -47,7 +48,7 @@ export function sanitizeEvidence(value) {
           const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '')
           if (sensitiveKeys.some((name) => normalized === name || normalized.endsWith(name))) {
             redacted = true
-            return [key, '[REDACTED]']
+            return [key, redaction]
           }
           return [key, visit(entry, depth + 1)]
         }),

@@ -1,10 +1,14 @@
 import { heartbeatFresh } from '../lib/listener.ts'
 import { sanitizeEvidence } from './capture.mjs'
+import { captureTransaction, submit } from './capture-queue.ts'
+import { captureColumns, captureMode } from './capture-schema.ts'
 import { baseColumns, database, sessionMessages, writeTransaction } from './database.ts'
 import { turnMentions } from './mentions.ts'
 import {
   EventsChangedError,
   enforceLimits,
+  failedCheck,
+  logPurge,
   readLimits,
   reviewChange,
   snapshot,
@@ -12,12 +16,16 @@ import {
 } from './retention-store.ts'
 
 const summaryColumns = `${baseColumns}, visitor_field, stored_bytes, dropped_string_bytes, dropped_json_bytes, depth_limited`
-export function cleanupEvents() {
-  return writeTransaction(enforceLimits)
+export function cleanupEvents(trigger = 'hourly', actor = null) {
+  try {
+    return writeTransaction((store) => enforceLimits(store, trigger, actor))
+  } catch (error) {
+    return { check: failedCheck(database(), trigger, error), purge: null }
+  }
 }
 
 export function recordEvent(event) {
-  return writeTransaction((store) => insertEvent(store, event))
+  return captureTransaction((store) => insertEvent(store, event))
 }
 
 export function insertEvent(
@@ -42,11 +50,13 @@ export function insertEvent(
     lureId,
     lureName,
   },
+  afterInsert,
 ) {
+  const mode = captureMode(store)
   let text = null
   let capture
   let status = 'metadata-only'
-  if (evidence !== undefined && capturesContent()) {
+  if (evidence !== undefined && mode === 'content') {
     try {
       capture = sanitizeEvidence(evidence)
       text = capture.text
@@ -57,52 +67,57 @@ export function insertEvent(
       console.error('Event capture failed; storing metadata only')
     }
   }
-  const { lastInsertRowid } = store
-    .prepare(
-      `INSERT INTO events (timestamp, lure, operation, source, correlation, detail, evidence, capture_status,
-        http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id,
-        visitor_field, stored_bytes, dropped_string_bytes, dropped_json_bytes, depth_limited, request_meta,lure_id,lure_name)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?,?)`,
-    )
-    .run(
-      new Date().toISOString(),
-      lure,
-      operation,
-      source,
-      correlation,
-      detail,
-      text,
-      status,
-      httpMethod,
-      httpPath,
-      httpStatus,
-      requestBytes,
-      responseBytes,
-      durationMs,
-      httpOutcome,
-      requestId,
-      capture
-        ? ({ message: 'visitor_message', chat_completion: 'messages', completion: 'messages', tool_call: 'arguments' }[
-            operation
-          ] ?? null)
-        : null,
-      capture ? Buffer.byteLength(text) : null,
-      capture?.droppedStringBytes ?? null,
-      capture?.droppedJsonBytes ?? null,
-      capture ? Number(capture.depthLimited) : null,
-      requestMeta ? JSON.stringify(requestMeta) : null,
-      lureId ?? (lure === 'unmatched' ? null : lure),
-      lureName ?? null,
-    )
-  if (lure === 'agent' && operation === 'message') {
-    const step = /^question (\d+)$/.exec(detail)?.[1]
-    store
-      .prepare(`INSERT INTO conversation_turns(event_id,discovery_id,step,mentions)
-      VALUES (?,(SELECT id FROM events WHERE id=? AND operation='discovery' AND lure='agent'),?,?)`)
-      .run(lastInsertRowid, discoveryId ?? null, step ? `q${step}` : null, turnMentions(text, status))
+  const values = {
+    timestamp: new Date().toISOString(),
+    lure,
+    operation,
+    source,
+    correlation,
+    detail,
+    evidence: text,
+    capture_status: status,
+    http_method: httpMethod,
+    http_path: httpPath,
+    http_status: httpStatus,
+    request_bytes: requestBytes,
+    response_bytes: responseBytes,
+    duration_ms: durationMs,
+    http_outcome: httpOutcome,
+    request_id: requestId,
+    visitor_field: capture
+      ? ({ message: 'visitor_message', chat_completion: 'messages', completion: 'messages', tool_call: 'arguments' }[
+          operation
+        ] ?? null)
+      : null,
+    stored_bytes: capture ? Buffer.byteLength(text) : null,
+    dropped_string_bytes: capture?.droppedStringBytes ?? null,
+    dropped_json_bytes: capture?.droppedJsonBytes ?? null,
+    depth_limited: capture ? Number(capture.depthLimited) : null,
+    request_meta: requestMeta ? JSON.stringify(requestMeta) : null,
+    lure_id: lureId ?? (lure === 'unmatched' ? null : lure),
+    lure_name: lureName ?? null,
   }
-  enforceLimits(store)
-  return lastInsertRowid
+  const columns = captureColumns(mode)
+  return submit(store, (store) => {
+    const { lastInsertRowid } = store
+      .prepare(`INSERT INTO events (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`)
+      .run(...columns.map((column) => values[column]))
+    if (lure === 'agent' && operation === 'message') {
+      const step = /^question (\d+)$/.exec(detail)?.[1]
+      store
+        .prepare(`INSERT INTO conversation_turns(event_id,discovery_id,step,mentions)
+      VALUES (?,(SELECT id FROM events WHERE id=? AND operation='discovery' AND lure='agent'),?,?)`)
+        .run(
+          lastInsertRowid,
+          discoveryId?.id ?? (typeof discoveryId === 'object' ? null : (discoveryId ?? null)),
+          step ? `q${step}` : null,
+          turnMentions(text, status),
+        )
+    }
+    afterInsert?.(store, lastInsertRowid)
+    enforceLimits(store)
+    return lastInsertRowid
+  })
 }
 
 export function listEvents() {
@@ -223,12 +238,8 @@ export function lureActivity() {
     .all()
 }
 
-function capturesContent() {
-  return process.env.AGENTPOT_CAPTURE !== 'metadata'
-}
-
 export function getRetentionPolicy() {
-  return { ...readLimits(database()), content: capturesContent() }
+  return { ...readLimits(database()), content: captureMode(database()) === 'content' }
 }
 
 export function getStorage() {
@@ -247,7 +258,6 @@ export function getDeletionSnapshot() {
 export { EventsChangedError }
 
 export function deleteEvents(id, expectedSnapshot) {
-  const store = database()
   if (id === null) {
     if (!expectedSnapshot) throw new EventsChangedError('Events changed; review again')
     changeRetention(
@@ -256,9 +266,13 @@ export function deleteEvents(id, expectedSnapshot) {
     )
     return
   }
-  store
-    .prepare(`WITH target AS MATERIALIZED (SELECT lure, correlation FROM events WHERE id = ?)
+  writeTransaction((store) => {
+    const runs = snapshot(store).runs
+    const { changes } = store
+      .prepare(`WITH target AS MATERIALIZED (SELECT lure, correlation FROM events WHERE id = ?)
     DELETE FROM events WHERE id = ? OR (lure, correlation) =
     (SELECT lure, nullif(correlation, '') FROM target)`)
-    .run(id, id)
+      .run(id, id)
+    logPurge(store, 'delete related events', Number(changes), runs - snapshot(store).runs, 'manual', null)
+  })
 }

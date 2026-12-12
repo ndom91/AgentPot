@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { Discovery } from './capture-queue'
 import type { Change, Limits, Review, reviewChange, storageReport } from './retention-store'
 
 export type Event = {
@@ -37,11 +38,16 @@ export function insertEvent(
     correlation: string
     detail: string
     evidence: unknown
-    discoveryId?: number
+    discoveryId?: Discovery
     lureId?: string
     lureName?: string
   },
-): number | bigint
+  afterInsert?: (store: DatabaseSync, id: number | bigint) => void,
+): Discovery | undefined
+export function cleanupEvents(
+  trigger?: string,
+  actor?: string | null,
+): ReturnType<typeof import('./retention-store').enforceLimits>
 export type EventEvidence = Pick<Event, 'id' | 'timestamp' | 'lure' | 'capture_status' | 'evidence'>
 export type DeletionSnapshot = Omit<Review, 'removed' | 'removedRuns'>
 

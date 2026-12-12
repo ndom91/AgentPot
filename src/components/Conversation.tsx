@@ -83,6 +83,7 @@ function Summary({ data: d }: { data: Conversation }) {
 
 export function MarkedText({ turn }: { turn: Pick<Turn, 'text' | 'mentions' | 'capture'> }) {
   const { text, mentions } = turn
+  if (text === null && turn.capture === 'metadata-only') return <span className="caption">Content not captured</span>
   if (text === null) return <span className="caption">Content not stored · {turn.capture}</span>
   const parts: ReactNode[] = []
   let cursor = 0
@@ -209,7 +210,11 @@ function Details({ data: d, actions }: { data: Conversation; actions: ReactNode 
               <p>Pulled out by pattern, not verified. Highlighted in the transcript.</p>
             </>
           ) : (
-            <p>Nothing matched the extractors.</p>
+            <p>
+              {d.turns.some((turn) => turn.capture === 'metadata-only')
+                ? 'Content not captured'
+                : 'Nothing matched the extractors.'}
+            </p>
           )}
           {!!unanswered.length && (
             <div className="unanswered">

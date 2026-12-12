@@ -28,7 +28,7 @@ it('rolls previews back and atomically enforces evidence bytes across policy cha
   expect(() => changeRetention(change, review)).toThrow('Events changed')
   add()
   expect(getStorage().evidenceBytes).toBe(countEvents() * bytes)
-  expect(getStorage().history[0]).toMatchObject({ reason: 'Automatic', removed: 1 })
+  expect(getStorage().history[0]).toMatchObject({ reason: 'evidence cap', trigger: 'after new event', removed: 1 })
 })
 
 it('deletes only records strictly before the UTC cutoff and requires a fresh confirmation', () => {

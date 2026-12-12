@@ -5,7 +5,7 @@ describe('capture policy', () => {
   it('redacts compound credential names before serialization', () => {
     const fields = ['private_key_pem', 'awsSecretAccessKey', 'authorization-header', 'passphrase', 'access_key']
     const capture = sanitizeEvidence({ nested: Object.fromEntries(fields.map((key) => [key, 'fixture'])) })
-    expect(Object.values(JSON.parse(capture.text).nested)).toEqual(fields.map(() => '[REDACTED]'))
+    expect(Object.values(JSON.parse(capture.text).nested)).toEqual(fields.map(() => '[redacted]'))
     expect(capture.redacted).toBe(true)
   })
   it('redacts token fields in nested arrays without scanning their surrounding text', () => {
@@ -17,10 +17,10 @@ describe('capture policy', () => {
       text: 'token=visible',
       items: [
         {
-          token: '[REDACTED]',
-          ID_TOKEN: '[REDACTED]',
-          'bearer-token': '[REDACTED]',
-          accessToken: '[REDACTED]',
+          token: '[redacted]',
+          ID_TOKEN: '[redacted]',
+          'bearer-token': '[redacted]',
+          accessToken: '[redacted]',
           tokens: 10,
         },
       ],

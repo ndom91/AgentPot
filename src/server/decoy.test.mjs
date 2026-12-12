@@ -253,7 +253,7 @@ describe('decoy protocols', () => {
     })
     expect(response.status).toBe(200)
     const event = listEvents().find((entry) => entry.detail === 'non-streaming')
-    expect(event.evidence).toContain('[REDACTED]')
+    expect(event.evidence).toContain('[redacted]')
     expect(event.evidence).toContain('free-text-secret')
     expect(event.capture_status).toContain('redacted')
     expect(event.visitor_field).toBe('messages')

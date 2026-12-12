@@ -4,6 +4,7 @@ import { sessionPosition } from './conversations'
 import { database, mcpRequests, sessionMessages, writeTransaction } from './database'
 import type { Mention } from './mentions'
 import { sessionRequests } from './requests'
+import { logPurge } from './retention-store'
 
 type Headers = Record<string, string>
 type Message = {
@@ -155,11 +156,12 @@ function selection(key: string) {
   }
 }
 
-export function deleteConversation(key: string, revision: string) {
+export function deleteConversation(key: string, revision: string, actor: string | null = null) {
   return writeTransaction((db) => {
     const current = selection(key)
     if (!current || current.revision !== revision) return false
-    db.prepare('DELETE FROM events WHERE id IN (SELECT value FROM json_each(?))').run(current.ids)
+    const { changes } = db.prepare('DELETE FROM events WHERE id IN (SELECT value FROM json_each(?))').run(current.ids)
+    logPurge(db, 'delete session', Number(changes), current.runs.length, 'manual', actor)
     return true
   })
 }

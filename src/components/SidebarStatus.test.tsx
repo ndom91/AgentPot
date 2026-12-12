@@ -35,9 +35,8 @@ it.each([
   expect(shortDuration(seconds * 1000)).toBe(expected)
 })
 
-it('keeps scheduled purges aligned with startup across midnight', () => {
-  const start = Date.parse('2026-12-11T22:17:30Z')
-  expect(new Date(nextPurge(start, now)).toISOString()).toBe('2026-12-12T13:17:30.000Z')
+it('keeps scheduled purges aligned to the UTC hour across midnight', () => {
+  expect(new Date(nextPurge(Date.parse('2026-12-11T23:17:30Z'))).toISOString()).toBe('2026-12-12T00:00:00.000Z')
 })
 
 it('warns only above 80% of the event cap', () => {

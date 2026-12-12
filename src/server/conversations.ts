@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { type Http, template } from '../lib/lure-config.ts'
 import { lures } from '../lib/lures.ts'
-import { database, sessionEntries, sessionMessages, writeTransaction } from './database.ts'
+import { captureTransaction, cursors, type Discovery, writesPaused } from './capture-queue.ts'
+import { database, sessionEntries, sessionMessages } from './database.ts'
 import { type EventEvidence, insertEvent } from './events.mjs'
 import { turn } from './lure-handler.ts'
 
@@ -26,28 +27,31 @@ export function advanceConversation(
   { conversation_id: existing, message }: { conversation_id?: unknown; message?: string },
   source: string,
   requestId: string,
-  discoveryId?: number,
+  discoveryId?: Discovery,
   active = { id: 'agent', name: 'Customer Support', version: 1, config: template('http', true).config as Http },
 ) {
   const { maxSessions } = lures.agent
-  return writeTransaction((store) => {
+  return captureTransaction((store) => {
     let { config, version } = active
     const now = Date.now()
     let index = 0
     if (existing !== undefined) {
-      const state =
-        typeof existing === 'string' &&
-        store
-          .prepare(
-            'SELECT turn,script_version,script_json FROM conversations WHERE conversation_id=? AND lure_id=? AND (expires>? OR expires IS NULL)',
-          )
-          .get(existing, active.id, now)
+      const pending = typeof existing === 'string' ? cursors.get(existing) : undefined
+      const state = pending
+        ? pending.lure_id === active.id && (pending.expires === null || pending.expires > now) && pending
+        : typeof existing === 'string' &&
+          store
+            .prepare(
+              'SELECT turn,script_version,script_json FROM conversations WHERE conversation_id=? AND lure_id=? AND (expires>? OR expires IS NULL)',
+            )
+            .get(existing, active.id, now)
       if (!state) return { status: 400, body: { error: 'Unknown conversation' } }
       index = Number(state.turn)
       config = JSON.parse(String(state.script_json))
       version = Number(state.script_version)
     } else if (
-      Number(store.prepare('SELECT count(*) AS n FROM conversations WHERE expires>?').get(now)?.n) >= maxSessions
+      Number(store.prepare('SELECT count(*) AS n FROM conversations WHERE expires>?').get(now)?.n) + cursors.size >=
+      maxSessions
     ) {
       return { status: 503, body: { error: 'Service unavailable' } }
     }
@@ -55,37 +59,42 @@ export function advanceConversation(
     const result = turn(config, index, id, message)
     if (!result.body.step) return result
     const { done, reply: response, step } = result.body
-    if (index)
-      store
-        .prepare(
-          'UPDATE conversation_turns SET answered=1 WHERE event_id=(SELECT last_event FROM conversations WHERE conversation_id=?)',
-        )
-        .run(id)
-    const eventId = insertEvent(store, {
-      lure: 'agent',
-      lureId: active.id,
-      lureName: active.name,
-      operation: 'message',
-      source,
-      requestId,
-      correlation: id,
-      detail: done ? 'completed' : step === 'intro' ? 'intro' : `question ${step.slice(1)}`,
-      evidence: { visitor_message: message ?? null, response },
-      discoveryId: index === 0 ? discoveryId : undefined,
-    })
-    store
-      .prepare(
-        'INSERT OR REPLACE INTO conversations(conversation_id,last_event,turn,expires,lure_id,script_version,script_json) VALUES (?,?,?,?,?,?,?)',
-      )
-      .run(
-        id,
-        eventId,
-        index + 1,
-        done ? null : now + config.idleMinutes * 60000,
-        active.id,
-        version,
-        JSON.stringify(config),
-      )
+    const cursor = {
+      turn: index + 1,
+      expires: done ? null : now + config.idleMinutes * 60000,
+      lure_id: active.id,
+      script_version: version,
+      script_json: JSON.stringify(config),
+    }
+    const eventId = insertEvent(
+      store,
+      {
+        lure: 'agent',
+        lureId: active.id,
+        lureName: active.name,
+        operation: 'message',
+        source,
+        requestId,
+        correlation: id,
+        detail: done ? 'completed' : step === 'intro' ? 'intro' : `question ${step.slice(1)}`,
+        evidence: { visitor_message: message ?? null, response },
+        discoveryId: index === 0 ? discoveryId : undefined,
+      },
+      (store, eventId) => {
+        if (index)
+          store
+            .prepare(
+              'UPDATE conversation_turns SET answered=1 WHERE event_id=(SELECT last_event FROM conversations WHERE conversation_id=?)',
+            )
+            .run(id)
+        store
+          .prepare(
+            'INSERT OR REPLACE INTO conversations(conversation_id,last_event,turn,expires,lure_id,script_version,script_json) VALUES (?,?,?,?,?,?,?)',
+          )
+          .run(id, eventId, cursor.turn, cursor.expires, cursor.lure_id, cursor.script_version, cursor.script_json)
+      },
+    )
+    if (writesPaused() && eventId) cursors.set(id, cursor)
     return result
   })
 }

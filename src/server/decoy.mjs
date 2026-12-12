@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import { heartbeatInterval, purgeInterval } from '../lib/listener.ts'
+import { heartbeatInterval } from '../lib/listener.ts'
 import { family, routes } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
+import { writesPaused } from './capture-queue.ts'
+import { captureMode } from './capture-schema.ts'
 import { advanceConversation } from './conversations.ts'
 import { database } from './database.ts'
+import { startMaintenance } from './decoy-maintenance.mjs'
 import { clientAddress, privateBind, proxiedDecoy, proxyPolicy } from './deployment.ts'
-import { cleanupEvents, heartbeat, listenerStopped, recordEvent } from './events.mjs'
+import { heartbeat, listenerStopped, recordEvent } from './events.mjs'
 import { chunks, handleProtocol } from './lure-handler.ts'
 import { readLures } from './lure-store.ts'
 
@@ -79,7 +82,7 @@ function observeRequest(req, res, capture) {
   capture.meta = {
     headers,
     session: capture.lure === 'mcp' ? (bounded(req.headers['mcp-session-id']) ?? null) : undefined,
-    policy: process.env.AGENTPOT_CAPTURE === 'metadata' ? 'metadata-only' : 'content',
+    policy: captureMode(database()) === 'metadata' ? 'metadata-only' : 'content',
   }
   const started = process.hrtime.bigint()
   const method = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(req.method) ? req.method : null
@@ -160,16 +163,8 @@ export function createDecoyServer(policy = null) {
   const requests = new Map()
   let windowEnd = 0
   let total = 0
-  cleanupEvents()
+  const stopMaintenance = startMaintenance(reportError)
   const started = Date.now()
-  const cleanup = setInterval(() => {
-    try {
-      cleanupEvents()
-    } catch {
-      reportError('Event retention cleanup failed')
-    }
-  }, purgeInterval)
-  cleanup.unref()
   const server = createServer({ connectionsCheckingInterval: 1000 }, async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
@@ -292,7 +287,7 @@ export function createDecoyServer(policy = null) {
   server.maxRequestsPerSocket = 100
   server.headersTimeout = limits.headersTimeout
   server.maxConnections = limits.maxConnections
-  server.on('close', () => clearInterval(cleanup))
+  server.on('close', stopMaintenance)
   server.started = started
   return server
 }
@@ -306,6 +301,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     console.log(`Decoy listening on http://${address}`)
     const instance = process.env.AGENTPOT_INSTANCE ?? ''
     const publish = () => {
+      if (writesPaused()) return
       try {
         if (server.listening) heartbeat(instance, address, server.started, lastError)
         else listenerStopped(instance, address)

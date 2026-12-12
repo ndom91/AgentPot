@@ -1,6 +1,7 @@
 import { newErrorId } from '../lib/error-id.ts'
 import type { Kind } from '../lib/lure-config.ts'
 import { decoyState, emptyHours, hourMs, type Period, rangeFor } from '../lib/overview.ts'
+import { visitorInput } from './capture-schema.ts'
 import { database } from './database.ts'
 import { endpointBases } from './deployment.ts'
 import { listenerStatus } from './events.mjs'
@@ -22,12 +23,7 @@ const rows = `SELECT e.id,e.timestamp,e.lure,coalesce(e.lure_id,e.lure) AS insta
   CASE WHEN e.lure='mcp' THEN json_extract(e.request_meta,'$.session')
     ELSE coalesce(i.correlation,e.correlation) END AS session,
   coalesce(i.operation,e.operation) IN ${interactions} AS interacted,
-  CASE WHEN coalesce(i.visitor_field,e.visitor_field) IS NOT NULL AND json_valid(coalesce(i.evidence,e.evidence))
-    THEN CASE coalesce(i.visitor_field,e.visitor_field)
-      WHEN 'visitor_message' THEN length(json_extract(coalesce(i.evidence,e.evidence),'$.visitor_message'))>0
-      WHEN 'messages' THEN json_array_length(coalesce(i.evidence,e.evidence),'$.messages')>0
-      WHEN 'arguments' THEN json_type(coalesce(i.evidence,e.evidence),'$.arguments')='object'
-    END END AS captured,
+  ${visitorInput('coalesce(i.visitor_field,e.visitor_field)', 'coalesce(i.evidence,e.evidence)')} AS captured,
   EXISTS(SELECT 1 FROM evaluation_links WHERE event_id=e.id OR event_id=i.id) AS fromRun
   FROM events e LEFT JOIN events i ON i.id=(
     SELECT id FROM events WHERE request_id=nullif(e.request_id,'') AND operation IN ${interactions} LIMIT 1)
