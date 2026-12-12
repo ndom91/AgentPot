@@ -38,7 +38,8 @@ export function queryEvents(options?: {
   related: EventEvidence[]
 }
 export function countEvents(): number
-export function getRetentionPolicy(): { days: number; maxEvents: number }
+export function getRetentionPolicy(): { days: number; maxEvents: number; content: boolean }
+export class EventsChangedError extends Error {}
 export function getDeletionSnapshot(): DeletionSnapshot
 export function deleteEvents(id: number): void
 export function deleteEvents(id: null, expectedSnapshot: DeletionSnapshot): void

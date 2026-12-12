@@ -31,16 +31,25 @@ function SidebarContent({
   return (
     <>
       <nav className="sidebar-nav" aria-label="Primary">
-        <Link to="/" search={{}} aria-current="page" onClick={onNavigate}>
+        <Link
+          to="/"
+          search={{}}
+          activeOptions={{ exact: true, includeSearch: false }}
+          preload={false}
+          onClick={onNavigate}
+        >
           <span>Events</span>
           <span className="sidebar-count">{eventCount.toLocaleString('en-US')}</span>
         </Link>
-        {['Sessions', 'Lures', 'Evaluation', 'Retention'].map((name) => (
+        {['Sessions', 'Lures', 'Evaluation'].map((name) => (
           <span className="nav-unavailable" key={name}>
             {name}
             <span className="sr-only"> (not available yet)</span>
           </span>
         ))}
+        <Link to="/retention" preload={false} onClick={onNavigate}>
+          Retention
+        </Link>
       </nav>
       <section className="sidebar-section" aria-label="Listeners">
         <h2>Listeners</h2>

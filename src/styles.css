@@ -567,7 +567,90 @@ input {
   font: 400 11px / 15px var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+.retention {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.retention .toolbar {
+  min-height: 56px;
+  justify-content: center;
+  align-items: flex-start;
+  flex-direction: column;
+}
+.retention-columns {
+  display: grid;
+  grid-template-columns: minmax(290px, 2fr) 3fr;
+  gap: 48px;
+  max-width: 1080px;
+  padding: 24px var(--space-5);
+}
+.retention section + section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line-200);
+}
+.retention h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.retention p,
+.retention dd {
+  color: var(--fg-300);
+  text-wrap: pretty;
+}
+.retention :where(p) + p,
+.retention p + button,
+.retention :where([role="status"]) p {
+  margin-top: 12px;
+}
+.retention .capture-warning {
+  color: var(--warn);
+}
+.retention dt,
+.retention strong {
+  font-weight: 500;
+  color: var(--fg-100);
+}
+.retention dt {
+  margin: 16px 0 4px;
+}
+.retention-limits {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.retention-limits span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--fg-400);
+}
+.retention input {
+  min-width: 0;
+  width: 100%;
+  font-family: var(--font-mono);
+}
+.retention input:where(:read-only) {
+  width: 80px;
+  background: var(--bg-000);
+  border-color: var(--line-200);
+}
+@media (max-width: 960px) {
+  .retention-columns {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .retention-columns > div + div {
+    border-top: 1px solid var(--line-200);
+    padding-top: 20px;
+  }
+}
 .confirm-dialog {
+  overscroll-behavior: contain;
   max-width: min(440px, calc(100vw - 32px));
   padding: 32px;
   margin: auto;
@@ -578,6 +661,8 @@ input {
   box-shadow: var(--shadow-dialog);
 }
 .confirm-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
   background: rgba(0, 0, 0, 0.65);
 }
 .confirm-dialog h2 {
@@ -596,6 +681,7 @@ input {
 }
 .dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 24px;
@@ -649,6 +735,12 @@ input {
   }
 }
 @media (max-width: 640px) {
+  .confirm-dialog {
+    padding: 20px;
+  }
+  .retention .button {
+    min-height: 44px;
+  }
   .toolbar {
     min-height: 88px;
     align-items: flex-start;

@@ -104,7 +104,7 @@ export function recordEvent({
   const store = database()
   let text = null
   let status = 'metadata-only'
-  if (evidence !== undefined && process.env.AGENTPOT_CAPTURE !== 'metadata') {
+  if (evidence !== undefined && capturesContent()) {
     try {
       const capture = sanitizeEvidence(evidence)
       text = capture.text
@@ -201,8 +201,12 @@ export function countEvents() {
   return Number(database().prepare('SELECT count(*) AS count FROM events').get().count)
 }
 
+function capturesContent() {
+  return process.env.AGENTPOT_CAPTURE !== 'metadata'
+}
+
 export function getRetentionPolicy() {
-  return { days: retentionMs / (24 * 60 * 60 * 1000), maxEvents }
+  return { days: retentionMs / (24 * 60 * 60 * 1000), maxEvents, content: capturesContent() }
 }
 
 export function getDeletionSnapshot() {
@@ -213,6 +217,8 @@ export function getDeletionSnapshot() {
     .get()
 }
 
+export class EventsChangedError extends Error {}
+
 export function deleteEvents(id, expectedSnapshot) {
   const store = database()
   if (id === null) {
@@ -220,7 +226,7 @@ export function deleteEvents(id, expectedSnapshot) {
     try {
       const { count, lastIssuedId } = getDeletionSnapshot()
       if (!expectedSnapshot || expectedSnapshot.count !== count || expectedSnapshot.lastIssuedId !== lastIssuedId) {
-        throw new Error('Events changed; refresh before deleting')
+        throw new EventsChangedError('Events changed; refresh before deleting')
       }
       store.prepare('DELETE FROM events').run()
       store.exec('COMMIT')

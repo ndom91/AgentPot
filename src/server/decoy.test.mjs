@@ -13,6 +13,7 @@ import {
   countEvents,
   deleteEvents,
   getDeletionSnapshot,
+  getRetentionPolicy,
   listEvents,
   queryEvents,
   recordEvent,
@@ -211,6 +212,7 @@ describe('decoy protocols', () => {
   it('can disable content capture and delete correlated events', () => {
     process.env.AGENTPOT_CAPTURE = 'metadata'
     try {
+      expect(getRetentionPolicy()).toEqual({ days: 7, maxEvents: 10000, content: false })
       for (let i = 0; i < 2; i++) {
         recordEvent({
           lure: 'agent',
@@ -224,6 +226,7 @@ describe('decoy protocols', () => {
       delete process.env.AGENTPOT_CAPTURE
     }
     const events = listEvents().filter((event) => event.correlation === 'test-delete')
+    expect(getRetentionPolicy().content).toBe(true)
     expect(events).toHaveLength(2)
     expect(events[0].capture_status).toBe('metadata-only')
     expect(JSON.stringify(events)).not.toContain('not-stored-in-metadata-mode')
@@ -275,6 +278,14 @@ describe('decoy protocols', () => {
     expect(queryEvents({ event: second.id }).related.map(({ id }) => id)).toEqual([first.id, second.id])
     expect(queryEvents({ event: other.id }).related.map(({ id }) => id)).toEqual([other.id])
     expect(queryEvents({ before: second.id, event: second.id })).toMatchObject({ selected: null, related: [] })
+  })
+
+  it('rejects missing and stale confirmations and preserves newly captured events', () => {
+    const snapshot = getDeletionSnapshot()
+    recordEvent({ lure: 'agent', operation: 'message', source: 'test' })
+    expect(() => deleteEvents(null)).toThrow('Events changed')
+    expect(() => deleteEvents(null, snapshot)).toThrow('Events changed')
+    expect(countEvents()).toBe(snapshot.count + 1)
   })
 
   it('keeps the newest 10,000 rows with sparse IDs and detects replacement at the cap', () => {

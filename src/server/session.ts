@@ -23,7 +23,7 @@ export const getPublicInfo = createServerFn({ method: 'GET' }).handler(async () 
   return { listener, loopback: listener ? isLoopback(host) : false, version }
 })
 
-async function assertSameOrigin() {
+export async function assertSameOrigin() {
   const { getRequestHeader, getRequestUrl } = await import('@tanstack/react-start/server')
   const origin = getRequestHeader('origin')
   const site = getRequestHeader('sec-fetch-site')
