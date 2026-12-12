@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { visibleTraffic } from './database.ts'
 
 export const bucketMs = 6 * 3600000
 export function activity(db: DatabaseSync, id: string, now: number) {
@@ -16,7 +17,8 @@ export function activity(db: DatabaseSync, id: string, now: number) {
   let last: string | null = null
   const rows = db.prepare(`SELECT id,operation,timestamp,http_status,request_id,correlation,
  json_extract(request_meta,'$.session') AS session,json_extract(request_meta,'$.rpcMethod') AS rpc,
- json_extract(request_meta,'$.requestedTool') AS tool,http_method,http_path,detail FROM events WHERE lure_id=? ORDER BY timestamp DESC,id DESC`)
+ json_extract(request_meta,'$.requestedTool') AS tool,http_method,http_path,detail
+ FROM events WHERE lure_id=? AND ${visibleTraffic('events')} ORDER BY timestamp DESC,id DESC`)
   const operations = new Map<string, { name: string; conversation: string | null; interaction: boolean }>()
   const http = []
   for (const r of rows.iterate(id)) {

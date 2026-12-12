@@ -7,8 +7,13 @@ import { migrateRetention } from './retention-store.ts'
 
 export const baseColumns = `id, timestamp, lure, operation, source, correlation, detail, capture_status,
   http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id`
-export const sessionMessages = `lure = 'agent' AND operation = 'message' AND correlation <> ''`
-export const mcpRequests = `lure='mcp' AND operation='http_request' AND json_extract(request_meta,'$.session') <> ''`
+export const sessionMessages = `lure = 'agent' AND operation = 'message' AND correlation <> '' AND correlation NOT GLOB 'test_*'`
+// Only server-issued correlations mark a sandbox request. A visitor can choose any MCP session header.
+export function visibleTraffic(table: 'events' | 'e') {
+  return `coalesce(${table}.correlation,'') NOT GLOB 'test_*' AND NOT EXISTS (
+    SELECT 1 FROM events t WHERE t.request_id=nullif(${table}.request_id,'') AND t.correlation GLOB 'test_*')`
+}
+export const mcpRequests = `lure='mcp' AND operation='http_request' AND json_extract(request_meta,'$.session') <> '' AND ${visibleTraffic('events')}`
 export const sessionEntries = `SELECT id,lure,lure_id AS instance,lure_name,correlation,source,timestamp FROM events WHERE ${sessionMessages}
  UNION ALL SELECT id,lure,lure_id,lure_name,json_extract(request_meta,'$.session'),source,timestamp FROM events WHERE ${mcpRequests}`
 let db: DatabaseSync | undefined

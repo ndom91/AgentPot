@@ -210,8 +210,7 @@
   margin-right: 10px;
   vertical-align: middle;
 }
-.load-older,
-.request-missing {
+.load-older {
   margin: 16px 20px;
 }
 .request-pane {

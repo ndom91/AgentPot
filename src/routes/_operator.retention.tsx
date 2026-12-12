@@ -1,6 +1,7 @@
 import { createFileRoute, useBlocker } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { ExportDialog } from '../components/Dialogs'
+import { ListError } from '../components/ListError'
 import { Modal } from '../components/lures/Common'
 import { Capture } from '../components/retention/Capture'
 import { DeleteNow, Saved } from '../components/retention/Delete'
@@ -39,15 +40,7 @@ function Retention() {
           />
         )}
       </header>
-      {query.error && (
-        <div role="alert" className="rt-error">
-          <strong>Could not load retention.</strong> The decoy keeps applying the last saved limits.{' '}
-          {query.error.message}
-          <button className="button button-secondary" type="button" onClick={() => void query.refetch()}>
-            Try again
-          </button>
-        </div>
-      )}
+      {query.error && <ListError things="retention" error={query.error} retry={() => void query.refetch()} />}
       {query.data && (
         <>
           <UsageStrip data={query.data} />

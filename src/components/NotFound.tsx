@@ -1,9 +1,11 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
 import { useMemo, useRef } from 'react'
 import { type GridRect, LIT, layoutField, pixelText } from '../lib/field'
 import { describeMissing } from '../lib/not-found'
+import { allRequests } from '../lib/requests'
+import { EmptyState } from './EmptyState'
 import { GridField, useGridSize, usePhone, useSnappedRows } from './GridField'
+import { useShell } from './useShell'
 import '../errors.css'
 
 const DIGITS_ROW = 3
@@ -12,11 +14,48 @@ const DIGITS_ROW = 3
 const PANEL_ROW = 8
 const PANEL_COLS = 17
 
-/** The console's "not found" page. Rendered inside the app shell when a console path matches nothing. */
+export function Removed({ entity, id }: { entity: 'Session' | 'Event'; id: string }) {
+  const days = useShell()?.policy.days
+  const window = days
+    ? `Retention keeps ${days} ${days === 1 ? 'day' : 'days'}, so it may have been removed, or it never existed.`
+    : 'It may have been removed, or it never existed.'
+  return (
+    <EmptyState
+      heading="h1"
+      kind="removed"
+      title={
+        <>
+          {entity} <bdi title={id}>{id.slice(0, 8)}</bdi> isn't stored
+        </>
+      }
+      lead={window}
+      secondaryActions={
+        <>
+          {entity === 'Session' ? (
+            <Link className="button button-secondary" to="/sessions" search={{}}>
+              Sessions
+            </Link>
+          ) : (
+            <Link className="button button-secondary" to="/events" search={allRequests}>
+              Events
+            </Link>
+          )}
+          <Link className="button button-ghost" to="/retention">
+            Retention settings
+          </Link>
+        </>
+      }
+    />
+  )
+}
+
 export function NotFound() {
   const pathname = useLocation({ select: (location) => location.pathname })
-  const days = useQueryClient().getQueryData<{ policy?: { days?: number } }>(['shell'])?.policy?.days
-  const { path, id, message } = describeMissing(pathname, days)
+  const { path, id, message } = describeMissing(pathname)
+  if (id) return <Removed entity={pathname.startsWith('/sessions/') ? 'Session' : 'Event'} id={id} />
+  return <UnknownPage path={path} message={message} />
+}
+function UnknownPage({ path, message }: { path: string; message: string }) {
   const phone = usePhone()
   const page = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLElement>(null)
@@ -54,7 +93,7 @@ export function NotFound() {
             <Link className="button button-primary" to="/" search={{}}>
               Go to Overview
             </Link>
-            <Link className="button button-secondary" to="/events" search={id ? { q: id } : {}}>
+            <Link className="button button-secondary" to="/events" search={{}}>
               Search events
             </Link>
           </div>

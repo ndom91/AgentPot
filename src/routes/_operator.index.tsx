@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useContext, useEffect, useMemo, useState } from 'react'
+import { ListError } from '../components/ListError'
 import { Dashboard } from '../components/overview/Dashboard'
 import { ListenerContext } from '../components/SidebarStatus'
-import { newErrorId } from '../lib/error-id'
 import { normalizeEventSearch } from '../lib/event-search'
 import { decoyState, type OverviewData, overviewWindow, type Period } from '../lib/overview'
 import '../overview.css'
@@ -36,7 +36,7 @@ function Overview() {
     queryFn: async ({ signal }): Promise<OverviewData> => {
       const response = await fetch(`/api/overview?window=${period}`, { signal })
       const body = await response.json()
-      if (!response.ok) throw new Error(body.id ?? newErrorId())
+      if (!response.ok) throw new Error(body.id ?? 'Overview unavailable')
       return body
     },
   })
@@ -49,12 +49,12 @@ function Overview() {
     if (!query.data || !listener || listener.now < Date.parse(query.data.range.until)) return query.data
     return { ...query.data, decoy: decoyState(listener.decoy), base: listener.base }
   }, [query.data, listener])
+  if (query.error) return <ListError things="overview" error={query.error} retry={() => void query.refetch()} />
   return (
     <Dashboard
       data={data}
       now={now}
       checked={Math.max(listener?.now ?? 0, query.dataUpdatedAt)}
-      error={query.error?.message}
       retry={() => void query.refetch()}
       period={period}
       change={(window) => void navigate({ search: { window }, resetScroll: false })}

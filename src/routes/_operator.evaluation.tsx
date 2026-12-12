@@ -1,9 +1,11 @@
 import { queryOptions, useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { Comparison } from '../components/Comparison'
+import { EmptyState } from '../components/EmptyState'
 import { formatTime } from '../components/Evidence'
 import { LazyDetails } from '../components/LazyDetails'
+import { ListError, ListRouteError } from '../components/ListError'
 import { TextLink } from '../components/TextLink'
 import { reviewSchema, type SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
@@ -30,12 +32,16 @@ export const Route = createFileRoute('/_operator/evaluation')({
     await context.queryClient.fetchQuery(evaluationQuery())
   },
   component: Evaluation,
+  errorComponent: ListRouteError,
 })
 
 function Evaluation() {
-  const { runs } = useSuspenseQuery(evaluationQuery()).data
+  const query = useSuspenseQuery(evaluationQuery())
+  const { runs } = query.data
   const { event, events } = Route.useSearch()
   const selection = events ?? event
+  const review = useRef<HTMLDetailsElement>(null)
+  if (query.error) return <ListError things="evaluation runs" error={query.error} retry={() => void query.refetch()} />
   return (
     <div className="report evaluation">
       <header className="toolbar">
@@ -44,34 +50,83 @@ function Evaluation() {
           <span className="toolbar-count">{runs.length} saved runs</span>
         </div>
       </header>
-      <Experiment />
-      <details className="review-panel disclosure" key={selection} open={!!selection}>
+      <Experiment
+        empty={!runs.length}
+        start={() => {
+          if (!review.current) return
+          review.current.hidden = false
+          review.current.open = true
+          review.current.querySelector('input')?.focus()
+        }}
+      />
+      <details
+        ref={review}
+        className="review-panel disclosure"
+        key={selection}
+        open={!!selection}
+        hidden={!runs.length && !selection}
+      >
         <summary>Review captured events</summary>
         <div>
           <ReviewForm event={selection} />
         </div>
       </details>
       {runs.length > 0 && <Comparison runs={runs} />}
-      <section className="run-list" aria-labelledby="run-history">
-        <h2 id="run-history">Run history</h2>
-        <p className="caption">
-          Up to 100 runs. Reviews expire with their linked events. A call alone does not identify an AI agent.
-        </p>
-        {runs.length === 0 ? (
-          <p>No runs yet. Open an event to start a review.</p>
-        ) : (
-          runs.map((run) => <RunDetails key={run.id} run={run} />)
-        )}
-      </section>
+      {runs.length > 0 && (
+        <section className="run-list" aria-labelledby="run-history">
+          <h2 id="run-history">Run history</h2>
+          <p className="caption">
+            Up to 100 runs. Reviews expire with their linked events. A call alone does not identify an AI agent.
+          </p>
+          {runs.map((run) => (
+            <RunDetails key={run.id} run={run} />
+          ))}
+        </section>
+      )}
     </div>
   )
 }
 
-function Experiment() {
+function Experiment({ empty, start }: { empty: boolean; start: () => void }) {
   const suite = useMutation({
     mutationFn: () => runExperiments(),
     onSuccess: (ids, _, __, { client }) => (ids ? refreshOperator(client, 'evaluation') : undefined),
   })
+  if (empty)
+    return (
+      <EmptyState
+        kind="none-yet"
+        title="No evaluation runs"
+        lead="Evaluation runs are controlled: an agent you authorize visits the decoys, and you record what it was told so its claims can be checked. Visitors are never classified."
+        primaryAction={
+          <button
+            className="button button-primary"
+            type="button"
+            disabled={suite.isPending}
+            onClick={() => suite.mutate()}
+          >
+            {suite.isPending ? 'Running…' : 'Run fixtures'}
+          </button>
+        }
+        secondaryActions={
+          <button className="button button-secondary" type="button" onClick={start}>
+            Start manual run
+          </button>
+        }
+      >
+        <dl className="empty-types">
+          <dt>Fixture</dt>
+          <dd>Built-in requests to every lure. Checks the decoy end to end.</dd>
+          <dt>Control</dt>
+          <dd>Your own script with hard-coded URLs.</dd>
+          <dt>Manual</dt>
+          <dd>A real agent you point at a lure, with the task you gave it.</dd>
+        </dl>
+        {suite.isError && <p role="alert">Could not verify the suite. Check your sign-in and refresh run history.</p>}
+        {suite.isSuccess && !suite.data && <p role="status">A suite is already running. Try again shortly.</p>}
+        {suite.isSuccess && suite.data?.length === 0 && <p role="status">Enable a lure to run fixtures.</p>}
+      </EmptyState>
+    )
   return (
     <section className="report-section">
       <div>

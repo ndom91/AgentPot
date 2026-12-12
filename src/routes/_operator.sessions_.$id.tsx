@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { ConversationBody } from '../components/Conversation'
 import { ConfirmDialog, ExportDialog } from '../components/Dialogs'
+import { ListError, ListRouteError } from '../components/ListError'
+import { Removed } from '../components/NotFound'
 import { RequestPane } from '../components/RequestPane'
 import { TextLink } from '../components/TextLink'
 import { refreshOperator } from '../lib/operator-cache'
@@ -55,26 +57,24 @@ export const Route = createFileRoute('/_operator/sessions_/$id')({
   gcTime: 0,
   loader: async ({ params, deps, context }) => {
     // A missing session is a real 404 (status and page), not an empty state inside a 200.
+    if (params.id.length > 128) throw notFound()
     const conversation = await context.queryClient.fetchQuery(history(params.id, deps))
     if (!conversation) throw notFound()
   },
   component: Session,
+  errorComponent: ListRouteError,
+  notFoundComponent: MissingSession,
 })
+function MissingSession() {
+  return <Removed entity="Session" id={Route.useParams().id} />
+}
 function Session() {
   const { id } = Route.useParams()
   const navigate = Route.useNavigate()
   const filters = Route.useSearch()
-  const { data } = useSuspenseQuery(history(id, filters))
-  if (!data)
-    return (
-      <section className="empty-state">
-        <h1>Session unavailable</h1>
-        <p>Its events may have expired or been deleted.</p>
-        <TextLink to="/sessions" search={{ q: filters.q, page: filters.page }}>
-          Sessions
-        </TextLink>
-      </section>
-    )
+  const { data, error, refetch } = useSuspenseQuery(history(id, filters))
+  if (error) return <ListError things="session" error={error} retry={() => void refetch()} />
+  if (!data) return <MissingSession />
   if ('events' in data)
     return (
       <article className="conversation">

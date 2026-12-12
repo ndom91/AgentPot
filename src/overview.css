@@ -438,9 +438,7 @@
   font-size: 12px;
   min-height: 28px;
 }
-.ov-paused,
-.ov-quiet .ov-line,
-.ov-wait p {
+.ov-paused {
   font-size: 12px;
   color: var(--fg-400);
 }
@@ -461,24 +459,8 @@
     background-color: #16181b;
   }
 }
-.ov-wait {
-  padding: 26px 8px;
-  font-size: 12px;
-}
-.ov-quiet,
-.ov-quiet .ov-line {
-  margin-top: 14px;
-  flex-wrap: wrap;
-}
-.ov-quiet .ov-line a {
-  margin: 0;
-}
-.ov-quiet p,
-.ov-wait p {
-  margin-top: 7px;
-}
-.ov-quiet ul {
-  margin-top: 16px;
+.ov-quiet {
+  width: 100%;
   border-top: 1px solid var(--line-100);
 }
 .ov-quiet li {
@@ -494,13 +476,6 @@
   font-size: 12px;
   gap: 6px;
   min-width: 0;
-}
-.ov-error {
-  padding: 16px;
-  color: var(--danger);
-}
-.ov-error button {
-  margin-left: 12px;
 }
 .ov-placeholder {
   background: var(--bg-400);

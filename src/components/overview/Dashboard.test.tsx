@@ -66,7 +66,7 @@ it('only advertises endpoints configured on the proxy', () => {
 it('keeps the other blocks visible when a preview fails', () => {
   const data = overviewFixture('top')
   const html = render({ ...data, errors: { interaction: 'err_abc123' } })
-  expect(html).toContain('Couldn’t load latest interaction.')
+  expect(html).toContain('Couldn&#x27;t load latest interaction')
   expect(html).toContain('err_abc123')
   expect(html).toContain('Try again')
   expect(html).toContain('Live tail')

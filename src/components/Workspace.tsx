@@ -7,18 +7,6 @@ import { useDelayed } from './useDelayed'
 import '../overview.css'
 import '../retention.css'
 
-export function WorkspaceError() {
-  return (
-    <section className="empty-state" role="alert">
-      <h2>Could not load this page</h2>
-      <p>Check your connection and try again.</p>
-      <button className="button button-secondary" type="button" onClick={() => window.location.reload()}>
-        Reload page
-      </button>
-    </section>
-  )
-}
-
 const pages = {
   '/': 'Overview',
   '/events': 'Events',

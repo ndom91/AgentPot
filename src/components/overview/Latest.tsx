@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { type OverviewData, relative } from '../../lib/overview'
 import { MarkedText } from '../Conversation'
+import { EmptyState } from '../EmptyState'
 import { ProvenanceTag } from '../Evidence'
 import { Copy, Tag } from '../lures/Common'
 import '../../conversation.css'
@@ -32,49 +33,55 @@ function Quiet({ data }: { data: OverviewData }) {
   return (
     <>
       <h2>Latest interaction</h2>
-      <div className="ov-quiet">
-        {data.lastEvent ? (
-          <strong>No interaction in this window.</strong>
-        ) : (
-          <>
-            <strong>No visitor has interacted yet.</strong>
-            {data.decoy.listening && !!enabled.length && (
-              <>
-                <p>Agents find decoys by scanning ports and following links. These lures are serving:</p>
-                <ul>
-                  {enabled.map((l) => {
-                    const url = data.base[l.kind] + l.path
-                    return (
-                      <li key={l.id}>
-                        <span className="ov-state">{l.name}</span>
-                        <code>
-                          {url}
-                          <Copy text={url} />
-                        </code>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </>
-            )}
-            <div className="ov-line">
-              {enabled.length ? (
-                <Link
-                  className="button button-secondary"
-                  to="/lures/$id"
-                  params={{ id: enabled[0].id }}
-                  search={{ panel: 'test' }}
-                >
-                  Test a lure
-                </Link>
-              ) : (
-                <Link to="/lures">Configure lures →</Link>
-              )}
-              <span>Test traffic is never recorded, so this page stays empty until a real visitor arrives.</span>
-            </div>
-          </>
+      <EmptyState
+        compact
+        heading="h3"
+        kind={data.decoy.listening ? 'waiting' : 'none-yet'}
+        title={data.lastEvent ? 'No interaction in this window.' : 'No visitor has interacted yet.'}
+        lead={
+          !data.lastEvent &&
+          data.decoy.listening &&
+          !!enabled.length &&
+          'Agents find decoys by scanning ports and following links. These lures are serving:'
+        }
+        secondaryActions={
+          !data.lastEvent &&
+          (enabled.length ? (
+            <Link
+              className="button button-secondary"
+              to="/lures/$id"
+              params={{ id: enabled[0].id }}
+              search={{ panel: 'test' }}
+            >
+              Test a lure
+            </Link>
+          ) : (
+            <Link to="/lures">Configure lures →</Link>
+          ))
+        }
+      >
+        {!data.lastEvent && data.decoy.listening && !!enabled.length && (
+          <ul className="ov-quiet">
+            {enabled.map((l) => {
+              const url = data.base[l.kind] + l.path
+              return (
+                <li key={l.id}>
+                  <span className="ov-state">{l.name}</span>
+                  <code>
+                    {url}
+                    <Copy text={url} label={`${l.name} endpoint`} iconOnly />
+                  </code>
+                </li>
+              )
+            })}
+          </ul>
         )}
-      </div>
+        {!data.lastEvent && (
+          <p className="empty-note">
+            Test traffic is never recorded, so this page stays empty until a real visitor arrives.
+          </p>
+        )}
+      </EmptyState>
     </>
   )
 }

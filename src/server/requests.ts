@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { setFilterIncludes } from '../lib/request-filters'
-import { interval, type RequestSearch } from '../lib/requests'
+import { activeFilters, allRequests, interval, type RequestSearch } from '../lib/requests'
 import { maxRetainedEvents } from '../lib/retention'
 import { database, mcpRequests } from './database'
 import type { Event } from './events.mjs'
@@ -116,6 +116,7 @@ function statusKey(row: RequestRecord) {
 }
 
 function matches(row: RequestRecord, filters: RequestSearch) {
+  if (filters.lure && filters.lure !== row.lure) return false
   if (filters.lures && !setFilterIncludes(filters.lures, row.lure)) return false
   if (filters.methods && !setFilterIncludes(filters.methods, row.method)) return false
   if (filters.statuses && !setFilterIncludes(filters.statuses, statusKey(row))) return false
@@ -129,9 +130,28 @@ function matches(row: RequestRecord, filters: RequestSearch) {
   if (!q) return true
   const term = q.trim().toLowerCase()
   return (
-    row.events.some((e) => String(e.id) === term.replace(/^#/, '')) ||
+    row.peer.toLowerCase().startsWith(term) ||
+    (typeof row.facts.session === 'string' && row.facts.session.toLowerCase().includes(term)) ||
+    row.events.some((e) => String(e.id) === term.replace(/^#/, '') || e.correlation?.toLowerCase().includes(term)) ||
     `${row.method} ${row.route}`.toLowerCase().includes(term)
   )
+}
+
+// One additional scan only for an empty first page. Count grouped requests,
+// including older ones and 404s, with exactly the filters the links will use.
+function relax(filters: RequestSearch, now: number, through: number) {
+  const variants = activeFilters(filters).map(({ filter, search }) => ({
+    filter,
+    search,
+    cutoff: cutoffTime(search, now),
+    count: 0,
+  }))
+  let total = 0
+  for (const row of scan(allRequests, now, through)) {
+    total++
+    for (const option of variants) if (row.timestamp >= option.cutoff && matches(row, option.search)) option.count++
+  }
+  return [...variants.map(({ filter, count }) => ({ filter, count })), { filter: 'all', count: total }]
 }
 
 function cutoffTime(filters: RequestSearch, now: number) {
@@ -141,10 +161,8 @@ function cutoffTime(filters: RequestSearch, now: number) {
 
 function* scan(filters: RequestSearch, now: number, through: number) {
   const cutoff = cutoffTime(filters, now)
-  const query = grouped(filters.lure ? 'id<=? AND lure=?' : 'id<=?')
-  for (const entry of database()
-    .prepare(query)
-    .iterate(through, ...(filters.lure ? [filters.lure] : []))) {
+  const query = grouped('id<=?')
+  for (const entry of database().prepare(query).iterate(through)) {
     const group = entry as Group
     if (group.timestamp < cutoff) break
     yield describe(group)
@@ -242,7 +260,12 @@ function readPage(snapshot: Snapshot, offset: number, limit: number) {
   }))
 }
 
-export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?: { offset: number; through: number }) {
+export function queryRequests(
+  filters: RequestSearch,
+  now = Date.now(),
+  cursor?: { offset: number; through: number },
+  countOnly = false,
+) {
   const through = cursor?.through ?? Number(database().prepare('SELECT max(id) as id FROM events').get()?.id ?? 0)
   const offset = cursor?.offset ?? 0
   const rows: RequestRow[] = []
@@ -281,7 +304,13 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
   }
   const ids: number[] = []
   const starts: number[] = []
+  let inWindow = 0
   for (const row of scan(filters, now, through)) {
+    inWindow++
+    if (countOnly) {
+      if (matches(row, filters)) count++
+      continue
+    }
     methods.add(row.method)
     statuses.add(statusKey(row))
     if (!matches(row, filters)) continue
@@ -304,12 +333,15 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
       rows.push({ ...summary, since: null, pause: null })
     }
   }
-  if (count > limit && rawCount <= maxRetainedEvents) {
+  if (!countOnly && count > limit && rawCount <= maxRetainedEvents) {
     starts.push(ids.length)
     snapshots.set(key, { ids: Float64Array.from(ids), starts: Uint32Array.from(starts) })
     if (snapshots.size > 4) snapshots.delete(snapshots.keys().next().value as string)
   }
   return {
+    relaxed:
+      !cursor && !countOnly && !count && activeFilters(filters).length ? relax(filters, now, through) : undefined,
+    eventCount: inWindow,
     rows,
     days,
     count,

@@ -52,10 +52,12 @@ async function request(path: string, body?: object, signal?: AbortSignal) {
       signal,
     })
   } catch {
+    if (!body) throw new Error('Check your connection and try again.')
     throw new Error(withErrorId('Check your connection and try again.', newErrorId()))
   }
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}))
+    if (!body && !failure.id) throw new Error('Request failed.')
     throw new Error(withErrorId(failure.error ?? 'Request failed.', failure.id ?? newErrorId()))
   }
   return response

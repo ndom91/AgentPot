@@ -11,6 +11,7 @@ type Props = {
   /** Plural noun for labels: "keys" gives "All keys", "No keys", "6 of 11 keys". */
   noun: string
   allLabel?: string
+  selectedLabel?: string
   options: readonly MultiSelectFilterOption[]
   value: SetFilter
   onChange: (value: SetFilter) => void
@@ -132,12 +133,14 @@ export function MultiSelectFilter({ noun, allLabel, options, value, onChange, ..
       }}
     >
       <Popover.Trigger
-        aria-label={`${props['aria-label']}: ${summary.label}`}
+        aria-label={`${props['aria-label']}: ${props.selectedLabel ?? summary.label}`}
         className="ap-filter multi-trigger"
         data-active={summary.tone !== 'idle'}
       >
         {props['aria-label']}
-        <span className="min-w-0 flex-1 truncate text-left font-medium text-(--fg-200)">{summary.label}</span>
+        <span className="min-w-0 flex-1 truncate text-left font-medium text-(--fg-200)">
+          {props.selectedLabel ?? summary.label}
+        </span>
         {summary.badge ? (
           <span className="hidden md:inline shrink-0 rounded-sm bg-(--bg-100) px-1 text-[10px] tabular-nums leading-4">
             {summary.badge}

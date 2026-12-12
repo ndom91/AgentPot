@@ -1,8 +1,13 @@
 import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
+import { X } from 'lucide-react'
+import { EmptyState } from '../components/EmptyState'
 import { formatTime } from '../components/Evidence'
+import { ListError, ListRouteError } from '../components/ListError'
 import { TextLink } from '../components/TextLink'
+import { NoSessionMatch, TrafficEmpty } from '../components/TrafficEmpty'
+import { useShell } from '../components/useShell'
 
 type SessionSearch = { page?: number; conversation?: string; q?: string; lureId?: string }
 const searchLimit = 128
@@ -13,7 +18,10 @@ function pageNumber(page: unknown) {
 
 function sessionSearch(input: Record<string, unknown>): SessionSearch {
   const { conversation } = input
-  const q = typeof input.q === 'string' ? input.q.trim().slice(0, searchLimit) || undefined : undefined
+  const q =
+    typeof input.q === 'string' || typeof input.q === 'number'
+      ? String(input.q).trim().slice(0, searchLimit) || undefined
+      : undefined
   const list = {
     page: pageNumber(input.page),
     q,
@@ -42,6 +50,7 @@ function sessionsQuery(search: SessionSearch) {
     queryKey: ['sessions', search],
     queryFn: ({ signal }) => getSessions({ data: search, signal }),
     staleTime: 10_000,
+    refetchInterval: (query) => (query.state.data?.sessions.length === 0 ? 10000 : false),
   })
 }
 
@@ -63,19 +72,28 @@ export const Route = createFileRoute('/_operator/sessions')({
     if (!import.meta.env.SSR) await context.queryClient.fetchQuery(sessionsQuery(deps))
   },
   component: SessionList,
+  errorComponent: ListRouteError,
 })
 
 function SessionList() {
-  const { sessions, hasMore } = useSuspenseQuery(sessionsQuery(Route.useLoaderDeps())).data
+  const list = useSuspenseQuery(sessionsQuery(Route.useLoaderDeps()))
+  const { sessions, hasMore } = list.data
+  const shell = useShell()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const { page = 1, q } = search
+  if (list.error) return <ListError things="sessions" error={list.error} retry={() => void list.refetch()} />
+  if (!shell) throw new Error('Missing console context')
+  const total = shell.stats.sessions
   return (
     <section className="events-list sessions" aria-labelledby="sessions-title">
       <header className="toolbar">
         <div>
           <h1 id="sessions-title">Sessions</h1>
-          <span className="toolbar-count">{sessions.length} shown</span>
+          <span className="toolbar-count">
+            {sessions.length}
+            {(q || search.lureId) && ` of ${total.toLocaleString('en-US')}`} shown
+          </span>
         </div>
         <form
           className="session-search"
@@ -86,19 +104,31 @@ function SessionList() {
             void navigate({ search: { lureId: search.lureId, q: String(value ?? '').trim() || undefined } })
           }}
         >
-          <input
-            key={q ?? ''}
-            type="search"
-            name="q"
-            defaultValue={q}
-            maxLength={searchLimit}
-            aria-label="Conversation ID or source address"
-            placeholder="Conversation ID or source address"
-          />
+          <div className="session-query">
+            <input
+              key={q ?? ''}
+              type="search"
+              name="q"
+              defaultValue={q}
+              maxLength={searchLimit}
+              aria-label="Conversation ID or source address"
+              placeholder="Conversation ID or source address"
+            />
+            {q && (
+              <button
+                className="session-clear"
+                type="button"
+                aria-label="Clear search"
+                onClick={() => void navigate({ search: { lureId: search.lureId } })}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
           <button type="submit" className="button button-secondary">
             Search
           </button>
-          {(q || search.lureId) && (
+          {search.lureId && (
             <Link className="button button-ghost" to="/sessions" preload={false} search={{}}>
               Clear
             </Link>
@@ -106,26 +136,24 @@ function SessionList() {
         </form>
       </header>
       {!sessions.length ? (
-        <div className="empty-state">
-          {page > 1 ? (
-            <>
-              <h2>No sessions on this page</h2>
-              <TextLink to="/sessions" search={{ q }}>
-                Return to latest sessions
-              </TextLink>
-            </>
-          ) : q ? (
-            <>
-              <h2>No matching sessions</h2>
-              <p>Try a different conversation ID or source address.</p>
-            </>
-          ) : (
-            <>
-              <h2>No sessions yet</h2>
-              <p>HTTP conversations and MCP requests with a session ID appear here.</p>
-            </>
-          )}
-        </div>
+        page > 1 || (search.lureId && !q && total > 0) ? (
+          <EmptyState
+            kind="filtered"
+            title={page > 1 ? 'No sessions on this page' : 'No sessions for this lure'}
+            lead={`${total.toLocaleString('en-US')} sessions stored.`}
+            secondaryActions={
+              total > 0 && (
+                <Link className="button button-secondary" to="/sessions" search={{}}>
+                  View all sessions · {total.toLocaleString('en-US')}
+                </Link>
+              )
+            }
+          />
+        ) : q ? (
+          <NoSessionMatch q={q} days={shell.policy.days} total={total} scoped={!!search.lureId} />
+        ) : (
+          <TrafficEmpty sessions />
+        )
       ) : (
         <table className="event-table session-table">
           <thead>

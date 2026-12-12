@@ -14,23 +14,17 @@ export const getRegistry = createServerFn({ method: 'GET' }).handler(async () =>
   const { database } = await import('./database')
   const { readLures, readPersonas } = await import('./lure-store')
   const { activity } = await import('./lure-activity')
-  try {
-    const db = database()
-    const { now, decoy, base } = listenerSnapshot()
-    const lures = readLures(db)
-    const stats = Object.fromEntries(lures.map((l) => [l.id, activity(db, l.id, now)]))
-    return {
-      lures,
-      personas: readPersonas(db),
-      stats,
-      now,
-      live: !!decoy?.fresh,
-      base,
-    }
-  } catch (error) {
-    const id = `err_${crypto.randomUUID().slice(0, 8)}`
-    console.error(id, error)
-    throw new Error(`Could not read the configuration database. ${id}`)
+  const db = database()
+  const { now, decoy, base } = listenerSnapshot()
+  const lures = readLures(db)
+  const stats = Object.fromEntries(lures.map((l) => [l.id, activity(db, l.id, now)]))
+  return {
+    lures,
+    personas: readPersonas(db),
+    stats,
+    now,
+    live: !!decoy?.fresh,
+    base,
   }
 })
 export const updateRegistry = createServerFn({ method: 'POST' })

@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import type { OverviewData } from '../../lib/overview'
+import { allRequests } from '../../lib/requests'
+import { EmptyState } from '../EmptyState'
 import { Switch } from '../lures/Common'
 
 type Tail = OverviewData['tail']
@@ -53,9 +55,11 @@ export function LiveTail({ data, now }: { data: OverviewData; now: number }) {
           />
           Follow
         </div>
-        <Link to="/events" search={{ window: 'all' }} preload={false}>
-          All events →
-        </Link>
+        {!!tail.length && (
+          <Link to="/events" search={allRequests} preload={false}>
+            All events →
+          </Link>
+        )}
       </div>
       {!decoy.listening && (
         <div className="ov-tail-down">
@@ -103,10 +107,17 @@ export function LiveTail({ data, now }: { data: OverviewData; now: number }) {
         </div>
       </div>
       {!pause && !tail.length && decoy.listening && (
-        <div className="ov-wait" role="status">
-          <span className="ov-state">Decoy listening</span>
-          <p>Waiting for the first request. New events appear here as they’re recorded.</p>
-        </div>
+        <EmptyState
+          compact
+          heading="h3"
+          kind="waiting"
+          title={
+            <span role="status" className="ov-state">
+              Decoy listening
+            </span>
+          }
+          lead="Waiting for the first request. New events appear here as they’re recorded."
+        />
       )}
     </>
   )

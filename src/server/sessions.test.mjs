@@ -90,12 +90,14 @@ it('pages by most recent activity with a deterministic tie breaker', () => {
   expect(last.hasMore).toBe(false)
 })
 
-it('matches literal ID and address fragments without dropping messages from other peers', () => {
+it('matches four-character ID fragments and address prefixes without dropping messages from other peers', () => {
   message('abc-123', '127.0.0.1')
   message('abc-123', '2001:db8::1')
   message('other', '127.0.0.1', { evidence: { visitor_message: 'abc-123' } })
   expect(querySessions({ q: 'BC-1' }).sessions.map((row) => row.correlation)).toEqual(['abc-123'])
-  expect(querySessions({ q: 'DB8:' }).sessions).toMatchObject([
+  expect(querySessions({ q: 'BC-' }).sessions).toEqual([])
+  expect(querySessions({ q: 'DB8:' }).sessions).toEqual([])
+  expect(querySessions({ q: '2001:DB8:' }).sessions).toMatchObject([
     { correlation: 'abc-123', sources: 2, messages: 2, matchedPeer: '2001:db8::1' },
   ])
   expect(querySessions({ q: '%' }).sessions).toEqual([])

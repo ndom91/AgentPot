@@ -16,7 +16,7 @@ Events hides HTTP `404` requests by default. Check **404** in **Status** to incl
 
 **Sessions** groups HTTP turns by conversation ID and MCP requests by the session ID the client supplied to that lure. A reported ID doesn't verify a visitor's identity.
 
-- Search by part of an ID or peer address. If several peers used the same ID, matching any one brings up the whole retained conversation. Use `[` and `]` to move through filtered sessions.
+- Search by any four or more characters of a conversation ID, or by a full source address or its prefix. If several peers used the same ID, matching any one brings up the whole retained conversation. Use `[` and `]` to move through filtered sessions.
 - Highlighted patterns in HTTP transcripts are unverified claims. Nearby requests from the same address are context only. A discovery link appears only when the client used a start URL issued by the decoy.
 - Session counts and activity times reflect only retained messages. Deleting the last retained message also removes the session state. Older captures without state show as **Unknown**.
 

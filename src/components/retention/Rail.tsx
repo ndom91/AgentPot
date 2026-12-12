@@ -1,3 +1,4 @@
+import { EmptyState } from '../EmptyState'
 import { NextCleanup } from './Limits'
 import { Bytes, clock, count, num, type Report, stamp, useAction } from './shared'
 
@@ -183,7 +184,7 @@ function History({ data }: { data: Report }) {
         </>
       ) : (
         <>
-          <div className="rt-none">No events removed yet.</div>
+          <EmptyState compact heading="h3" kind="none-yet" title="No events removed yet." />
           <p>Recent cleanup checks · UTC</p>
           {checks.map((c) => (
             <div className="rt-check" key={c.id}>

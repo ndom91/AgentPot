@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Component, type ReactNode, useState } from 'react'
-import { newErrorId } from '../../lib/error-id'
 import { type OverviewData, type Period, rangeFor, relative } from '../../lib/overview'
+import { ListError } from '../ListError'
 import { Modal, Tag } from '../lures/Common'
 import { unpublishedHint } from '../lures/format'
 import { Tooltip } from '../Tooltip'
@@ -178,7 +178,6 @@ function Stats({ data }: { data: OverviewData }) {
 type Props = {
   period: Period
   data?: OverviewData
-  error?: string
   now: number
   checked: number
   change: (period: Period) => void
@@ -187,42 +186,33 @@ type Props = {
 
 class Block extends Component<
   { label: string; children: ReactNode; error?: string; retry: () => void },
-  { id?: string }
+  { failure?: Error }
 > {
-  state: { id?: string } = {}
-  static getDerivedStateFromError() {
-    return { id: newErrorId() }
-  }
-  componentDidCatch(error: Error) {
-    console.error(this.state.id, error)
+  state: { failure?: Error } = {}
+  static getDerivedStateFromError(failure: Error) {
+    return { failure }
   }
   render() {
     const { label, error, retry, children } = this.props
-    const id = this.state.id ?? error
-    return id ? (
-      <div className="ov-error" role="alert">
-        Couldn’t load {label}. <code>{id}</code>
-        <button
-          className="button button-secondary"
-          type="button"
-          onClick={() => {
-            this.setState({ id: undefined })
-            retry()
-          }}
-        >
-          Try again
-        </button>
-      </div>
+    const failure = this.state.failure ?? error
+    return failure ? (
+      <ListError
+        compact
+        things={label}
+        error={failure}
+        retry={() => {
+          this.setState({ failure: undefined })
+          retry()
+        }}
+      />
     ) : (
       children
     )
   }
 }
 
-export function Dashboard({ period, data, error, checked, now, change, retry }: Props) {
+export function Dashboard({ period, data, checked, now, change, retry }: Props) {
   const range = data?.range ?? rangeFor(period, new Date(now))
-  const [fallback] = useState(newErrorId)
-  const failure = error && (/^err_[0-9a-f]{6}$/.test(error) ? error : fallback)
   return (
     <div className="overview" data-window={period}>
       <header className="toolbar">
@@ -247,30 +237,30 @@ export function Dashboard({ period, data, error, checked, now, change, retry }: 
       </header>
       {data && !data.decoy.listening && <Down decoy={data.decoy} now={now} />}
       <div className="ov-inventory">
-        <Block label="lures" retry={retry} error={failure}>
+        <Block label="lures" retry={retry}>
           {data ? <Strip data={data} /> : <div className="ov-placeholder" />}
         </Block>
       </div>
       <div className="ov-hero">
         <div className="ov-chart">
-          <Block label="capture field" retry={retry} error={failure}>
+          <Block label="capture field" retry={retry}>
             {data ? <CaptureField data={data} now={now} /> : <EmptyGrid range={range} />}
           </Block>
         </div>
         <div className="ov-numbers">
-          <Block label="stats" retry={retry} error={failure}>
+          <Block label="stats" retry={retry}>
             {data ? <Stats data={data} /> : <div className="ov-placeholder" />}
           </Block>
         </div>
       </div>
       <div className="ov-bottom">
         <section>
-          <Block label="latest interaction" retry={retry} error={failure || data?.errors.interaction}>
+          <Block label="latest interaction" retry={retry} error={data?.errors.interaction}>
             {data ? <Latest data={data} now={now} /> : <div className="ov-placeholder" />}
           </Block>
         </section>
         <section>
-          <Block label="live tail" retry={retry} error={failure || data?.errors.tail}>
+          <Block label="live tail" retry={retry} error={data?.errors.tail}>
             {data ? <LiveTail data={data} now={now} /> : <div className="ov-placeholder" />}
           </Block>
         </section>

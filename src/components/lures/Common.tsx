@@ -4,6 +4,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { family, freePath, type Lure } from '../../lib/lure-config'
 import { getRegistry } from '../../server/lure-actions'
 import type { Activity } from '../../server/lure-activity'
+import { ListError } from '../ListError'
 import { Tooltip } from '../Tooltip'
 import { stamp, unpublishedHint } from './format'
 import { useRegistryMutation } from './useRegistryMutation'
@@ -21,15 +22,8 @@ export function RegistryPage({ children }: { children: (data: Registry) => React
   })
   return (
     <div className="lu">
-      {query.isError && !query.data ? (
-        <section className="lu-section" role="alert">
-          <h2>Couldn't load the lure configuration.</h2>
-          <p>{query.error.message}</p>
-          <p>The decoy keeps serving the last config it loaded.</p>
-          <button className={secondary} type="button" onClick={() => query.refetch()}>
-            Try again
-          </button>
-        </section>
+      {query.isError && !query.data?.lures.length ? (
+        <ListError things="lures" error={query.error} retry={() => void query.refetch()} />
       ) : !query.data ? (
         <div role="status">
           {[1, 2, 3].map((n) => (
@@ -44,11 +38,7 @@ export function RegistryPage({ children }: { children: (data: Registry) => React
               <strong>Decoy not listening.</strong> Lures are saved. Changes apply when the decoy comes back.
             </div>
           )}
-          {query.isError && (
-            <div role="alert" className="lu-alert">
-              Couldn’t refresh configuration. {query.error.message}
-            </div>
-          )}
+          {query.isError && <ListError compact things="lures" error={query.error} retry={() => void query.refetch()} />}
           {children(query.data)}
         </>
       )}
@@ -87,7 +77,7 @@ export function Tag({ children, dashed = false }: { children: ReactNode; dashed?
     </span>
   )
 }
-export function Copy({ text, label = '' }: { text: string; label?: string }) {
+export function Copy({ text, label = '', iconOnly }: { text: string; label?: string; iconOnly?: boolean }) {
   const [state, set] = useState('')
   return (
     <button
@@ -110,7 +100,7 @@ export function Copy({ text, label = '' }: { text: string; label?: string }) {
             <path d="M5 10H2V2h8v3" />
             <rect x="5" y="5" width="9" height="9" />
           </svg>
-          {label}
+          {!iconOnly && label}
         </>
       )}
     </button>

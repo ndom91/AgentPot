@@ -2,16 +2,14 @@ import { newErrorId } from '../lib/error-id.ts'
 import type { Kind } from '../lib/lure-config.ts'
 import { decoyState, emptyHours, hourMs, type Period, rangeFor } from '../lib/overview.ts'
 import { visitorInput } from './capture-schema.ts'
-import { database } from './database.ts'
+import { database, visibleTraffic } from './database.ts'
 import { endpointBases } from './deployment.ts'
 import { listenerStatus } from './events.mjs'
 import { interactionPreview, type Session } from './overview-interaction.ts'
 
 // Events displays one row per request. The transport record supplies its UTC
 // timestamp, while the related protocol record carries the input and identity.
-// Only server-issued correlations can identify sandbox traffic, never an MCP header.
-const visible = `coalesce(e.correlation,'') NOT GLOB 'test_*' AND
-  NOT EXISTS (SELECT 1 FROM events t WHERE t.request_id=nullif(e.request_id,'') AND t.correlation GLOB 'test_*')`
+const visible = visibleTraffic('e')
 // A protocol record can outlive its transport, or arrive before a stream ends.
 // In either case use one representative, just as the Events list does.
 const recorded = `(nullif(e.request_id,'') IS NULL OR e.id=(
@@ -56,6 +54,46 @@ function inventory(size: number) {
     enabled: number
   }[]
   return configured.map((l) => ({ ...l, enabled: !!l.enabled, deleted: false, ...counts(size) }))
+}
+
+// The all-retained view needs counts and bounds, not hundreds of days of
+// hourly cells or any captured content. Use the same representative as the field.
+export function retainedTraffic(address?: string) {
+  const lures = inventory(0)
+  const unrouted = counts(0)
+  const db = database()
+  const groups = db
+    .prepare(`SELECT e.lure,coalesce(e.lure_id,e.lure) AS instance,e.lure_name AS name,
+    count(*) AS requests,min(e.timestamp) AS first,max(e.timestamp) AS last
+    FROM events e WHERE ${recorded} AND ${visible} ${address ? 'AND e.source=?' : ''}
+    GROUP BY e.lure,coalesce(e.lure_id,e.lure)`)
+    .all(...(address ? [address] : []))
+  let events = 0
+  let from: string | null = null
+  let until: string | null = null
+  for (const group of groups) {
+    const n = Number(group.requests)
+    events += n
+    if (!from || String(group.first) < from) from = String(group.first)
+    if (!until || String(group.last) > until) until = String(group.last)
+    if (group.lure === 'unmatched') unrouted.requests += n
+    else {
+      const lure = lures.find((l) => l.id === group.instance)
+      if (lure) lure.requests += n
+      else
+        lures.push({
+          id: String(group.instance),
+          kind: group.lure === 'agent' ? 'http' : group.lure === 'openai' ? 'openai' : 'mcp',
+          name: `${group.name ?? group.instance} (deleted)`,
+          enabled: false,
+          deleted: true,
+          path: '',
+          ...counts(0),
+          requests: n,
+        })
+    }
+  }
+  return { range: { from, until }, stats: { events }, lures, unrouted }
 }
 
 function tail(end: string) {

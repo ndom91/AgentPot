@@ -28,8 +28,17 @@ export async function tagServerError(error: unknown) {
   } catch {}
   logConsoleError(id, request, error)
   const original = error instanceof Error ? error : new Error(String(error))
-  const tagged = new Error(withErrorId(import.meta.env.DEV ? original.message : 'Internal error', id))
+  const code = sqliteCode(error)
+  const tagged = new Error(withErrorId(import.meta.env.DEV ? `${code}: ${original.message}` : code, id))
   tagged.name = import.meta.env.DEV ? original.name : 'Error'
   tagged.stack = import.meta.env.DEV ? original.stack : undefined
   return tagged
+}
+
+export function sqliteCode(error: unknown) {
+  const { errcode, code } = (error ?? {}) as { errcode?: number; code?: string }
+  if (errcode && (errcode & 255) === 5) return 'SQLITE_BUSY'
+  if (errcode && (errcode & 255) === 6) return 'SQLITE_LOCKED'
+  if (code && /^SQLITE_[A-Z_]+$/.test(code)) return code
+  return code === 'ERR_SQLITE_ERROR' ? 'SQLITE_ERROR' : 'Internal error'
 }

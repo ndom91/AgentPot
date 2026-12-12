@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { EmptyState } from '../components/EmptyState'
 import {
   Actions,
   Copy,
@@ -69,9 +70,11 @@ function Inventory({ data }: { data: Registry }) {
           </p>
         </>
       ) : (
-        <section className="lu-section">
-          <h2>No lures yet</h2>
-          <p>A lure is a decoy endpoint that agents can find and talk to. Pick a template to start.</p>
+        <EmptyState
+          kind="none-yet"
+          title="No lures yet"
+          lead="A lure is a decoy endpoint that agents can find and talk to. Pick a template to start."
+        >
           <div className="lu-cards">
             {(Object.keys(kinds) as Kind[]).map((kind) => (
               <Link className="lu-box" key={kind} to="/lures/new" search={{ kind }}>
@@ -79,8 +82,8 @@ function Inventory({ data }: { data: Registry }) {
               </Link>
             ))}
           </div>
-          <p>Until then the decoy still listens and logs every request as unrouted evidence.</p>
-        </section>
+          {data.live && <p>Until then the decoy still listens and logs every request as unrouted evidence.</p>}
+        </EmptyState>
       )}
       <Personas data={data} />
     </>

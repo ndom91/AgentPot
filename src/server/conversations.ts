@@ -101,15 +101,15 @@ export function advanceConversation(
 
 function sessionList(q: string, lureId?: string) {
   // Match peers after grouping so a source filter never shortens a conversation.
-  const peer = q ? 'min(CASE WHEN instr(lower(source), lower(?)) THEN source END)' : 'NULL'
-  const filter = q ? 'HAVING matchedPeer IS NOT NULL OR instr(lower(correlation), lower(?))' : ''
+  const peer = q ? 'min(CASE WHEN instr(lower(source), lower(?))=1 THEN source END)' : 'NULL'
+  const filter = q ? 'HAVING matchedPeer IS NOT NULL OR (length(?)>=4 AND instr(lower(correlation), lower(?)))' : ''
   return {
     sql: `SELECT lure,correlation,lure_name||CASE WHEN instance IN (SELECT id FROM lures) THEN '' ELSE ' (deleted)' END AS label,case when lure='mcp' then 'mcp-'||min(id) else correlation end as key,
     ${peer} AS matchedPeer, min(source) AS source, count(DISTINCT source) AS sources,
     min(timestamp) AS firstActivity, max(timestamp) AS lastActivity, max(id) AS latestId,count(*) AS messages, ${lifecycle} AS state
     FROM (${sessionEntries}) LEFT JOIN conversations ON lure='agent' AND correlation=conversation_id
     ${lureId ? 'WHERE instance=?' : ''} GROUP BY lure,instance,correlation ${filter}`,
-    args: [...(q ? [q] : []), Date.now(), ...(lureId ? [lureId] : []), ...(q ? [q] : [])],
+    args: [...(q ? [q] : []), Date.now(), ...(lureId ? [lureId] : []), ...(q ? [q, q] : [])],
   }
 }
 const ordering = 'ORDER BY lastActivity DESC, latestId DESC'
