@@ -3,7 +3,16 @@ import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
 import { enabledLures } from '../lib/lures'
 import { readAuthState } from './auth-guard.server'
 import { database, sessionMessages } from './database'
-import { countEvents, getRetentionPolicy } from './events.mjs'
+import { countEvents, getRetentionPolicy, listenerStatus } from './events.mjs'
+
+export function listenerSnapshot() {
+  const instance = process.env.AGENTPOT_INSTANCE
+  return {
+    now: Date.now(),
+    operator: process.env.AGENTPOT_OPERATOR_ADDRESS ?? null,
+    decoy: instance ? listenerStatus(instance) : null,
+  }
+}
 
 export function sidebarStats() {
   const counts = database()
@@ -32,6 +41,7 @@ export async function operatorPage(next: string) {
   const user = await requireOperator(next)
   return {
     limitsOpen: getCookie('agentpot-limits') === 'open',
+    initialListener: listenerSnapshot(),
     username: user.username ?? user.name,
     eventCount: countEvents(),
     policy: getRetentionPolicy(),

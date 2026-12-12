@@ -1,0 +1,109 @@
+import { useIsFetching } from '@tanstack/react-query'
+import { Outlet, useRouterState } from '@tanstack/react-router'
+import { Suspense, useEffect, useState } from 'react'
+
+export function useDelayed(active: boolean) {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (!active) {
+      setVisible(false)
+      return
+    }
+    const timer = setTimeout(() => setVisible(true), 150)
+    return () => clearTimeout(timer)
+  }, [active])
+  return active && visible
+}
+
+const pages = {
+  '/': 'Overview',
+  '/events': 'Events',
+  '/sessions': 'Sessions',
+  '/lures': 'Lures',
+  '/evaluation': 'Evaluation',
+  '/retention': 'Retention',
+}
+
+export function SkeletonRows({ count = 5 }: { count?: number }) {
+  return (
+    <div className="skeleton-rows" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholder positions never reorder
+        <div key={i}>
+          <i />
+          <i />
+          <i />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function PageSkeleton({ path }: { path: string }) {
+  const title = pages[path as keyof typeof pages]
+  return (
+    <div className="page-skeleton" role="status">
+      <div className="toolbar">
+        <h1>{title}</h1>
+        <span className="sr-only"> Loading…</span>
+      </div>
+      <div aria-hidden="true">
+        {path === '/' ? (
+          <>
+            <div className="overview-grid metrics">
+              {['Events', 'Sessions', 'Visitor inputs', 'Rejected requests'].map((label) => (
+                <div key={label}>
+                  {label}
+                  <i />
+                  <i />
+                </div>
+              ))}
+            </div>
+            <div className="skeleton-chart" />
+            <div className="overview-tables">
+              <SkeletonRows />
+              <SkeletonRows />
+            </div>
+          </>
+        ) : path === '/events' || path === '/sessions' ? (
+          <>
+            <div className="skeleton-filters">
+              <i />
+            </div>
+            <SkeletonRows count={12} />
+          </>
+        ) : (
+          <div className="skeleton-report">
+            <SkeletonRows count={3} />
+            <SkeletonRows count={3} />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function Workspace() {
+  const current = useRouterState({ select: (s) => s.resolvedLocation?.pathname })
+  const target = useRouterState({ select: (s) => s.location.pathname })
+  const pending = useRouterState({ select: (s) => s.isLoading })
+  const fetching = useIsFetching({ predicate: (q) => !['shell', 'listener'].includes(String(q.queryKey[0])) })
+  const switching = useDelayed(pending && !!current && current !== target && Object.hasOwn(pages, target))
+  const updating = useDelayed((pending && current === target) || fetching > 0)
+  return (
+    <>
+      {updating && !switching && (
+        <span className="workspace-refresh" role="status">
+          Updating…
+        </span>
+      )}
+      {switching ? (
+        <PageSkeleton path={target} />
+      ) : (
+        <Suspense fallback={<PageSkeleton path={target} />}>
+          <Outlet />
+        </Suspense>
+      )}
+    </>
+  )
+}

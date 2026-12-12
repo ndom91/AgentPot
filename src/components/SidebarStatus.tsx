@@ -7,9 +7,11 @@ import { getListener } from '../server/listener'
 type Listener = Awaited<ReturnType<typeof getListener>>
 const ListenerContext = createContext<Listener>(null)
 
-export function ListenerProvider({ children }: { children: ReactNode }) {
+export function ListenerProvider({ children, initial }: { children: ReactNode; initial: Listener }) {
   const listener = useQuery({
     queryKey: ['listener'],
+    initialData: initial,
+    staleTime: heartbeatInterval,
     queryFn: ({ signal }) => getListener({ signal: AbortSignal.any([signal, AbortSignal.timeout(heartbeatInterval)]) }),
     refetchInterval: heartbeatInterval,
     gcTime: 0,

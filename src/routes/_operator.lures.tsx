@@ -19,6 +19,7 @@ export const Route = createFileRoute('/_operator/lures')({
   head: () => ({ meta: [{ title: 'Lures · AgentPot' }] }),
   gcTime: 0,
   loader: async ({ context }) => {
+    if (import.meta.env.SSR) return
     await context.queryClient.fetchQuery(luresQuery())
   },
   component: Lures,

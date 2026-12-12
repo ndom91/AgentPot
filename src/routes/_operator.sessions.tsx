@@ -53,6 +53,7 @@ export const Route = createFileRoute('/_operator/sessions')({
   loaderDeps: ({ search }) => search,
   gcTime: 0,
   loader: async ({ context, deps }) => {
+    if (import.meta.env.SSR) return
     await context.queryClient.fetchQuery(sessionsQuery(deps))
   },
   component: Sessions,

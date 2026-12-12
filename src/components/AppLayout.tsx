@@ -2,6 +2,7 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { version } from '../../package.json'
 import { authClient } from '../lib/auth-client'
+import type { listenerSnapshot } from '../server/page.server'
 import { Capture, DecoySection, ListenerProvider, MobileStatus } from './SidebarStatus'
 
 type Props = {
@@ -85,7 +86,15 @@ function SidebarContent({
   )
 }
 
-export function AppLayout({ children, username, eventCount, policy, stats, limitsOpen }: Props) {
+export function AppLayout({
+  children,
+  username,
+  eventCount,
+  policy,
+  stats,
+  limitsOpen,
+  initialListener,
+}: Props & { initialListener: ReturnType<typeof listenerSnapshot> }) {
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
@@ -127,7 +136,7 @@ export function AppLayout({ children, username, eventCount, policy, stats, limit
     signOut: { pending, error, submit: () => void signOut() },
   }
   return (
-    <ListenerProvider>
+    <ListenerProvider initial={initialListener}>
       <div className="app-shell">
         <aside className="app-sidebar">
           <div className="sidebar-header">

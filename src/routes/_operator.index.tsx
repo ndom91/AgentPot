@@ -45,6 +45,7 @@ export const Route = createFileRoute('/_operator/')({
   loaderDeps: ({ search }) => ({ days: windowDays(search.days) }) as const,
   gcTime: 0,
   loader: async ({ context, deps }) => {
+    if (import.meta.env.SSR) return
     await context.queryClient.fetchQuery(overviewQuery(deps.days))
   },
   component: Overview,

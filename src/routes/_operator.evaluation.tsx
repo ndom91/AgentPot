@@ -22,6 +22,7 @@ export const Route = createFileRoute('/_operator/evaluation')({
   }),
   gcTime: 0,
   loader: async ({ context }) => {
+    if (import.meta.env.SSR) return
     await context.queryClient.fetchQuery(evaluationQuery())
   },
   component: Evaluation,

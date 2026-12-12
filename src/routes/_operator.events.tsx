@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { RequestPane } from '../components/RequestPane'
 import { RequestTable } from '../components/RequestTable'
+import { SkeletonRows, useDelayed } from '../components/Workspace'
 import { lureName, lureNames } from '../lib/event-search'
 import {
   keySelection,
@@ -62,6 +63,7 @@ export const Route = createFileRoute('/_operator/events')({
   gcTime: 0,
   shouldReload: false,
   loader: async ({ context, deps, location }) => {
+    if (import.meta.env.SSR) return
     await context.queryClient.fetchInfiniteQuery(listQuery(deps, normalizeRequests(location.search).pages))
   },
   component: Events,
@@ -71,7 +73,7 @@ function Events() {
   const navigate = Route.useNavigate()
   const search = Route.useSearch()
   const filters = Route.useLoaderDeps()
-  const list = useSuspenseInfiniteQuery(listQuery(filters))
+  const list = useSuspenseInfiniteQuery(listQuery(filters, search.pages))
   const data = list.data.pages[0]
   const { eventCount, count, rawCount, same } = data
   const rows = useMemo(() => list.data.pages.flatMap((page) => page.rows), [list.data.pages])
@@ -85,6 +87,8 @@ function Events() {
     refetchOnWindowFocus: false,
   })
   const selected = inspecting ? detail.data : null
+  const showDetailSkeleton = useDelayed(inspecting && detail.isPending)
+  const showOlderSkeleton = useDelayed(list.isFetchingNextPage)
   const selectedKey = inspecting ? (selected?.key ?? search.request) : (highlight ?? search.request)
   const { lure, method, status, q, window: period } = search
   const change = (patch: RequestSearch) => {
@@ -265,6 +269,7 @@ function Events() {
           ) : (
             <RequestTable rows={rows} days={data.days} same={same} lure={lure} selected={selectedKey} choose={choose} />
           )}
+          {showOlderSkeleton && <SkeletonRows count={3} />}
           {list.hasNextPage && (
             <button
               type="button"
@@ -290,7 +295,11 @@ function Events() {
         {selected && <RequestPane key={selected.key} row={selected} close={() => choose()} />}
         {inspecting && detail.isPending && (
           <aside className="request-pane" aria-label="Request detail" aria-busy="true">
-            Loading request…
+            <span className="sr-only">Loading request…</span>
+            <button type="button" className="button button-secondary" onClick={() => choose()}>
+              Close
+            </button>
+            {showDetailSkeleton && <SkeletonRows count={8} />}
           </aside>
         )}
       </div>
