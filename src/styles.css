@@ -95,9 +95,25 @@ button {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) transparent;
+}
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--accent);
+  }
+}
 ::selection {
   color: var(--accent-ink);
-  background: var(--accent);
+  background-color: var(--accent);
 }
 a {
   color: var(--accent-text);
