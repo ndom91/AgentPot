@@ -596,19 +596,43 @@
   border-bottom: 1px solid var(--line-200);
 }
 .lu-param {
-  grid-template-columns: 1fr 88px 50px 1.2fr 0.85fr 20px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) 100px 64px minmax(0, 2fr) 100px 40px;
+  gap: 0 12px;
+  padding-top: 0;
+  align-items: stretch;
+}
+.lu-param > * {
+  margin-top: 12px;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
 }
 .lu-param label {
   font: 11px / 16px var(--font-sans);
   color: var(--fg-400);
 }
-.lu-param input[type="checkbox"] {
-  display: block;
-  margin-top: 16px;
+.lu-param > label > :where(span) {
+  margin-bottom: 6px;
 }
-.lu-param button {
-  margin-top: 28px;
+.lu-param select {
+  margin-top: 0;
+}
+.lu-required {
+  justify-items: center;
+  cursor: pointer;
+}
+.lu-param-action button {
+  grid-row: 2;
+  height: 40px;
+  width: 40px;
+  justify-self: center;
+  font-size: 16px;
+  color: var(--fg-400);
+}
+.lu-param-action button:where(:hover) {
+  color: var(--danger);
 }
 .lu-step {
   grid-template-columns: 16px 42px 21% 1fr 78px;

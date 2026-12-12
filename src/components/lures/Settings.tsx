@@ -529,15 +529,15 @@ function ToolEditor({
           <div key={k} className="lu-param">
             <Field mono field={`${k}.name`} label="Parameter" value={p.name} change={(name) => change({ name })} />
             <label>
-              Type
+              <span>Type</span>
               <select value={p.type} onChange={(e) => change({ type: e.target.value as typeof p.type })}>
                 {['string', 'number', 'boolean', 'enum'].map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>
             </label>
-            <label>
-              Required
+            <label className="lu-required">
+              <span>Required</span>
               <input type="checkbox" checked={p.required} onChange={() => change({ required: !p.required })} />
             </label>
             <Field
@@ -558,13 +558,15 @@ function ToolEditor({
             ) : (
               <span />
             )}
-            <button
-              type="button"
-              aria-label="Remove parameter"
-              onClick={() => edit({ params: t.params.filter((_, j) => j !== i) })}
-            >
-              ×
-            </button>
+            <div className="lu-param-action">
+              <button
+                type="button"
+                aria-label={`Remove parameter ${p.name || i + 1}`}
+                onClick={() => edit({ params: t.params.filter((_, j) => j !== i) })}
+              >
+                ×
+              </button>
+            </div>
           </div>
         )
       })}
