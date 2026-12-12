@@ -393,6 +393,9 @@ input {
   color: var(--fg-200);
   text-decoration: none;
 }
+.session-table tbody th a {
+  color: var(--accent-text);
+}
 .event-table tbody a:hover {
   color: var(--accent-text);
   text-decoration: underline;
@@ -411,6 +414,23 @@ input {
 }
 .sessions {
   container-type: inline-size;
+  padding-bottom: 20px;
+}
+.session-history {
+  padding: 20px var(--space-5) 0;
+  max-width: 860px;
+  overflow-wrap: anywhere;
+}
+.session-history code {
+  font: 400 12px / 17px var(--font-mono);
+}
+.session-history li {
+  border-top: 1px solid var(--line-200);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+:where(.session-history) .section-title {
+  margin-bottom: 6px;
 }
 .session-table tbody th,
 .session-table tbody td {

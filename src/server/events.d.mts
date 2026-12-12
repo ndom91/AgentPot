@@ -32,6 +32,13 @@ export type HttpSession = {
   messages: number
 }
 export function querySessions(options?: { page?: number }): { sessions: HttpSession[]; hasMore: boolean }
+export function queryConversation(
+  correlation: string,
+  page?: number,
+): {
+  messages: (EventEvidence & { source: string })[]
+  hasMore: boolean
+}
 export function queryEvents(options?: {
   lure?: string | null
   before?: number | null

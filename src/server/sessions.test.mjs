@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, it } from 'vitest'
-import { deleteEvents, getDeletionSnapshot, querySessions, recordEvent } from './events.mjs'
+import { deleteEvents, getDeletionSnapshot, queryConversation, querySessions, recordEvent } from './events.mjs'
 
 beforeAll(() => {
   process.env.AGENTPOT_DB = join(mkdtempSync(join(tmpdir(), 'agentpot-sessions-')), 'events.sqlite')
@@ -39,4 +39,24 @@ it('pages by most recent activity with a deterministic tie breaker', () => {
   const last = querySessions({ page: 2 })
   expect(last.sessions.map((row) => row.correlation)).toEqual(['thread-1'])
   expect(last.hasMore).toBe(false)
+})
+
+it('reads chronological history across Events pages without leaking unrelated evidence', () => {
+  for (let i = 0; i < 51; i++) {
+    message('thread', `peer-${i}`, { evidence: { visitor_message: `turn-${i}` } })
+    message('other')
+  }
+  message('thread', 'unrelated', { lure: 'openai', operation: 'chat_completion' })
+  const first = queryConversation('thread')
+  const second = queryConversation('thread', 2)
+  expect(first.hasMore).toBe(true)
+  expect(second.hasMore).toBe(false)
+  const messages = [...first.messages, ...second.messages]
+  expect(messages.map((row) => JSON.parse(row.evidence).visitor_message)).toEqual(
+    Array.from({ length: 51 }, (_, index) => `turn-${index}`),
+  )
+  expect(second.messages[0].source).toBe('peer-50')
+  deleteEvents(first.messages[0].id)
+  expect(queryConversation('thread').messages).toEqual([])
+  expect(queryConversation('other').messages[0].capture_status).toBe('metadata-only')
 })

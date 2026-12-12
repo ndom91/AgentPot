@@ -161,6 +161,21 @@ export function querySessions({ page = 1 } = {}) {
   return { sessions: sessions.slice(0, sessionPageSize), hasMore: sessions.length > sessionPageSize }
 }
 
+export function queryConversation(correlation, page = 1) {
+  // Sort just the IDs and timestamps before loading the requested page of evidence.
+  const messages = database()
+    .prepare(
+      `WITH history AS (
+        SELECT id FROM events WHERE ${sessionMessages} AND correlation = ?
+        ORDER BY timestamp, id LIMIT ? OFFSET ?
+      )
+      SELECT id, timestamp, source, lure, capture_status, evidence FROM events
+      WHERE id IN (SELECT id FROM history) ORDER BY timestamp, id`,
+    )
+    .all(correlation, sessionPageSize + 1, (page - 1) * sessionPageSize)
+  return { messages: messages.slice(0, sessionPageSize), hasMore: messages.length > sessionPageSize }
+}
+
 export function queryEvents({ lure = null, before = null, after = null, event = null } = {}) {
   const store = database()
   const limit = 50

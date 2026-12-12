@@ -99,8 +99,11 @@ Above 100 events, type the count to confirm. If events change before deletion,
 review the refreshed count and confirm again. Capture continues after deletion.
 
 The Events list filters and pages across the retained store. Captured evidence
-is loaded when a row is opened. Conversation details currently show related
-events on the selected page only.
+is loaded when a row is opened. The Events pane previews related messages on
+the current page. Sessions groups retained HTTP agent messages by conversation
+ID and shows their history oldest first, 50 messages at a time. Activity times
+and counts reflect retained messages only. MCP requests and OpenAI completions
+remain in Events.
 
 Both listeners bind to loopback. Loopback is not a substitute for authentication
 or isolation. Run only on a
