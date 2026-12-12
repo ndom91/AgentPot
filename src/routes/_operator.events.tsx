@@ -129,11 +129,11 @@ function Events() {
       const target = e.target as HTMLElement
       if (target.closest('input,select,textarea,[contenteditable]')) return
       if (e.key === 'Enter' && target.closest('button,a,summary')) return
-      const next = keySelection(
-        e.key,
-        rows.findIndex((r) => r.key === selectedKey),
-        rows.length,
-      )
+      const focused = target.closest<HTMLTableRowElement>('.request-row')
+      const index = focused
+        ? rows.findIndex((r) => r.key === focused.dataset.request)
+        : rows.findIndex((r) => r.key === selectedKey)
+      const next = keySelection(e.key, index, rows.length)
       if (next === undefined) return
       e.preventDefault()
       if (next === 'close' && (selectedKey || inspecting)) choose()

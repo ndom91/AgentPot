@@ -45,6 +45,7 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
   const end = virtual.getTotalSize() - (chunks.at(-1)?.end ?? 0)
   const index = useMemo(() => (selected ? rows.findIndex((row) => row.key === selected) : -1), [rows, selected])
   const visible = chunks.some((chunk) => chunk.index === Math.floor(index / chunkSize))
+  const tabIndexRow = visible ? index : (chunks[0]?.index ?? 0) * chunkSize
   const lastSelection = useRef<string>(undefined)
   useEffect(() => {
     if (!selected || index < 0) {
@@ -65,8 +66,8 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
   const labels = { peer: 'Peer', route: 'Route', session: 'MCP session' }
   const columns: [string, number][] = [
     ['Time (UTC)', 12],
-    ['Since prev.', 7],
-    [lure === 'mcp' ? 'JSON-RPC method' : 'Method', 22],
+    ['Since prev.', 9],
+    [lure === 'mcp' ? 'JSON-RPC method' : 'Method', 20],
     ['Result', lure ? 30 : 21],
     ['Status', 7],
     ['In', 7],
@@ -136,6 +137,7 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
                   )}
                   <Row
                     row={row}
+                    tabbable={from + i === tabIndexRow}
                     current={row.key === selected ? current : null}
                     choose={choose}
                     extra={extra}
@@ -158,12 +160,14 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
 
 const Row = memo(function Row({
   row,
+  tabbable,
   current,
   choose,
   extra,
   lure,
 }: Pick<Props, 'choose' | 'lure'> & {
   row: RequestRow
+  tabbable: boolean
   current: Ref<HTMLTableRowElement>
   extra: (keyof Props['same'])[]
 }) {
@@ -177,23 +181,22 @@ const Row = memo(function Row({
           ? 'warning'
           : 'muted'
   return (
-    <tr className="request-row" aria-current={!!current} ref={current} onClick={() => choose(row.key)}>
+    <tr
+      className="request-row"
+      data-request={row.key}
+      aria-current={!!current}
+      ref={current}
+      onClick={() => choose(row.key)}
+    >
       <td>
-        <time dateTime={row.timestamp}>{row.timestamp.slice(11, 23)}</time>
+        <button type="button" tabIndex={tabbable ? 0 : -1} aria-label={`Inspect ${row.method} at ${row.timestamp}`}>
+          <time dateTime={row.timestamp}>{row.timestamp.slice(11, 23)}</time>
+        </button>
       </td>
       <td className="muted">{row.since === null ? '—' : `+${row.since} ms`}</td>
       {!lure && <td title={lureName(row.lure)}>{lureName(row.lure)}</td>}
-      <th scope="row">
-        <button
-          type="button"
-          title={row.method}
-          onClick={(e) => {
-            e.stopPropagation()
-            choose(row.key)
-          }}
-        >
-          {row.method}
-        </button>
+      <th scope="row" title={row.method}>
+        {row.method}
       </th>
       <td className="request-result">
         <bdi>{row.result}</bdi>
