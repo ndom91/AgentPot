@@ -417,6 +417,31 @@ input {
   container-type: inline-size;
   padding-bottom: 20px;
 }
+.session-search {
+  display: flex;
+  gap: 8px;
+}
+.session-search input {
+  min-width: 0;
+  width: 260px;
+}
+@container (max-width: 680px) {
+  .sessions .toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .session-search {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .session-search input {
+    flex: 1 1 120px;
+  }
+  .session-search > * {
+    min-height: 44px;
+  }
+}
 .session-history {
   padding: 20px var(--space-5) 0;
   max-width: 860px;

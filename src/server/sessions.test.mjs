@@ -64,6 +64,18 @@ it('pages by most recent activity with a deterministic tie breaker', () => {
   expect(last.hasMore).toBe(false)
 })
 
+it('matches literal ID and address fragments without dropping messages from other peers', () => {
+  message('abc-123', '127.0.0.1')
+  message('abc-123', '2001:db8::1')
+  message('other', '127.0.0.1', { evidence: { visitor_message: 'abc-123' } })
+  expect(querySessions({ q: 'BC-1' }).sessions.map((row) => row.correlation)).toEqual(['abc-123'])
+  expect(querySessions({ q: 'DB8:' }).sessions).toMatchObject([
+    { correlation: 'abc-123', sources: 2, messages: 2, matchedPeer: '2001:db8::1' },
+  ])
+  expect(querySessions({ q: '%' }).sessions).toEqual([])
+  expect(querySessions({ q: "' OR 1=1 --" }).sessions).toEqual([])
+})
+
 it('reads chronological history across Events pages without leaking unrelated evidence', () => {
   for (let i = 0; i < 51; i++) {
     message('thread', `peer-${i}`, { evidence: { visitor_message: `turn-${i}` } })

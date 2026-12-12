@@ -25,13 +25,14 @@ export type DeletionSnapshot = { count: number; lastIssuedId: number }
 export function listEvents(): Event[]
 export type HttpSession = {
   correlation: string
+  matchedPeer: string | null
   source: string
   sources: number
   firstActivity: string
   lastActivity: string
   messages: number
 }
-export function querySessions(options?: { page?: number }): { sessions: HttpSession[]; hasMore: boolean }
+export function querySessions(options?: { page?: number; q?: string }): { sessions: HttpSession[]; hasMore: boolean }
 export function queryConversation(
   correlation: string,
   page?: number,

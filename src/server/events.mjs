@@ -150,15 +150,18 @@ export function listEvents() {
 const sessionMessages = `lure = 'agent' AND operation = 'message' AND correlation <> ''`
 const sessionPageSize = 50
 
-export function querySessions({ page = 1 } = {}) {
+export function querySessions({ page = 1, q = '' } = {}) {
+  // Match peers after grouping so a source filter never shortens a conversation.
+  const peer = q ? 'min(CASE WHEN instr(lower(source), lower(?)) THEN source END)' : 'NULL'
+  const filter = q ? 'HAVING matchedPeer IS NOT NULL OR instr(lower(correlation), lower(?))' : ''
   const sessions = database()
     .prepare(
-      `SELECT correlation, min(source) AS source, count(DISTINCT source) AS sources,
+      `SELECT correlation, ${peer} AS matchedPeer, min(source) AS source, count(DISTINCT source) AS sources,
         min(timestamp) AS firstActivity, max(timestamp) AS lastActivity, count(*) AS messages
       FROM events WHERE ${sessionMessages}
-      GROUP BY correlation ORDER BY lastActivity DESC, max(id) DESC LIMIT ? OFFSET ?`,
+      GROUP BY correlation ${filter} ORDER BY lastActivity DESC, max(id) DESC LIMIT ? OFFSET ?`,
     )
-    .all(sessionPageSize + 1, (page - 1) * sessionPageSize)
+    .all(...(q ? [q, q] : []), sessionPageSize + 1, (page - 1) * sessionPageSize)
   return { sessions: sessions.slice(0, sessionPageSize), hasMore: sessions.length > sessionPageSize }
 }
 

@@ -4,7 +4,8 @@ import { AppLayout } from '../components/AppLayout'
 import { Evidence, formatTime } from '../components/Evidence'
 import type { queryConversation, querySessions } from '../server/events.mjs'
 
-type SessionSearch = { page?: number; conversation?: string; historyPage?: number }
+type SessionSearch = { page?: number; conversation?: string; historyPage?: number; q?: string }
+const searchLimit = 128
 
 function pageNumber(page: unknown) {
   return typeof page === 'number' && Number.isInteger(page) && page > 1 && page <= 10000 ? page : undefined
@@ -12,9 +13,10 @@ function pageNumber(page: unknown) {
 
 function sessionSearch(input: Record<string, unknown>): SessionSearch {
   const { conversation } = input
-  const page = pageNumber(input.page)
-  if (typeof conversation !== 'string' || !conversation || conversation.length > 128) return { page }
-  return { page, conversation, historyPage: pageNumber(input.historyPage) }
+  const q = typeof input.q === 'string' ? input.q.trim().slice(0, searchLimit) || undefined : undefined
+  const list = { page: pageNumber(input.page), q }
+  if (typeof conversation !== 'string' || !conversation || conversation.length > 128) return list
+  return { ...list, conversation, historyPage: pageNumber(input.historyPage) }
 }
 
 const getSessions = createServerFn({ method: 'GET' })
@@ -82,7 +84,12 @@ function Conversation({
           <h1 id="sessions-title">HTTP conversation</h1>
           <span className="toolbar-count">Page {historyPage} · Oldest first</span>
         </div>
-        <Link className="button button-secondary" to="/sessions" search={{ page: search.page }} preload={false}>
+        <Link
+          className="button button-secondary"
+          to="/sessions"
+          search={{ page: search.page, q: search.q }}
+          preload={false}
+        >
           Back to sessions
         </Link>
       </header>
@@ -138,7 +145,8 @@ function Conversation({
 
 function SessionList({ sessions, hasMore }: ReturnType<typeof querySessions>) {
   const search = Route.useSearch()
-  const { page = 1 } = search
+  const navigate = Route.useNavigate()
+  const { page = 1, q } = search
   return (
     <>
       <header className="toolbar">
@@ -146,15 +154,47 @@ function SessionList({ sessions, hasMore }: ReturnType<typeof querySessions>) {
           <h1 id="sessions-title">Sessions</h1>
           <span className="toolbar-count">HTTP agent · {sessions.length} shown</span>
         </div>
+        <form
+          className="session-search"
+          aria-label="Search sessions"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const value = new FormData(event.currentTarget).get('q')
+            void navigate({ search: { q: String(value ?? '').trim() || undefined } })
+          }}
+        >
+          <input
+            key={q ?? ''}
+            type="search"
+            name="q"
+            defaultValue={q}
+            maxLength={searchLimit}
+            aria-label="Conversation ID or source address"
+            placeholder="Conversation ID or source address"
+          />
+          <button type="submit" className="button button-secondary">
+            Search
+          </button>
+          {q && (
+            <Link className="button button-ghost" to="/sessions" preload={false} search={{}}>
+              Clear
+            </Link>
+          )}
+        </form>
       </header>
       {!sessions.length ? (
         <div className="empty-state">
           {page > 1 ? (
             <>
               <h2>No sessions on this page</h2>
-              <Link to="/sessions" search={{}}>
+              <Link to="/sessions" search={{ q }}>
                 Return to latest sessions
               </Link>
+            </>
+          ) : q ? (
+            <>
+              <h2>No matching sessions</h2>
+              <p>Try a different conversation ID or source address.</p>
             </>
           ) : (
             <>
@@ -183,7 +223,7 @@ function SessionList({ sessions, hasMore }: ReturnType<typeof querySessions>) {
                   </Link>
                 </th>
                 <td data-label="Peer">
-                  {row.source}
+                  {row.matchedPeer ?? row.source}
                   {row.sources > 1 && ` + ${row.sources - 1} more`}
                 </td>
                 <td data-label="First">{formatTime(row.firstActivity)}</td>
@@ -197,12 +237,12 @@ function SessionList({ sessions, hasMore }: ReturnType<typeof querySessions>) {
       {sessions.length > 0 && (page > 1 || hasMore) && (
         <nav className="pagination" aria-label="Session pages">
           {page > 1 && (
-            <Link className="button button-secondary" to="/sessions" search={{ page: page - 1 }}>
+            <Link className="button button-secondary" to="/sessions" search={{ page: page - 1, q }}>
               Newer sessions
             </Link>
           )}
           {hasMore && (
-            <Link className="button button-secondary" to="/sessions" search={{ page: page + 1 }}>
+            <Link className="button button-secondary" to="/sessions" search={{ page: page + 1, q }}>
               Older sessions
             </Link>
           )}

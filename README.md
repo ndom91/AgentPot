@@ -103,7 +103,9 @@ is loaded when a row is opened. The Events pane previews related messages on
 the current page. Sessions groups retained HTTP agent messages by conversation
 ID and shows their history oldest first, 50 messages at a time. Activity times
 and counts reflect retained messages only. MCP requests and OpenAI completions
-remain in Events.
+remain in Events. Search Sessions by all or part of a conversation ID or peer
+address. Matching any peer returns the full session. Message events and their
+associated HTTP requests link directly to the retained conversation.
 
 Both listeners bind to loopback. Loopback is not a substitute for authentication
 or isolation. Run only on a
