@@ -1,6 +1,6 @@
-import { closeSync, mkdirSync, openSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { preparePrivateDatabase } from './private-db.ts'
 import { migrateRetention } from './retention-store.ts'
 
 export const baseColumns = `id, timestamp, lure, operation, source, correlation, detail, capture_status,
@@ -15,10 +15,7 @@ export function database() {
   }
   const path =
     process.env.AGENTPOT_DB === ':memory:' ? ':memory:' : resolve(process.env.AGENTPOT_DB || './data/events.sqlite')
-  if (path !== ':memory:') {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-    closeSync(openSync(path, 'a', 0o600))
-  }
+  preparePrivateDatabase(path)
   const store = new DatabaseSync(path)
   try {
     store.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')

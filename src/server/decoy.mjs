@@ -9,7 +9,8 @@ import { advanceConversation } from './conversations.ts'
 import { cleanupEvents, heartbeat, listenerStopped, recordEvent } from './events.mjs'
 
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
-const host = '127.0.0.1'
+// Cookies are scoped by hostname, not port. Keep the console on IPv4 loopback.
+const host = '::1'
 const { maxBody } = limits
 const { model, checks, reply: defaultReply } = lures.openai
 const { tool } = lures.mcp
@@ -361,7 +362,7 @@ export function createDecoyServer() {
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const server = createDecoyServer()
   server.listen(port, host, () => {
-    const address = `${host}:${server.address().port}`
+    const address = `[${host}]:${server.address().port}`
     console.log(`Decoy listening on http://${address}`)
     const instance = process.env.AGENTPOT_INSTANCE ?? ''
     const publish = () => {

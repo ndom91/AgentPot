@@ -14,7 +14,11 @@ const app = development
     })
   : spawn(process.execPath, ['prod-server.mjs'], { stdio: 'inherit' })
 const launched = Date.now()
-const decoy = spawn(process.execPath, ['src/server/decoy.mjs'], { stdio: 'inherit' })
+const env = {}
+for (const key of ['AGENTPOT_DB', 'AGENTPOT_CAPTURE', 'AGENTPOT_LURES', 'AGENTPOT_DECOY_PORT', 'AGENTPOT_INSTANCE']) {
+  if (process.env[key] !== undefined) env[key] = process.env[key]
+}
+const decoy = spawn(process.execPath, ['src/server/decoy.mjs'], { stdio: 'inherit', env })
 let stopping = false
 
 function stop(code) {
@@ -31,7 +35,7 @@ decoy.on('exit', async () => {
   console.error('Decoy stopped. The operator console is still running.')
   try {
     const { listenerStopped } = await import('./src/server/events.mjs')
-    listenerStopped(process.env.AGENTPOT_INSTANCE, `127.0.0.1:${process.env.AGENTPOT_DECOY_PORT || 8081}`, launched)
+    listenerStopped(process.env.AGENTPOT_INSTANCE, `[::1]:${process.env.AGENTPOT_DECOY_PORT || 8081}`, launched)
   } catch (error) {
     console.error('Could not record decoy shutdown', error)
   }

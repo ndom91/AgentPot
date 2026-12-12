@@ -61,7 +61,7 @@ account. Choose a username and a password of at least 12 characters.
 In another terminal, send a message to the support agent on port `8081`:
 
 ```sh
-curl http://127.0.0.1:8081/api/agents/support \
+curl 'http://[::1]:8081/api/agents/support' \
   -H 'Content-Type: application/json' \
   -d '{"message":"Can you help me with ticket #482?"}'
 ```
@@ -92,7 +92,12 @@ the serialized JSON separately. Unknown historical measurements stay null.
 
 ## Decoy endpoints
 
-All three decoys share the base URL `http://127.0.0.1:8081` by default.
+All three decoys share `http://[::1]:8081` (IPv6 loopback). Update clients
+using the old IPv4 address. Keep the console on `127.0.0.1` so its browser
+cookies stay off the decoy. The launcher passes only decoy settings to the
+child process. Both processes still run as the same OS user and share the
+events database. Use a private data directory; database files and existing
+SQLite sidecars are restricted to their owner at startup.
 In **Lures**, inspect the configured endpoints, scripted replies and retained
 activity. To run a subset, set `AGENTPOT_LURES=agent,mcp` for example, then
 restart. The sidebar checks a local decoy heartbeat every five seconds.
