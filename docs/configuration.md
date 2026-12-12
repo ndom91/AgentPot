@@ -1,5 +1,7 @@
 # Configuration and accounts
 
+These settings describe the local launcher. For a VPS, use the [Docker Compose deployment guide](./deployment.md).
+
 [Back to AgentPot](../README.md) · [Quickstart](../README.md#quickstart)
 
 The launcher reads `.env` in the repository root. Start with [`.env.example`](../.env.example), keep it private, and restart AgentPot after changing environment variables. Edits in the **Lures** and **Retention** screens take effect without a restart.

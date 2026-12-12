@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
+// The combined local launcher must never bind the console to all interfaces.
+delete process.env.AGENTPOT_CONTAINER
 
 const development = process.argv[2] === 'dev'
 const operatorPort = development ? 5173 : Number.parseInt(process.env.PORT || '3000', 10)

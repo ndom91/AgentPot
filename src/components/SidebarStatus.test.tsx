@@ -48,7 +48,7 @@ it('warns only above 80% of the event cap', () => {
 it('shows the body limit only in Limits and keeps times out of the status announcement', () => {
   const html = renderToStaticMarkup(
     <>
-      <Decoy listener={{ now, decoy, operator: '127.0.0.1:5173' }} />
+      <Decoy listener={{ now, decoy, operator: '127.0.0.1:5173', proxied: false }} />
       <Capture eventCount={80} policy={policy} />
     </>,
   )

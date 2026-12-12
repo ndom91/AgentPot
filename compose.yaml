@@ -1,5 +1,6 @@
 x-service: &service
   image: agentpot:local
+  pull_policy: never
   restart: unless-stopped
   init: true
   user: "1000:1000"
@@ -30,7 +31,7 @@ services:
     command: ["node", "src/server/decoy.mjs"]
     environment:
       <<: *settings
-      AGENTPOT_PROXY_IP: 172.30.81.1
+      AGENTPOT_PROXY_IP: ${AGENTPOT_PROXY_IP:-172.30.81.1}
     volumes: [events:/events]
     networks:
       edge:

@@ -8,6 +8,7 @@ export function listenerSnapshot() {
   const instance = process.env.AGENTPOT_INSTANCE
   return {
     now: Date.now(),
+    proxied: process.env.AGENTPOT_CONTAINER === '1',
     operator: process.env.AGENTPOT_OPERATOR_ADDRESS ?? null,
     decoy: instance ? listenerStatus(instance) : null,
   }

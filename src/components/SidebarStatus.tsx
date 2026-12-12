@@ -109,6 +109,7 @@ export function Decoy({ listener, initialOpen }: { listener: Listener; initialOp
 }
 
 function Limits({ started, initialOpen = false }: { started?: number; initialOpen?: boolean }) {
+  const proxied = useContext(ListenerContext)?.proxied
   const [open, setOpen] = useState(initialOpen)
   const body = `${limits.maxBody / 1024} KiB`
   const timeout = `${limits.requestTimeout / 1000} s`
@@ -141,6 +142,12 @@ function Limits({ started, initialOpen = false }: { started?: number; initialOpe
           <dd>{limits.maxConnections} max</dd>
           <dt>Rate</dt>
           <dd className="rate-value">{limits.requestsPerMinute}/min per peer</dd>
+          {proxied && (
+            <>
+              <dt>All traffic</dt>
+              <dd>{limits.globalRequestsPerMinute}/min</dd>
+            </>
+          )}
           <dt>Header timeout</dt>
           <dd>{limits.headersTimeout / 1000} s</dd>
           <dt>Request timeout</dt>
@@ -170,6 +177,7 @@ export function Capture({
   policy: { days: number; maxEvents: number; content: boolean }
 }) {
   const share = Math.min(1, eventCount / policy.maxEvents)
+  const listener = useContext(ListenerContext)
   return (
     <section className="sidebar-section" aria-label="Capture">
       <h2>Capture</h2>
@@ -196,7 +204,7 @@ export function Capture({
         </dd>
       </dl>
       <ul className="capture-notes">
-        <li>Forwarded headers ignored</li>
+        {listener && <li>{listener.proxied ? 'Peer IP from trusted proxy' : 'Forwarded headers ignored'}</li>}
         <li>{policy.content ? 'Free text is not scanned for secrets' : 'Metadata only'}</li>
       </ul>
     </section>

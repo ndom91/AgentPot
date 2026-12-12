@@ -33,7 +33,8 @@ By default, AgentPot writes visitor messages, selected model prompts, MCP tool a
 
 ## Interpret the evidence
 
-- The peer address comes from the connection. AgentPot ignores forwarded headers.
+- Local mode uses the connection address. [Compose](./deployment.md) accepts one `X-Real-IP` from the configured proxy. Neither mode stores forwarding headers or uses `X-Forwarded-For` to identify a peer.
+- Compose limits the whole decoy to 600 requests per minute across all hosts. Requests over that limit return `429` without writing events.
 - AgentPot records a request when the response finishes or the connection closes. A finished response means the operating system accepted it, not that the client received it. Parser errors that never reach the request handler don't appear in Events.
 - The decoy accepts 120 requests per source per minute. It records only the first `429` rejection per source per window. Later retries and requests rejected because the source table is full do not add events.
 - Body sizes measure payload bytes. A size may be missing if the body wasn't fully read or the response didn't finish. Unknown historical measurements stay null.

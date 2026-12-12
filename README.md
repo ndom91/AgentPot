@@ -73,6 +73,7 @@ AgentPot starts with three enabled decoys and five preset personas. Open [Lures]
 | Follow a session, export evidence or change retention       | [Events and storage](./docs/evidence.md)                 |
 | Test saved lures or compare how agents behave               | [Evaluation](./docs/evaluation.md)                       |
 | Configure ports, recover an account or run a local build    | [Configuration and development](./docs/configuration.md) |
+| Publish decoys behind nginx, Traefik or Caddy on a VPS      | [Docker Compose deployment](./docs/deployment.md)        |
 
 ## License
 
