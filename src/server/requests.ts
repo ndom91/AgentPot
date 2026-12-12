@@ -113,10 +113,13 @@ function matches(row: RequestRecord, filters: RequestSearch) {
   )
 }
 
-function* scan(filters: RequestSearch, now: number, through: number) {
+function cutoffTime(filters: RequestSearch, now: number) {
   const window = filters.window ?? '24h'
-  const cutoff =
-    window === 'all' ? '' : new Date(now - { '1h': 1, '24h': 24, '7d': 168 }[window] * 3600000).toISOString()
+  return window === 'all' ? '' : new Date(now - { '1h': 1, '24h': 24, '7d': 168 }[window] * 3600000).toISOString()
+}
+
+function* scan(filters: RequestSearch, now: number, through: number) {
+  const cutoff = cutoffTime(filters, now)
   const query = grouped(filters.lure ? 'id<=? AND lure=?' : 'id<=?')
   for (const entry of database()
     .prepare(query)
@@ -139,17 +142,35 @@ function detail(row: RequestRecord) {
 export type RequestDetail = ReturnType<typeof detail>
 export type RequestRow = Omit<RequestRecord, 'facts' | 'events'> & ReturnType<typeof interval>
 
-export function queryRequests(filters: RequestSearch, now = Date.now()) {
-  const through = Number(database().prepare('SELECT max(id) as id FROM events').get()?.id ?? 0)
+export function queryRequestDetail(filters: RequestSearch, now = Date.now()) {
+  const db = database()
+  let key = filters.request
+  if (!key && filters.event) {
+    const event = db.prepare('SELECT request_id FROM events WHERE id=?').get(filters.event)
+    if (!event) return null
+    key = String(event.request_id || `event-${filters.event}`)
+  }
+  if (!key) return null
+  // Use the request index or the legacy row's primary key, never the list scan.
+  const legacyId = /^event-(\d+)$/.exec(key)?.[1]
+  const group = db
+    .prepare(grouped("request_id=? OR (id=? AND nullif(request_id,'') IS NULL)"))
+    .get(key, Number(legacyId ?? 0)) as Group | undefined
+  if (!group || group.timestamp < cutoffTime(filters, now) || (filters.lure && group.lure !== filters.lure)) return null
+  const row = describe(group)
+  return matches(row, filters) ? detail(row) : null
+}
+
+export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?: { offset: number; through: number }) {
+  const through = cursor?.through ?? Number(database().prepare('SELECT max(id) as id FROM events').get()?.id ?? 0)
+  const offset = cursor?.offset ?? 0
   const rows: RequestRow[] = []
   const methods = new Set<string>()
   const days: Record<string, number> = {}
   const same: { peer?: string; route?: string; session?: string } = {}
-  let selected: RequestDetail | null = null
-  let selectedKey: string | undefined
   let count = 0
   let rawCount = 0
-  const limit = (filters.pages ?? 1) * 50
+  const limit = offset + (filters.pages ?? 1) * 50
   for (const row of scan(filters, now, through)) {
     methods.add(row.method)
     if (!matches(row, filters)) continue
@@ -159,22 +180,16 @@ export function queryRequests(filters: RequestSearch, now = Date.now()) {
       if (!count) same[key] = row[key]
       else if (same[key] !== row[key]) delete same[key]
     }
-    if (
-      row.key === filters.request ||
-      (!filters.request && filters.event && row.events.some((e) => e.id === filters.event))
-    ) {
-      selectedKey = row.key
-      if (!filters.closed) selected = detail(row)
-    }
-    if (count > 0 && count <= limit) Object.assign(rows[count - 1], interval(rows[count - 1].timestamp, row.timestamp))
+    const previous = rows.at(-1)
+    if (previous && count <= limit) Object.assign(previous, interval(previous.timestamp, row.timestamp))
     count++
     rawCount += row.events.length
-    if (count <= limit) {
+    if (count > offset && count <= limit) {
       const { events, facts, ...summary } = row
       rows.push({ ...summary, since: null, pause: null })
     }
   }
-  return { rows, selected, selectedKey, days, count, rawCount, same, methods: [...methods].sort(), now, through }
+  return { rows, days, count, rawCount, same, methods: [...methods].sort(), now, through, offset }
 }
 
 export function* exportRequests(

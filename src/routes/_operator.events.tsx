@@ -1,6 +1,8 @@
+import { infiniteQueryOptions, useQuery, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { z } from 'zod'
 import { RequestPane } from '../components/RequestPane'
 import { RequestTable } from '../components/RequestTable'
 import { lureName, lureNames } from '../lib/event-search'
@@ -15,41 +17,89 @@ import {
 } from '../lib/requests'
 import '../requests.css'
 
+const cursor = z.object({
+  offset: z.int().min(0).max(100000),
+  through: z.int().nonnegative(),
+  now: z.int().min(0).max(8640000000000000),
+})
+type Cursor = z.infer<typeof cursor>
+
 const getRequests = createServerFn({ method: 'GET' })
+  .validator(requestFilters.extend({ pages: requestQuery.shape.pages, cursor: cursor.optional() }))
+  .handler(async ({ data }) => {
+    const { requireOperator } = await import('../server/page.server')
+    await requireOperator('/events')
+    const { queryRequests } = await import('../server/requests')
+    const { countEvents } = await import('../server/events.mjs')
+    return { ...queryRequests(data, data.cursor?.now, data.cursor), eventCount: countEvents() }
+  })
+
+const getDetail = createServerFn({ method: 'GET' })
   .validator(requestQuery)
   .handler(async ({ data }) => {
     const { requireOperator } = await import('../server/page.server')
-    const params = new URLSearchParams()
-    for (const [key, value] of Object.entries(data)) if (value !== undefined) params.set(key, String(value))
-    await requireOperator(`/events?${params}`)
-    const { queryRequests } = await import('../server/requests')
-    const { countEvents } = await import('../server/events.mjs')
-    return { ...queryRequests(data), eventCount: countEvents() }
+    await requireOperator('/events')
+    const { queryRequestDetail } = await import('../server/requests')
+    return queryRequestDetail(data)
   })
+
+function listQuery(filters: RequestSearch, pages = 1) {
+  return infiniteQueryOptions({
+    queryKey: ['requests', filters],
+    staleTime: 5000,
+    initialPageParam: { pages } as Cursor | { pages: number },
+    queryFn: ({ signal, pageParam }) =>
+      getRequests({ data: { ...filters, ...('pages' in pageParam ? pageParam : { cursor: pageParam }) }, signal }),
+    getNextPageParam: ({ offset, rows, count, through, now }) =>
+      offset + rows.length < count ? { offset: offset + rows.length, through, now } : undefined,
+  })
+}
 
 export const Route = createFileRoute('/_operator/events')({
   head: () => ({ meta: [{ title: 'Events · AgentPot' }] }),
   validateSearch: normalizeRequests,
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search }) => requestFilters.parse(search),
   gcTime: 0,
-  loader: { staleReloadMode: 'blocking', handler: ({ deps }) => getRequests({ data: deps }) },
+  shouldReload: false,
+  loader: async ({ context, deps, location }) => {
+    await context.queryClient.fetchInfiniteQuery(listQuery(deps, normalizeRequests(location.search).pages))
+  },
   component: Events,
 })
 
 function Events() {
-  const data = Route.useLoaderData()
-  const { eventCount } = data
-  const { rows, count, rawCount, selected, selectedKey, same } = data
   const navigate = Route.useNavigate()
   const search = Route.useSearch()
+  const filters = Route.useLoaderDeps()
+  const list = useSuspenseInfiniteQuery(listQuery(filters))
+  const data = list.data.pages[0]
+  const { eventCount, count, rawCount, same } = data
+  const rows = useMemo(() => list.data.pages.flatMap((page) => page.rows), [list.data.pages])
+  const [highlight, setHighlight] = useState<string>()
+  const inspecting = !!(search.request || search.event) && !search.closed
+  const detail = useQuery({
+    queryKey: ['request', filters, search.request, search.event],
+    queryFn: ({ signal }) => getDetail({ data: { ...filters, request: search.request, event: search.event }, signal }),
+    enabled: inspecting,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
+  const selected = inspecting ? detail.data : null
+  const selectedKey = inspecting ? (selected?.key ?? search.request) : (highlight ?? search.request)
   const { lure, method, status, q, window: period } = search
-  const filters = requestFilters.parse(search)
-  const change = (patch: RequestSearch) => void navigate({ search: { ...filters, ...patch } })
+  const change = (patch: RequestSearch) => {
+    setHighlight(undefined)
+    void navigate({ search: { ...filters, ...patch } })
+  }
   function choose(request?: string, closed = false) {
+    if (closed || (!request && !inspecting && !search.request)) {
+      setHighlight(request)
+      return
+    }
+    setHighlight(undefined)
     void navigate({
-      search: { ...filters, pages: search.pages, request, closed: closed || undefined },
+      search: { ...filters, pages: search.pages, request },
       resetScroll: false,
-      replace: closed,
     })
   }
   useEffect(() => {
@@ -65,9 +115,9 @@ function Events() {
       )
       if (next === undefined) return
       e.preventDefault()
-      if (next === 'close' && selectedKey) choose()
+      if (next === 'close' && (selectedKey || inspecting)) choose()
       else if (next === 'open') choose(selectedKey)
-      else if (typeof next === 'number') choose(rows[next].key, !selected)
+      else if (typeof next === 'number') choose(rows[next].key, !inspecting)
     }
     document.addEventListener('keydown', handle)
     return () => document.removeEventListener('keydown', handle)
@@ -196,7 +246,15 @@ function Events() {
       )}
       <div className="request-body">
         <div className="request-list">
-          {(search.request || search.event) && !selectedKey && (
+          {inspecting && detail.isError && (
+            <p role="alert">
+              Could not load request.{' '}
+              <button type="button" onClick={() => void detail.refetch()}>
+                Retry
+              </button>
+            </p>
+          )}
+          {inspecting && detail.data === null && (
             <p className="request-missing">Request expired or outside these filters.</p>
           )}
           {!count ? (
@@ -207,19 +265,34 @@ function Events() {
           ) : (
             <RequestTable rows={rows} days={data.days} same={same} lure={lure} selected={selectedKey} choose={choose} />
           )}
-          {count > rows.length && (
+          {list.hasNextPage && (
             <button
               type="button"
               className="button button-secondary load-older"
-              onClick={() =>
-                void navigate({ search: { ...search, pages: (search.pages ?? 1) + 1 }, resetScroll: false })
-              }
+              disabled={list.isFetching}
+              onClick={async () => {
+                const url = window.location.href
+                const result = await list.fetchNextPage()
+                if (result.isSuccess && url === window.location.href) {
+                  const pages = Math.ceil(result.data.pages.reduce((sum, page) => sum + page.rows.length, 0) / 50)
+                  void navigate({
+                    search: (prev) => ({ ...prev, pages }),
+                    resetScroll: false,
+                    replace: true,
+                  })
+                }
+              }}
             >
-              Load older
+              {list.isFetchingNextPage ? 'Loading…' : list.isFetchNextPageError ? 'Retry loading older' : 'Load older'}
             </button>
           )}
         </div>
         {selected && <RequestPane key={selected.key} row={selected} close={() => choose()} />}
+        {inspecting && detail.isPending && (
+          <aside className="request-pane" aria-label="Request detail" aria-busy="true">
+            Loading request…
+          </aside>
+        )}
       </div>
     </div>
   )

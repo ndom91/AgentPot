@@ -4,7 +4,7 @@ import { interval, keySelection } from '../lib/requests'
 import { database } from './database'
 import { createDecoyServer } from './decoy.mjs'
 import { recordEvent } from './events.mjs'
-import { exportRequests, queryRequests } from './requests'
+import { exportRequests, queryRequestDetail, queryRequests } from './requests'
 
 beforeEach(() => {
   process.env.AGENTPOT_DB = ':memory:'
@@ -50,9 +50,11 @@ it('keeps individual turns, streaming chunk counts, rejections and unrouted requ
     ])
     expect(queryRequests({ status: '4xx' }).count).toBe(2)
     expect(queryRequests({ lure: 'unmatched' })).toMatchObject({ count: 1, rawCount: 1 })
-    const selection = queryRequests({ request: all.rows.at(-1).key })
-    expect(selection.selected.events[0].evidence).toContain('first')
-    expect(JSON.stringify(selection.selected)).not.toContain('second')
+    const selection = queryRequestDetail({ request: all.rows.at(-1).key })
+    expect(selection.events[0].evidence).toContain('first')
+    expect(JSON.stringify(selection)).not.toContain('second')
+    expect(queryRequestDetail({ request: selection.key, lure: 'mcp' })).toBeNull()
+    expect(JSON.stringify(all)).not.toContain('visitor_message')
   } finally {
     server.close()
     server.closeAllConnections()
@@ -65,14 +67,14 @@ it('groups interleaved rows only by request ID and resolves legacy event links a
   add('a')
   add(null)
   const first = database().prepare('SELECT min(id) AS id FROM events').get().id
-  const data = queryRequests({ event: first })
+  const data = queryRequests({})
   expect(data).toMatchObject({
     count: 3,
     rawCount: 4,
-    selectedKey: 'a',
     same: { route: 'POST /mcp', peer: 'loopback', session: 'none sent' },
   })
-  expect(data.selected.events.map((e) => e.id)).toEqual([first, first + 2])
+  expect(queryRequestDetail({ event: first }).events.map((e) => e.id)).toEqual([first, first + 2])
+  expect(queryRequestDetail({ request: `event-${first + 1}` }).events.map((e) => e.id)).toEqual([first + 1])
   expect(new Set(data.rows.map((row) => row.key)).size).toBe(3)
   expect(queryRequests({ q: `#${first + 2}` }).rows.map((row) => row.key)).toEqual(['a'])
 })
@@ -91,6 +93,8 @@ it('derives constants, day counts, filtered intervals and downloads across the p
   const all = queryRequests({ ...filters, pages: 2 }, page.now)
   expect(all.rows.at(-1).since).toBeNull()
   add('new')
+  const older = queryRequests(filters, page.now, { through: page.through, offset: 50 })
+  expect([...page.rows, ...older.rows]).toEqual(all.rows)
   for (const raw of [true, false]) {
     const exported = [...exportRequests(filters, raw, page.now, page.through)]
     expect(exported.map((r) => r.key)).toEqual(all.rows.map((r) => r.key))
