@@ -18,7 +18,7 @@ export type Event = {
   request_id: string | null
 }
 
-export type EventSummary = Omit<Event, 'evidence'>
+export type EventSummary = Omit<Event, 'evidence'> & { sessionId: string | null }
 export type EventEvidence = Pick<Event, 'id' | 'timestamp' | 'lure' | 'capture_status' | 'evidence'>
 export type DeletionSnapshot = { count: number; lastIssuedId: number }
 

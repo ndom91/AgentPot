@@ -2,7 +2,14 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, it } from 'vitest'
-import { deleteEvents, getDeletionSnapshot, queryConversation, querySessions, recordEvent } from './events.mjs'
+import {
+  deleteEvents,
+  getDeletionSnapshot,
+  queryConversation,
+  queryEvents,
+  querySessions,
+  recordEvent,
+} from './events.mjs'
 
 beforeAll(() => {
   process.env.AGENTPOT_DB = join(mkdtempSync(join(tmpdir(), 'agentpot-sessions-')), 'events.sqlite')
@@ -27,6 +34,22 @@ it('groups only retained HTTP messages and keeps evidence out of summaries', () 
   expect(sessions).toHaveLength(1)
   expect(sessions[0]).toMatchObject({ correlation: 'thread', source: 'peer-a', sources: 2, messages: 3 })
   expect(sessions[0]).not.toHaveProperty('evidence')
+})
+
+it('links request records to retained messages even across page boundaries', () => {
+  message('thread', 'peer', { requestId: 'request' })
+  const original = queryEvents().events[0]
+  expect(original.sessionId).toBe('thread')
+  for (let i = 0; i < 50; i++) message('other')
+  message(null, 'peer', { operation: 'http_request', requestId: 'request' })
+  message(null, 'peer', { operation: 'http_request' })
+  message('completion', 'peer', { lure: 'openai', operation: 'chat_completion', requestId: 'request' })
+  const [completion, legacy, http] = queryEvents().events
+  expect(completion.sessionId).toBeNull()
+  expect(legacy.sessionId).toBeNull()
+  expect(http).toMatchObject({ correlation: null, sessionId: 'thread' })
+  deleteEvents(original.id)
+  expect(queryEvents({ event: http.id }).selected.sessionId).toBeNull()
 })
 
 it('pages by most recent activity with a deterministic tie breaker', () => {

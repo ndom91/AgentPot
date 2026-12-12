@@ -21,6 +21,7 @@ function database() {
   try {
     store.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')
     migrate(store)
+    store.exec(`CREATE INDEX IF NOT EXISTS events_session_request ON events(request_id) WHERE ${sessionMessages}`)
     store.exec('COMMIT')
   } catch (error) {
     store.close()
@@ -193,8 +194,12 @@ export function queryEvents({ lure = null, before = null, after = null, event = 
     const cursorClause = cursor === null ? '' : ` AND id ${before === null ? '>' : '<'} ?`
     const events = store
       .prepare(
-        `SELECT ${summaryColumns}
-        FROM events WHERE 1=1${filter}${cursorClause} ORDER BY id ${direction} LIMIT ?`,
+        `SELECT ${summaryColumns},
+          CASE WHEN ${sessionMessages} THEN correlation
+            WHEN lure = 'agent' AND operation = 'http_request' AND request_id IS NOT NULL THEN
+              (SELECT correlation FROM events WHERE ${sessionMessages} AND request_id = page.request_id LIMIT 1)
+          END AS sessionId
+        FROM events AS page WHERE 1=1${filter}${cursorClause} ORDER BY id ${direction} LIMIT ?`,
       )
       .all(...filterArgs, ...(cursor === null ? [] : [cursor]), limit)
     if (after !== null) events.reverse()

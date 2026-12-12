@@ -129,7 +129,13 @@ function Home() {
                           {event.detail ? ` · ${event.detail}` : ''}
                         </td>
                         <td>{event.source}</td>
-                        <td>{event.correlation ?? '—'}</td>
+                        <td>
+                          {event.sessionId ? (
+                            <SessionLink conversation={event.sessionId} label={event.correlation ?? 'View session'} />
+                          ) : (
+                            (event.correlation ?? '—')
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -137,20 +143,22 @@ function Home() {
               </section>
               <div className="mobile-events">
                 {events.map((event) => (
-                  <Link
-                    key={event.id}
-                    to="/"
-                    search={{ ...search, event: event.id }}
-                    preload={false}
-                    className={`mobile-event${selected?.id === event.id ? ' selected' : ''}`}
-                    aria-current={selected?.id === event.id ? 'true' : undefined}
-                  >
-                    <time dateTime={event.timestamp}>{formatTime(event.timestamp)}</time>
-                    <strong>{event.operation}</strong>
-                    <span>
-                      {lureName(event.lure)} · {event.correlation ?? 'no correlation'}
-                    </span>
-                  </Link>
+                  <div key={event.id} className={`mobile-event${selected?.id === event.id ? ' selected' : ''}`}>
+                    <Link
+                      to="/"
+                      search={{ ...search, event: event.id }}
+                      preload={false}
+                      className="mobile-event-summary"
+                      aria-current={selected?.id === event.id ? 'true' : undefined}
+                    >
+                      <time dateTime={event.timestamp}>{formatTime(event.timestamp)}</time>
+                      <strong>{event.operation}</strong>
+                      <span>
+                        {lureName(event.lure)} · {event.correlation ?? 'no correlation'}
+                      </span>
+                    </Link>
+                    {event.sessionId && <SessionLink conversation={event.sessionId} />}
+                  </div>
                 ))}
               </div>
             </>
@@ -235,6 +243,7 @@ function Home() {
                 <Field name="Capture" value={selected.capture_status} source="Policy" />
               </tbody>
             </table>
+            {selected.sessionId && <SessionLink conversation={selected.sessionId} label="View full session" />}
             <h3 className="section-title">{related.length > 1 ? 'Recorded conversation' : 'Captured content'}</h3>
             {selected.lure === 'agent' && selected.correlation && (
               <p className="caption">Showing matching events on this page only.</p>
@@ -248,6 +257,14 @@ function Home() {
         )}
       </div>
     </AppLayout>
+  )
+}
+
+function SessionLink({ conversation, label = 'View session' }: { conversation: string; label?: string }) {
+  return (
+    <Link to="/sessions" search={{ conversation }} preload={false} className="session-link">
+      {label}
+    </Link>
   )
 }
 

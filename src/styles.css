@@ -393,6 +393,7 @@ input {
   color: var(--fg-200);
   text-decoration: none;
 }
+.event-table tbody .session-link,
 .session-table tbody th a {
   color: var(--accent-text);
 }
@@ -822,13 +823,21 @@ input {
     display: block;
   }
   .mobile-event {
+    min-height: 92px;
+    border-bottom: 1px solid var(--line-100);
+  }
+  .mobile-event-summary {
     display: grid;
     gap: 3px;
-    min-height: 92px;
     padding: 14px 16px;
-    border-bottom: 1px solid var(--line-100);
     color: var(--fg-400);
     text-decoration: none;
+  }
+  .mobile-event .session-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 16px;
   }
   .mobile-event.selected {
     background: var(--accent-subtle);
