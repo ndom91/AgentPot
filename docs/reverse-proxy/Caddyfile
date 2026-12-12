@@ -1,3 +1,4 @@
+# Decoys only. The console needs cookies; see docs/bare-metal.md for its own site block.
 llm.example.com, mcp.example.com {
     request_body {
         max_size 65536

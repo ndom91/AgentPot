@@ -1,18 +1,19 @@
-# Dynamic file provider. Keep forwardedHeaders.insecure=false and do not trust
-# public clients on websecure. Traefik sets X-Real-Ip from the connection.
+# Decoys ONLY. For a bare-metal HTTPS console, use traefik-console.yaml separately.
+# Keep forwardedHeaders.insecure=false; Traefik sets X-Real-IP from the connection.
 http:
   routers:
-    agentpot:
+    agentpot-decoy:
       rule: Host(`llm.example.com`) || Host(`mcp.example.com`)
       entryPoints: [websecure]
       tls:
         certResolver: letsencrypt
-      service: agentpot
-      middlewares: [agentpot-headers, agentpot-limit]
+      service: agentpot-decoy
+      middlewares: [agentpot-decoy-strip-credentials, agentpot-decoy-limit]
       observability:
         accessLogs: false
   middlewares:
-    agentpot-headers:
+    # Never attach this to the console: removing Cookie breaks sign-in.
+    agentpot-decoy-strip-credentials:
       headers:
         customRequestHeaders:
           Authorization: ""
@@ -20,12 +21,14 @@ http:
           Cookie: ""
           X-API-Key: ""
           Forwarded: ""
-    agentpot-limit:
+    agentpot-decoy-limit:
       inFlightReq:
         amount: 100
   services:
-    agentpot:
+    agentpot-decoy:
       loadBalancer:
         passHostHeader: true
         servers:
+          # Compose default. Same-host bare metal: http://[::1]:8081
+          # Remote proxy: http://<private AgentPot IP>:8081
           - url: http://172.30.81.2:8081

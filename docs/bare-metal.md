@@ -1,6 +1,11 @@
 # Bare metal and the HTTPS console
 
-Run the production build as an unprivileged user on a dedicated Linux host. By default, the console listens on `127.0.0.1:3000` and the decoy on `[::1]:8081`. For a proxy on another machine, see [remote proxy](#remote-proxy). Only the proxy should listen publicly.
+Run the production build as an unprivileged user on a dedicated Linux host. Only the reverse proxy should listen publicly. AgentPot has **two separate listeners**:
+
+| Public hostname                                  | Same-host upstream      | [Remote proxy](#remote-proxy) example | Cookies  |
+| ------------------------------------------------ | ----------------------- | ------------------------------------- | -------- |
+| `agentpot.example.com` (console)                 | `http://127.0.0.1:3000` | `http://10.0.22.64:3001`              | Preserve |
+| `llm.example.com` and `mcp.example.com` (decoys) | `http://[::1]:8081`     | `http://10.0.22.64:8081`              | Strip    |
 
 **Port 3000 already in use?** Set `PORT=3001` in `.env`, replace `3000` with `3001` in the loopback URLs, SSH tunnel and console upstream below, then restart. Keep the public `BETTER_AUTH_URL` unchanged if HTTPS still uses port 443.
 
@@ -14,13 +19,21 @@ AGENTPOT_SIGNUP=off
 AGENTPOT_CAPTURE=metadata
 ```
 
-Run `pnpm build` then `pnpm start` on the VPS. Both databases migrate automatically. On your workstation, run:
+`AGENTPOT_SIGNUP=off` closes `/signup` but still allows the first account at `/setup`. Run `pnpm build` then `pnpm start` on the VPS. Both databases migrate automatically. On your workstation, run:
 
 ```sh
-ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 user@vps
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:3000:127.0.0.1:3000 user@vps
 ```
 
-Create your operator at [http://127.0.0.1:3000/setup](http://127.0.0.1:3000/setup). Stop AgentPot before changing the URL. Keep the same user, working directory, secret and database paths.
+Create your operator at [http://127.0.0.1:3000/setup](http://127.0.0.1:3000/setup). Stop AgentPot before changing the URL. Keep the same working directory, secret and database paths. If you switch to a service user, [transfer ownership of the data directory](#5-run-at-boot-with-systemd).
+
+**Already set the HTTPS URL and can't start?** Stop any running service. From the checkout, start just the console with a temporary loopback URL. This example uses port `3001` and leaves `.env` intact:
+
+```sh
+PORT=3001 BETTER_AUTH_URL=http://127.0.0.1:3001 AGENTPOT_SIGNUP=off node --env-file=.env prod-server.mjs
+```
+
+Use the tunnel and `/setup` above with port `3001`, then stop the temporary process. Make sure `.env` has `AGENTPOT_SIGNUP=off` before starting normally.
 
 ## 2. Configure public hostnames
 
@@ -48,7 +61,20 @@ Set the mode explicitly when proxying decoys. Restart after editing `.env`. [Ear
 
 Create DNS records and configure TLS for each hostname. Give the console its **own** proxy rule. Restrict it to your IP or an identity-aware access gateway. Never apply the decoy rules that strip cookies to the console.
 
-Example Caddyfile (replace `192.0.2.10` with your workstation's public IP):
+### Traefik 3
+
+1. Copy [traefik.yaml](./reverse-proxy/traefik.yaml) for the decoys. Change the Compose upstream to the decoy address from the table above.
+2. For a public HTTPS console, also copy [traefik-console.yaml](./reverse-proxy/traefik-console.yaml). Set its upstream to the console address and replace `192.0.2.10/32` with your workstation's public IP. The example denies other clients.
+3. Match the hostnames, `websecure` entry point and `letsencrypt` resolver to your deployment. Keep `passHostHeader: true` and `forwardedHeaders.insecure` off. These examples assume Traefik receives Internet traffic directly.
+4. Load the two files with the directory file provider. If you use one `services.yml`, merge the named entries under the existing `http.routers`, `http.middlewares` and `http.services` keys. Don't paste a second `http:` block.
+
+**Keep `agentpot-decoy-strip-credentials` (formerly `agentpot-headers`) off the console router.** It removes the browser's `Cookie` header, so even a successful login sends you back to the sign-in form.
+
+### Caddy or nginx
+
+For the decoys, use the [Caddyfile](./reverse-proxy/Caddyfile) or [nginx.conf](./reverse-proxy/nginx.conf) with the decoy upstream from the table above. For the console, add a separate block. Replace `192.0.2.10` with your workstation's public IP.
+
+**Caddy:**
 
 ```caddyfile
 agentpot.example.com {
@@ -77,10 +103,6 @@ location / {
 }
 ```
 
-For Traefik on the host, create a separate HTTPS router for the console with `ipAllowList`, `passHostHeader: true` and service URL `http://127.0.0.1:3000`. Keep forwarded headers from untrusted clients disabled. All examples assume a direct Internet connection to the proxy.
-
-For the **decoys**, use the [nginx](./reverse-proxy/nginx.conf), [Caddy](./reverse-proxy/Caddyfile) or [Traefik](./reverse-proxy/traefik.yaml) example. Change `172.30.81.2:8081` to `[::1]:8081` and replace the example names. Preserve `Host` and overwrite `X-Real-IP` on both upstreams.
-
 ### Remote proxy
 
 For example, AgentPot runs in a Proxmox LXC at `10.0.22.64` and Traefik runs on the host. Finish the loopback account setup first. Keep the HTTPS URL and decoy names from step 2. Add or replace these settings in `.env`:
@@ -102,11 +124,30 @@ In the unit below, keep `IPAddressDeny=any` and `IPAddressAllow=localhost`. Add 
 IPAddressAllow=10.0.22.1/32
 ```
 
-After editing the unit, run `sudo systemctl daemon-reload` and `sudo systemctl restart agentpot`. Check `sudo ss -ltnp '( sport = :3001 or sport = :8081 )'` in the LXC. Both listeners should show `10.0.22.64`. A `403` from AgentPot with valid proxy headers usually means the connecting address doesn't match `AGENTPOT_PROXY_IP`.
+Apply this change when [installing the unit](#5-run-at-boot-with-systemd). If it's already installed, run `sudo systemctl daemon-reload` and `sudo systemctl restart agentpot`.
 
 ## 4. Verify
 
-Run `pnpm start` and reload the proxy. The HTTPS console refuses to start with signup enabled or an empty account database. Sign in at your configured HTTPS URL; loopback cookies don't transfer. Check that the public decoy hosts never return the login page using the [boundary checks](./deployment.md#4-verify-the-boundary).
+Start AgentPot with `pnpm start` **or** systemd, then reload the proxy. Check the listeners on the AgentPot host (adjust the ports to match your settings):
+
+```sh
+sudo ss -ltnp '( sport = :3001 or sport = :8081 )'
+```
+
+Sign in at your HTTPS URL, then refresh `/`. You should still see Overview. Loopback cookies don't transfer. Run the [decoy checks](./deployment.md#4-verify-the-boundary) to verify neither public decoy serves the login page.
+
+### Troubleshooting
+
+| Symptom                                                   | What to check                                                                                                                                                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HTTPS startup refuses signup or reports no operator       | Set `AGENTPOT_SIGNUP=off`. [Create the first account on loopback](#1-create-your-account-privately). If it exists, check the service's working directory, `AGENTPOT_AUTH_DB` and file ownership. |
+| Console shows `{"error":"Unknown host"}`                  | The console hostname reached the decoy. Point the console service at `PORT` (default `3000`), not `8081`.                                                                                        |
+| Successful sign-in followed by `307` to `/login?next=%2F` | Check that the console preserves both request `Cookie` and response `Set-Cookie`. Remove decoy middleware from the console router. A redirect before signing in is normal.                       |
+| `403`                                                     | Check the console allowlist against your workstation's public IP. For a remote proxy, check `AGENTPOT_PROXY_IP` against the proxy's source IP at the server.                                     |
+| `400` or `421` on the console                             | Preserve `Host`, forward `X-Forwarded-Proto: https` and overwrite `X-Real-IP` with one client IP. Check `BETTER_AUTH_URL` against the browser origin.                                            |
+| `502` or timeout                                          | Check the listener address and port, firewall and systemd `IPAddressAllow`. A remote proxy cannot use the server's loopback address.                                                             |
+
+For a login loop, use the browser's Network tab. Check for `Set-Cookie` on the sign-in POST and `Cookie` on the next request to `/`. If both are present, verify the proxy forwards the cookie. Don't share cookie values or session tokens.
 
 ## 5. Run at boot with systemd
 

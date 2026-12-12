@@ -1,0 +1,24 @@
+# Optional bare-metal console ONLY. Keep the Compose console behind SSH.
+# Replace the hostname, operator IP, TLS resolver and upstream before loading.
+http:
+  routers:
+    agentpot-console:
+      rule: Host(`agentpot.example.com`)
+      entryPoints: [websecure]
+      tls:
+        certResolver: letsencrypt
+      service: agentpot-console
+      # Preserve Cookie and Set-Cookie. Do not reuse the decoy middleware.
+      middlewares: [agentpot-console-allow]
+  middlewares:
+    agentpot-console-allow:
+      ipAllowList:
+        # Your workstation's public IP as seen by Traefik, not the proxy IP.
+        sourceRange: ["192.0.2.10/32"]
+  services:
+    agentpot-console:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          # For a remote proxy, use http://<private AgentPot IP>:<PORT>.
+          - url: http://127.0.0.1:3000

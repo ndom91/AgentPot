@@ -54,7 +54,7 @@ In **Lures**, check the URLs before enabling public traffic. The HTTP support ag
 
 ## 3. Connect one reverse proxy
 
-Point both DNS names at the VPS. Choose one example, replace the example names and adjust TLS settings. Validate the configuration before reloading your proxy.
+Point both decoy DNS names at the VPS. Choose one example, replace the example names and adjust TLS settings. Load only the chosen file, not the entire `reverse-proxy/` directory. The separate `traefik-console.yaml` is for bare metal. Validate the configuration before reloading your proxy.
 
 | Proxy     | Example                                      | Setup                                                                                      |
 | --------- | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
