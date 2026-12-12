@@ -8,17 +8,20 @@
   .sidebar-limits svg {
     transition: transform var(--motion-open) var(--motion-ease);
   }
-  @supports (interpolate-size: allow-keywords) {
+  @supports selector(details::details-content) {
     .sidebar-limits::details-content {
-      interpolate-size: allow-keywords;
+      display: grid;
+      grid-template-rows: 0fr;
       overflow: clip;
-      height: 0;
       transition:
-        height var(--motion-open) var(--motion-ease),
+        grid-template-rows var(--motion-open) var(--motion-ease),
         content-visibility var(--motion-open) allow-discrete;
     }
     .sidebar-limits[open]::details-content {
-      height: auto;
+      grid-template-rows: 1fr;
+    }
+    .sidebar-limits > div {
+      min-height: 0;
     }
   }
   .decoy-status span {

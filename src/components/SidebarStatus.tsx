@@ -113,7 +113,7 @@ function Limits({ started, initialOpen = false }: { started?: number; initialOpe
           </span>
         )}
       </summary>
-      {open && (
+      <div>
         <dl className="sidebar-facts">
           <dt>Connections</dt>
           <dd>{limits.maxConnections} max</dd>
@@ -128,7 +128,7 @@ function Limits({ started, initialOpen = false }: { started?: number; initialOpe
           <dt>Started</dt>
           <dd>{started ? <Time value={started}>{clock(started, true)}</Time> : '—'}</dd>
         </dl>
-      )}
+      </div>
     </details>
   )
 }

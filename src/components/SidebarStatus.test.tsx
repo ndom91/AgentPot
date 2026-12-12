@@ -52,7 +52,7 @@ it('shows the body limit only in Limits and keeps times out of the status announ
       <Capture eventCount={80} policy={policy} />
     </>,
   )
-  expect(html.split(`${limits.maxBody / 1024} KiB`)).toHaveLength(2)
+  expect(html.replace(/<details.*?<\/details>/s, '')).not.toContain(`${limits.maxBody / 1024} KiB`)
   expect(html).toMatch(/<summary>.*KiB.*<\/summary>/)
   expect(html).toMatch(/role="status"[^>]*><span>Listening<\/span><\/p>/)
   expect(html).toContain('up 20 min')
