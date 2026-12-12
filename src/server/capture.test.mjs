@@ -2,6 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { sanitizeEvidence } from './capture.mjs'
 
 describe('capture policy', () => {
+  it('redacts token fields in nested arrays without scanning their surrounding text', () => {
+    const result = sanitizeEvidence({
+      text: 'token=visible',
+      items: [{ token: 'a', ID_TOKEN: 'b', 'bearer-token': 'c', accessToken: 'd', tokens: 10 }],
+    })
+    expect(JSON.parse(result.text)).toEqual({
+      text: 'token=visible',
+      items: [
+        {
+          token: '[REDACTED]',
+          ID_TOKEN: '[REDACTED]',
+          'bearer-token': '[REDACTED]',
+          accessToken: '[REDACTED]',
+          tokens: 10,
+        },
+      ],
+    })
+  })
   it('counts dropped UTF-8 bytes separately for string and serialized JSON limits', () => {
     const result = sanitizeEvidence({ text: `${'a'.repeat(4095)}😀界` })
     expect(result.droppedStringBytes).toBe(7)
