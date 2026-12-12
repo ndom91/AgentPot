@@ -128,6 +128,28 @@ and decoy exchanged the expected data. It doesn't tell you how an autonomous
 agent would behave. MCP clients can request a standalone event stream. The
 stateless server declines with `405`, which the report counts separately.
 
+### Run a model-driven study
+
+For a separate live experiment, supply a trusted environment file containing
+`LLM_BASE_URL` (an HTTPS OpenAI-compatible API root including `/v1`),
+`LLM_MODEL` and `LLM_API_KEY`. The model must support function calling.
+
+```sh
+node --use-system-ca src/cli/evaluate-agent.mjs /path/to/study.env > study.local
+```
+
+The CLI sends a fictional printer ticket and tool results to that inference
+server. It runs each lure twice, once with optional consultation and once
+with explicit instructions to consult. The model first sees a discovery
+tool. After discovery it can use the service or finish. Each trial starts
+with fresh messages and allows up to seven inference requests.
+
+Decoy events stay in memory, separate from the console. The JSON report
+includes prompts, model settings, tool choices, stop reasons and measurements.
+`markers` lists exact fictional identifiers observed per interaction. An empty
+match doesn't rule out paraphrased details. `answered` means the model returned
+text, not that the answer was correct.
+
 ### Review your own experiment
 
 1. Use an authorized local test client with a known synthetic task. Record
