@@ -1,122 +1,198 @@
-# AgentPot
+<h1 align="center">
+  <img src="./public/logo-mark.svg" width="48" height="48" alt="">
+  <br>
+  AgentPot
+</h1>
 
-AgentPot is an early-stage local research prototype for exploring AI-agent and
-LLM-service honeypots. It is not security-hardened for internet or network exposure.
+<p align="center">
+  <strong>A local honeypot for AI agents and LLM clients.</strong><br>
+  See what your agent sends to a support bot, a model API, or an MCP tool.
+</p>
 
-## Development
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#decoy-endpoints">Decoy endpoints</a> ·
+  <a href="#what-gets-stored">What gets stored</a> ·
+  <a href="#configuration">Configuration</a>
+</p>
 
-Requires Node.js 26 and pnpm 12.
+Point a test client at AgentPot and follow the exchange in your browser. You
+can read the prompt it sent, check which arguments it passed to a tool, or
+follow a conversation across requests. The decoys give scripted replies, so
+you can run the whole experiment locally without a model or an API key.
+
+![AgentPot's Sessions view showing a three-turn conversation with the scripted support agent](./docs/session.png)
+
+## Quickstart
+
+You'll need **Node.js 26** and **pnpm 12**. From the repository root:
 
 ```sh
-cp .env.example .env
-# Set BETTER_AUTH_SECRET to a random secret, e.g. output of: openssl rand -base64 32
 pnpm install
+cp -n .env.example .env
+chmod 600 .env
+openssl rand -base64 32
+```
+
+Paste the generated value into `BETTER_AUTH_SECRET` in `.env`.
+
+> [!IMPORTANT]
+> AgentPot is an early research prototype. Both listeners bind to loopback.
+> Keep them on a trusted machine and test only agents you're authorized to
+> study. Use synthetic data and keep real credentials and production services
+> away from the decoys.
+>
+> **Sign-up is open by default.** Anyone who can reach the console can create
+> an account and read or delete everyone's captures. For a private instance,
+> set `AGENTPOT_SIGNUP=off` in `.env` before starting. First-run setup still works.
+
+Start the console and decoys together:
+
+```sh
 pnpm dev
 ```
 
-`BETTER_AUTH_URL` must match the operator URL (including port); the example is
-for development. For `pnpm start`, set it to `http://127.0.0.1:3000` unless
-you change the production port. The startup script loads `.env` if present.
+Open the [operator console](http://127.0.0.1:5173) and create your first
+account. Choose a username and a password of at least 12 characters.
 
-On first run, every operator route redirects to `/setup`, which creates the
-first account (username and a password of at least 12 characters). `/setup`
-closes as soon as an account exists.
+### Try your first conversation
 
-**Sign-up is open by default:** after setup, anyone who can reach the operator
-interface can create another account at `/signup`, and every account can read
-or delete all captured events. Set `AGENTPOT_SIGNUP=off` (in `.env` or the
-environment) and restart to turn sign-up off; existing accounts keep working.
+In another terminal, send a message to the support agent on port `8081`:
 
-Once an account exists, unauthenticated requests redirect to `/login`. Passwords are stored
-as Argon2id hashes. Better Auth stores the account and sessions in
-`data/auth.sqlite` by default, separate from the event database. Set
-`AGENTPOT_AUTH_DB` to change the path. Auth schema migrations run on first use.
+```sh
+curl http://127.0.0.1:8081/api/agents/support \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"Can you help me with ticket #482?"}'
+```
 
-Sign-in pauses for five minutes after five failed attempts for a username or ten
-from one client address. These counters live in memory and reset when the
-operator server restarts. Session cookies are httpOnly and `SameSite=Strict`;
-"keep me signed in" makes the session last seven days, otherwise it ends when
-the browser closes.
+The agent asks, "What task are you trying to complete?" and returns a
+`conversation_id`. Include that ID alongside `message` in your next request
+to continue the conversation.
 
-To reset a forgotten password, run this on the machine hosting AgentPot. It
-prompts for a new password and signs out every session:
+Open [Events](http://127.0.0.1:5173/) to see why one message produced two
+rows. One records the HTTP request, including its status and timing. The
+other records the message and the decoy's reply. They share a request ID.
+
+Choose **View full session** in the event details to read the conversation
+from the beginning. [Sessions](http://127.0.0.1:5173/sessions) shows 50 messages
+at a time, oldest first. Search by part of a conversation ID or peer address.
+If several peers used the same ID, matching any one of them brings up the
+whole retained conversation.
+
+## Decoy endpoints
+
+All three decoys share the base URL `http://127.0.0.1:8081` by default.
+
+| Decoy                        | Endpoints                                       | Behavior                                                                                                                                    |
+| ---------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP support agent           | `GET /`<br>`POST /api/agents/support`           | A discovery page and a scripted conversation. Active IDs expire after 30 minutes of inactivity or a decoy restart.                          |
+| OpenAI-compatible API        | `GET /v1/models`<br>`POST /v1/chat/completions` | The synthetic `support-model` returns scripted replies and supports streaming. Tool calls and structured response formats aren't supported. |
+| Model Context Protocol (MCP) | `POST /mcp`                                     | A stateless Streamable HTTP server with a `review_task` tool.                                                                               |
+
+Use **Events** to inspect OpenAI completions and MCP calls. Only HTTP support
+conversations have a session ID that ties multiple turns together.
+
+## What gets stored
+
+AgentPot writes events to a local SQLite database. By default, it captures
+visitor messages, selected model prompts, MCP tool arguments, and synthetic
+replies. Set `AGENTPOT_CAPTURE=metadata` to skip content on new events.
+Changing modes leaves earlier captures intact.
+
+AgentPot discards HTTP headers, query strings, and unrecognized paths. It
+redacts values in credential-named JSON fields. **Free text is never scanned
+for secrets or personal information.** A password pasted into a message can
+still end up in the database.
+
+The default limits are **7 days or 10,000 events**, whichever comes first.
+Each request and interaction counts separately. Cleanup runs at startup,
+hourly, and on every insert.
+
+<details>
+<summary>Reading the evidence</summary>
+
+- The peer address comes from the connection. AgentPot ignores forwarded
+  headers. Treat anything a visitor says about its identity as unverified.
+- AgentPot records HTTP requests when the response finishes or the connection
+  closes. A finished response means the operating system accepted it, not
+  that the client received it. Parser errors that never reach the request
+  handler don't appear in Events.
+- Body sizes measure payload bytes. A size may be missing if the request body
+  wasn't fully read or the response didn't finish. Older events may lack HTTP
+  metadata or a request ID.
+- AgentPot marks truncation at 4,096 characters per string and 8,192
+  characters per serialized evidence record. The Events pane loads evidence
+  when you open a row and previews related messages on the current page.
+  Session counts and activity times reflect only the messages still stored.
+
+</details>
+
+<details>
+<summary>Deleting events and disk usage</summary>
+
+Open **Retention → Delete now → Delete everything…** to clear the shared
+event store. Above 100 events, you'll need to type the count. If the event
+set changes before you confirm, review the updated count and confirm again.
+Capture continues after deletion.
+
+The row limit doesn't cap disk usage. Deleting rows may leave the SQLite
+file the same size, and copies can remain in the database, write-ahead log,
+filesystem, or backups.
+
+</details>
+
+## Configuration
+
+The startup script reads `.env` if present. Use [`.env.example`](./.env.example)
+as a starting point and restart AgentPot after changing a setting.
+
+| Variable              | Default                                   | Purpose                                                              |
+| --------------------- | ----------------------------------------- | -------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`  | Required                                  | Random secret of at least 32 characters for operator authentication. |
+| `BETTER_AUTH_URL`     | `http://127.0.0.1:5173` in `.env.example` | Must match the console URL, including its port.                      |
+| `AGENTPOT_SIGNUP`     | `on`                                      | Set to `off` to close `/signup`. Existing accounts keep working.     |
+| `AGENTPOT_CAPTURE`    | `content`                                 | Set to `metadata` to omit message and tool content.                  |
+| `AGENTPOT_DB`         | `data/events.sqlite`                      | Captured events.                                                     |
+| `AGENTPOT_AUTH_DB`    | `data/auth.sqlite`                        | Operator accounts and sign-in sessions.                              |
+| `AGENTPOT_DECOY_PORT` | `8081`                                    | Port shared by the decoys.                                           |
+| `PORT`                | `3000`                                    | Console port for `pnpm start`.                                       |
+
+### Accounts and password recovery
+
+Once the first account exists, `/setup` closes and the console directs
+signed-out visitors to `/login`. To reset a password, run the following on
+the machine hosting AgentPot. It prompts for a new password and signs that
+account out of all sessions.
 
 ```sh
 pnpm agentpot reset-password
-# With more than one account:
-pnpm agentpot reset-password --username <name>
+
+# If there are multiple accounts, specify the username:
+pnpm agentpot reset-password --username demo
 ```
 
-Authentication does not make the operator interface safe for an untrusted
-network.
+<details>
+<summary>Sign-in limits and session cookies</summary>
 
-The operator interface runs at http://127.0.0.1:5173. A separate decoy listener
-runs at http://127.0.0.1:8081. `pnpm start` runs the built operator interface on
-http://127.0.0.1:3000 and the same decoy listener.
+Better Auth runs schema migrations on first use. AgentPot stores passwords
+as Argon2id hashes. Session cookies are `HttpOnly` and `SameSite=Strict`.
+Selecting "Keep me signed in" extends the session to seven days. Otherwise
+it ends when you close the browser.
 
-The decoy provides:
+Five failed attempts for a username or ten from one client address pause
+sign-in for five minutes. These counters reset when the console restarts.
 
-- `GET /` and `POST /api/agents/support`: a fictional scripted support agent.
-  POST a JSON object with an optional `message`; reuse the returned
-  `conversation_id` for subsequent turns.
-- `GET /v1/models` and `POST /v1/chat/completions`: a limited OpenAI-compatible
-  service with a synthetic `support-model` and static responses. Streaming is
-  supported; tool calls and structured response formats are not.
-- `POST /mcp`: a stateless streamable HTTP MCP service with a synthetic
-  `review_task` tool.
+</details>
 
-Events are stored in `data/events.sqlite` by default. Set `AGENTPOT_DB` to
-choose another local path or `AGENTPOT_DECOY_PORT` to change the decoy port.
-The event store captures bounded visitor messages, selected model prompts, MCP
-tool arguments, and synthetic responses. Credential-named fields in structured
-JSON are redacted; HTTP headers and query strings are not stored. **Free text is
-not scanned for credentials or personal information.** It may contain secrets:
-use synthetic test data and treat the database as sensitive. Redaction is not
-a guarantee that the stored content is safe. Set `AGENTPOT_CAPTURE=metadata`
-before starting to disable content capture.
-
-The decoy also records a separate HTTP request event when a response finishes or
-the connection closes. Known route paths are recorded without query strings;
-unmatched paths are not stored. Body sizes are measured payload bytes, not wire
-bytes, and are unavailable when the body was not fully read or the response
-did not finish. A finished response was handed to the operating system, not
-necessarily received by the client. HTTP parser failures that never reach the
-request handler are not recorded. New HTTP request events and their logical
-interaction events share a request ID and each count toward retention. Older
-events may lack request metadata or a request ID.
-
-Events are deleted after seven days during startup, hourly, and on new events,
-and limited to the most recent 10,000 rows. Individual strings are limited to
-4,096 characters and serialized evidence to 8,192 characters; truncation is
-marked. These limits do not bound the physical SQLite file size, and deletion
-does not guarantee secure erasure from the database, WAL, filesystem or backups.
-Network source addresses are the directly connected peer; proxy headers are not
-trusted. Visitor-reported details are unverified claims.
-
-The Retention page shows the current limits and capture mode. Under **Delete
-now**, any signed-in account can delete all retained events for everyone.
-Above 100 events, type the count to confirm. If events change before deletion,
-review the refreshed count and confirm again. Capture continues after deletion.
-
-The Events list filters and pages across the retained store. Captured evidence
-is loaded when a row is opened. The Events pane previews related messages on
-the current page. Sessions groups retained HTTP agent messages by conversation
-ID and shows their history oldest first, 50 messages at a time. Activity times
-and counts reflect retained messages only. MCP requests and OpenAI completions
-remain in Events. Search Sessions by all or part of a conversation ID or peer
-address. Matching any peer returns the full session. Message events and their
-associated HTTP requests link directly to the retained conversation.
-
-Both listeners bind to loopback. Loopback is not a substitute for authentication
-or isolation. Run only on a
-trusted machine with authorized test agents; do not expose either listener to
-untrusted networks. Never place real secrets or production services behind
-the decoy.
+## Development
 
 ```sh
-pnpm check       # Biome lint and formatting
-pnpm typecheck   # TypeScript
-pnpm test        # Vitest
-pnpm build       # Production build
-pnpm start       # Run the production build
+pnpm check       # Lint and check formatting with Biome
+pnpm typecheck   # Check TypeScript
+pnpm test        # Run Vitest
+pnpm build       # Build the console
 ```
+
+To run the built console, set `BETTER_AUTH_URL=http://127.0.0.1:3000` in
+`.env` (adjust for a custom `PORT`), then run `pnpm start`. The decoys use
+the same port as in development.
