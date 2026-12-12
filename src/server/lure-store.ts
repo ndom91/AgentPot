@@ -108,5 +108,6 @@ export function saveLure(db: DatabaseSync, input: Draft) {
 export function removeLure(db: DatabaseSync, id: string, version: number, name: string) {
   if (!db.prepare('DELETE FROM lures WHERE id=? AND version=? AND name=?').run(id, version, name).changes)
     throw new Error('Name or version changed. Reload and confirm again.')
-  db.prepare('UPDATE conversations SET script_json=NULL,expires=0 WHERE lure_id=? AND expires IS NOT NULL').run(id)
+  // Keep the pinned step labels available for retained transcripts.
+  db.prepare('UPDATE conversations SET expires=0 WHERE lure_id=? AND expires IS NOT NULL').run(id)
 }

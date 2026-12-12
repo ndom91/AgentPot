@@ -1,6 +1,7 @@
 import { once } from 'node:events'
 import { beforeAll, expect, it } from 'vitest'
 import { problems, template } from '../lib/lure-config.ts'
+import { getConversation } from './conversation-detail'
 import { querySessions } from './conversations'
 import { database, writeTransaction } from './database.ts'
 import { createDecoyServer } from './decoy.mjs'
@@ -25,10 +26,12 @@ it('imports once and serves the next request from SQLite while pinning existing 
     const first = await (await send(agent)).json()
     agent.config.script[1].question = 'Updated second question'
     agent.config.script[0].question = 'Updated first question'
+    agent.config.script[0].name = 'Updated label'
     const updated = writeTransaction((db) => saveLure(db, agent))
     expect(() => writeTransaction((db) => saveLure(db, agent))).toThrow('changed')
     expect((await (await send(agent, first)).json()).reply).toContain('harness')
-    expect((await (await send(agent)).json()).reply).toBe('Updated first question')
+    const second = await (await send(agent)).json()
+    expect(second.reply).toBe('Updated first question')
     const off = writeTransaction((db) => saveLure(db, { ...updated, enabled: false }))
     expect((await send(off)).status).toBe(404)
     expect(() => writeTransaction((db) => saveLure(db, template('http')))).toThrow('already owns')
@@ -39,7 +42,38 @@ it('imports once and serves the next request from SQLite while pinning existing 
     expect((await send(agent)).status).toBe(404)
     expect(queryRequests({ lureId: agent.id }).rows[0].label).toContain('(deleted)')
     expect(querySessions({ lureId: agent.id }).sessions[0].label).toContain('(deleted)')
+    expect(getConversation(second.conversation_id)).toMatchObject({
+      state: 'Expired',
+      script: expect.arrayContaining([expect.objectContaining({ name: 'Updated label' })]),
+    })
     expect(queryRequests({ lure: 'unmatched' }).count).toBe(2)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
+it('keeps overlapping visitor session IDs separate and counts rejections in the six-hour buckets', async () => {
+  const db = database()
+  const pair = ['/one', '/two'].map((path) => writeTransaction((db) => saveLure(db, { ...template('mcp'), path })))
+  const server = createDecoyServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    for (const l of pair) {
+      const post = (accept) =>
+        fetch(`http://127.0.0.1:${server.address().port}${l.path}`, {
+          method: 'POST',
+          headers: { accept, 'content-type': 'application/json', 'mcp-session-id': 'shared' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+        })
+      expect((await post('application/json')).status).toBe(406)
+      expect((await post('application/json, text/event-stream')).status).toBe(200)
+    }
+    for (const l of pair) {
+      const a = activity(db, l.id, Date.now())
+      expect(a).toMatchObject({ requests: 2, rejected: 1, sessions: 1, buckets: [...Array(27).fill(0), 2] })
+      const [session] = querySessions({ lureId: l.id }).sessions
+      expect(getConversation(session.key).requests).toHaveLength(2)
+    }
   } finally {
     server.close()
     server.closeAllConnections()

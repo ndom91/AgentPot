@@ -229,7 +229,12 @@ function readConversation(key: string, q: string, now: number, page: number) {
     ? (JSON.parse(String(lifecycle.script_json)) as { idleMinutes: number; script: { name: string }[] })
     : undefined
   const idleMinutes = config?.idleMinutes ?? lures.agent.idleMinutes
-  const expires = !lifecycle || lifecycle.expires === null ? null : Date.parse(last) + idleMinutes * 60000
+  const expires =
+    !lifecycle || lifecycle.expires === null
+      ? null
+      : lifecycle.expires === 0
+        ? 0
+        : Date.parse(last) + idleMinutes * 60000
   const state =
     lure === 'mcp'
       ? 'Stateless'
