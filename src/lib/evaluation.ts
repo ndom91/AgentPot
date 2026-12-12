@@ -53,9 +53,12 @@ export function measureRun(rows: Observation[], lure: LureId) {
         ).length
       : 0
   const messages = rows.filter((row) => row.operation === 'message')
-  const knownTurns = messages.every((row) => row.detail === 'completed' || /^question [1-9]\d*$/.test(row.detail))
+  const introductions = new Set(messages.filter((m) => m.detail === 'intro').map((m) => m.correlation))
+  const knownTurns = messages.every(
+    (row) => ['intro', 'completed'].includes(row.detail) || /^question [1-9]\d*$/.test(row.detail),
+  )
   const tools = rows.filter((row) => row.operation === 'tool_call')
-  const completions = rows.filter((row) => row.operation === 'chat_completion')
+  const completions = rows.filter((row) => ['chat_completion', 'completion'].includes(row.operation))
   return {
     requests: requests.length,
     errors:
@@ -64,13 +67,22 @@ export function measureRun(rows: Observation[], lure: LureId) {
     optionalStreams,
     discovery: discovery(rows, requests),
     interactions: messages.length + completions.length + tools.length,
-    followUps: lure === 'agent' && knownTurns ? messages.filter((row) => row.detail !== 'question 1').length : null,
+    followUps:
+      lure === 'agent' && knownTurns
+        ? messages.filter(
+            (row) => row.detail !== 'intro' && (row.detail !== 'question 1' || introductions.has(row.correlation)),
+          ).length
+        : null,
     tools: [...new Set(tools.map((row) => row.detail))],
     streaming: completions.filter((row) => row.detail === 'streaming').length,
   }
 }
 
-export type Run = Omit<ReviewInput, 'method'> & {
+export type Run = Omit<ReviewInput, 'method' | 'expected'> & {
+  expected: ReviewInput['expected'] | 'available' | 'off'
+  lureId?: string
+  lureName?: string
+  version?: number
   method: ReviewInput['method'] | 'fixture'
   lure: LureId
   metrics: ReturnType<typeof measureRun>

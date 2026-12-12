@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { Run } from '../lib/evaluation'
-import { family } from '../lib/lure-config'
 import { database } from './database'
 import { saveSuite } from './evaluation-store'
 import { readLures } from './lure-store'
@@ -12,21 +11,22 @@ export async function runSuite() {
   if (running) return null
   running = true
   try {
-    const enabled = [
-      ...new Set(
-        readLures(database())
-          .filter((l) => l.enabled)
-          .map((l) => family(l.kind)),
-      ),
-    ]
+    const enabled = readLures(database()).filter((l) => l.enabled)
     if (!enabled.length) return []
-    const { stdout } = await promisify(execFile)(process.execPath, ['src/server/experiment.mjs'], {
-      env: { AGENTPOT_LURES: enabled.join(',') },
-      timeout: 20000,
-      maxBuffer: 65536,
+    const execution = promisify(execFile)(process.execPath, ['src/server/experiment.mjs'], {
+      env: {},
+      timeout: 20000 + enabled.filter((l) => l.kind === 'openai' && l.config.stream).length * 10000,
+      maxBuffer: 1024 * 1024,
     })
+    // Keep configuration out of the process list and environment.
+    const stdin = execution.child.stdin
+    if (!stdin) throw new Error('Suite input unavailable')
+    stdin.on('error', () => execution.child.kill())
+    stdin.end(JSON.stringify(enabled))
+    const { stdout } = await execution
     const runs: Run[] = JSON.parse(stdout)
-    if (runs.length !== enabled.length * 2) throw new Error('Incomplete suite')
+    if (enabled.some((l) => !runs.some((r) => r.lureId === l.id && r.version === l.version)))
+      throw new Error('Incomplete suite')
     return saveSuite(runs)
   } finally {
     running = false

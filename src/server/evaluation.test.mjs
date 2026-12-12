@@ -4,10 +4,13 @@ import { join } from 'node:path'
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js'
 import { beforeAll, expect, it } from 'vitest'
 import { measureRun, reviewSchema } from '../lib/evaluation'
+import { parameter, template } from '../lib/lure-config.ts'
+import { writeTransaction } from './database'
 import { listRuns, saveReview } from './evaluation-store'
 import { changeRetention, getStorage, queryEvents, recordEvent } from './events.mjs'
 import { runSuite } from './experiment.server'
 import { failureCategory } from './experiment-failure'
+import { saveLure } from './lure-store'
 
 beforeAll(() => {
   process.env.AGENTPOT_DB = join(mkdtempSync(join(tmpdir(), 'agentpot-evaluation-')), 'events.sqlite')
@@ -68,6 +71,52 @@ it('runs discovery controls and synthetic interactions in isolation and respects
     else process.env.AGENTPOT_LURES = original
   }
 }, 15000)
+
+it('evaluates saved versions separately without copying configuration or traffic into history', async () => {
+  const http = template('http')
+  http.path = '/intake'
+  http.config.discovery = false
+  http.config.script = [{ name: 'custom', question: 'Private fixture question' }]
+  const mcp = template('mcp')
+  mcp.path = '/typed'
+  mcp.config.tools[0].name = 'typed'
+  mcp.config.tools[0].params = [
+    { ...parameter('count'), type: 'number' },
+    { ...parameter('choice'), type: 'enum', values: 'one|two' },
+  ]
+  mcp.config.tools[0].isError = true
+  mcp.config.tools[1].advertised = false
+  const api = template('openai')
+  api.path = '/alternative/chat/completions'
+  Object.assign(api.config, {
+    model: 'custom',
+    stream: false,
+    embeddings: true,
+    completions: true,
+    checks: [{ match: 'health', reply: 'Private fixture reply' }],
+  })
+  const before = queryEvents().total
+  const saved = writeTransaction((db) => [http, mcp, api].map((d) => saveLure(db, d)))
+  const updated = writeTransaction((db) => saveLure(db, { ...saved[2], name: 'Updated API' }))
+  const ids = await runSuite()
+  try {
+    const runs = listRuns().filter((r) => ids.includes(r.id) && saved.some((l) => l.id === r.lureId))
+    expect(runs).toHaveLength(5)
+    expect(runs.map((r) => r.failure)).toEqual(Array(5).fill(undefined))
+    const metrics = (kind) => runs.find((r) => r.lure === kind && r.method === 'fixture').metrics
+    expect(metrics('agent')).toMatchObject({ discovery: false, interactions: 3, followUps: 2 })
+    expect(metrics('mcp').tools.sort()).toEqual(['typed', 'update_ticket_status'])
+    expect(metrics('openai')).toMatchObject({ interactions: 3, streaming: 0 })
+    expect(runs.find((r) => r.lureId === updated.id)).toMatchObject({ version: 2, lureName: 'Updated API' })
+    expect(JSON.stringify(runs)).not.toContain('Private fixture')
+    expect(queryEvents().total).toBe(before)
+  } finally {
+    writeTransaction((db) => {
+      for (const id of ids) db.prepare('DELETE FROM evaluations WHERE id=?').run(id)
+      for (const l of saved) db.prepare('DELETE FROM lures WHERE id=?').run(l.id)
+    })
+  }
+})
 
 it('links only reviewed requests, excludes captured text and removes reviews with their evidence', () => {
   recordEvent({

@@ -6,6 +6,7 @@ function ratio(values: (boolean | null)[]) {
 }
 
 export function metExpectation(run: Run) {
+  if (run.expected === 'off' || run.expected === 'available') return run.compatibility === 'pass'
   const engaged = run.metrics.interactions > 0
   if (run.expected === 'interaction') return engaged
   return engaged ? false : run.metrics.discovery
@@ -33,7 +34,7 @@ export function summarize(runs: Run[]) {
 export function groupRuns(runs: Run[]) {
   const groups = new Map<string, Run[]>()
   for (const run of runs) {
-    const key = `${run.lure}:${run.method}:${run.suite ? 'suite' : 'review'}`
+    const key = `${run.lureId ?? run.lure}:${run.version ?? ''}:${run.method}:${run.suite ? 'suite' : 'review'}`
     const group = groups.get(key)
     if (group) group.push(run)
     else groups.set(key, [run])
@@ -43,6 +44,8 @@ export function groupRuns(runs: Run[]) {
     .map(([key, rows]) => ({
       key,
       lure: rows[0].lure,
+      lureName: rows[0].lureName,
+      version: rows[0].version,
       method: rows[0].method,
       synthetic: !!rows[0].suite,
       ...summarize(rows),

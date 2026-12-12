@@ -24,18 +24,24 @@ export function saveReview(input: ReviewInput) {
     const placeholders = ids.map(() => '?').join(',')
     const rows = db
       .prepare(`WITH selected AS (SELECT id,request_id FROM events WHERE id IN (${placeholders}))
-      SELECT id,lure,operation,detail,correlation,http_status,http_outcome,http_method,request_id FROM events
+      SELECT id,lure,lure_id,lure_name,operation,detail,correlation,http_status,http_outcome,http_method,request_id FROM events
       WHERE id IN (SELECT id FROM selected) OR request_id IN (SELECT request_id FROM selected WHERE request_id IS NOT NULL)
       ORDER BY id`)
-      .all(...ids) as (Observation & { id: number; lure: LureId })[]
+      .all(...ids) as (Observation & { id: number; lure: LureId; lure_id: string | null; lure_name: string | null })[]
     const lure = rows[0]?.lure
     const found = new Set(rows.map((row) => row.id))
-    if (!lureIds.includes(lure) || rows.some((row) => row.lure !== lure) || ids.some((id) => !found.has(id))) {
+    if (
+      !lureIds.includes(lure) ||
+      rows.some((row) => row.lure !== lure || row.lure_id !== rows[0].lure_id) ||
+      ids.some((id) => !found.has(id))
+    ) {
       return null
     }
     return insert({
       ...input,
       lure,
+      lureId: rows[0].lure_id ?? undefined,
+      lureName: rows[0].lure_name ?? undefined,
       eventIds: [...found],
       metrics: measureRun(rows, lure),
       environment: 'Operator review of retained events',

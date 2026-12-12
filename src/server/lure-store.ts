@@ -14,7 +14,7 @@ import {
 } from '../lib/lure-config.ts'
 import { enabledLures, lureIds } from '../lib/lures.ts'
 
-function insert(db: DatabaseSync, d: Draft, id: string) {
+export function insertLure(db: DatabaseSync, d: Draft, id: string) {
   const now = new Date().toISOString()
   db.prepare(`INSERT INTO lures(id,kind,name,description,method,path,enabled,persona_id,config,created_at,updated_at,version,off_since)
  VALUES(?,?,?,?,'POST',?,?,?,?,?,?,1,?)`).run(
@@ -46,7 +46,7 @@ export function migrateLures(db: DatabaseSync) {
   const enabled = enabledLures(process.env.AGENTPOT_LURES)
   for (const id of lureIds) {
     const draft = template(id === 'agent' ? 'http' : id, true)
-    if (enabled.includes(id)) insert(db, draft, id)
+    if (enabled.includes(id)) insertLure(db, draft, id)
     db.prepare('UPDATE events SET lure_id=?,lure_name=? WHERE lure=?').run(id, draft.name, id)
     if (id === 'agent') db.prepare('UPDATE conversations SET script_json=?').run(JSON.stringify(draft.config))
   }
@@ -86,7 +86,7 @@ export function saveLure(db: DatabaseSync, input: Draft) {
   const error = Object.values(problems(d, all))[0]
   if (error) throw new Error(error)
   const id = d.id || randomUUID()
-  if (!old) insert(db, d, id)
+  if (!old) insertLure(db, d, id)
   else {
     const now = new Date().toISOString()
     db.prepare(

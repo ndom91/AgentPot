@@ -87,8 +87,8 @@ function Experiment() {
       </div>
       <div>
         <p>
-          Run a discovery control and a scripted interaction for each enabled lure. A temporary loopback decoy captures
-          only synthetic test traffic in memory.
+          Test the saved version of each enabled lure using its configured endpoints. A temporary loopback decoy
+          captures only synthetic test traffic in memory.
         </p>
         <p className="caption">No external model. Only the reports are saved.</p>
         <p role="status">
@@ -209,7 +209,8 @@ function RunDetails({ run }: { run: SavedRun }) {
       id={`run-${run.id}`}
       summary={
         <>
-          #{run.id} · {run.name} · {lures[run.lure].name} · {run.method} · {formatTime(run.timestamp)}
+          #{run.id} · {run.name} · {run.lureName ?? lures[run.lure].name} {run.version && `v${run.version}`} ·{' '}
+          {run.method} · {formatTime(run.timestamp)}
         </>
       }
     >

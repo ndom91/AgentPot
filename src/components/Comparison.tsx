@@ -61,7 +61,7 @@ export function Comparison({ runs }: { runs: SavedRun[] }) {
               {groupRuns(selected).map((group) => (
                 <tr key={group.key}>
                   <th scope="row">
-                    {lures[group.lure].name} · {group.method}
+                    {group.lureName ?? lures[group.lure].name} {group.version && `v${group.version}`} · {group.method}
                     {group.method === 'control' && (group.synthetic ? ' (suite)' : ' (review)')}
                   </th>
                   <td data-label="Runs">{group.count}</td>
@@ -140,7 +140,7 @@ function PairControls({
             <select value={run.id} onChange={(event) => (index === 0 ? setA : setB)(Number(event.target.value))}>
               {runs.map((item) => (
                 <option key={item.id} value={item.id} disabled={item.id === (index === 0 ? right.id : left.id)}>
-                  #{item.id} · {item.name} · {lures[item.lure].name}
+                  #{item.id} · {item.name} · {item.lureName ?? lures[item.lure].name}
                 </option>
               ))}
             </select>

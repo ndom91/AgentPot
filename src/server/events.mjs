@@ -82,7 +82,9 @@ export function insertEvent(
       httpOutcome,
       requestId,
       capture
-        ? ({ message: 'visitor_message', chat_completion: 'messages', tool_call: 'arguments' }[operation] ?? null)
+        ? ({ message: 'visitor_message', chat_completion: 'messages', completion: 'messages', tool_call: 'arguments' }[
+            operation
+          ] ?? null)
         : null,
       capture ? Buffer.byteLength(text) : null,
       capture?.droppedStringBytes ?? null,
@@ -216,7 +218,7 @@ export function lureActivity() {
   return database()
     .prepare(`SELECT lure, count(*) AS events,
     sum(operation = 'http_request') AS requests,
-    sum(operation IN ('message', 'chat_completion', 'tool_call')) AS interactions,
+    sum(operation IN ('message', 'chat_completion', 'completion','tool_call')) AS interactions,
     max(timestamp) AS latest FROM events GROUP BY lure`)
     .all()
 }

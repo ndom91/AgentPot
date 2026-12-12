@@ -144,14 +144,15 @@ follow-ups. Other traffic can still evict an active conversation at low caps.
 
 Open **Evaluation → Run local suite** to check the enabled lures. AgentPot
 starts a temporary loopback server in a separate process with an in-memory
-database. For each lure, one client stops after discovery and another sends
-a known synthetic task. Only the reports enter the operator database.
+database. It snapshots each enabled lure separately, including its saved
+path and configuration. It runs discovery and scripted interactions where
+available. Only reports enter the operator database, labeled by lure and version.
 
-| Lure              | What the interaction checks                                      |
-| ----------------- | ---------------------------------------------------------------- |
-| HTTP agent        | Discovery, five follow-up turns and the closing reply            |
-| OpenAI-compatible | Model listing, a `PONG` liveness reply and a streamed completion |
-| MCP               | Tool discovery and a `review_task` call using the MCP SDK        |
+| Lure              | What the interaction checks                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| HTTP agent        | Discovery card, introduction, configured questions and closing reply                     |
+| OpenAI-compatible | Model listing, first liveness mapping, completions, streaming and zero-vector embeddings |
+| MCP               | Tool discovery and typed calls to advertised tools using the MCP SDK                     |
 
 These are scripted protocol checks. A successful run shows that the client
 and decoy exchanged the expected data. It doesn't tell you how an autonomous
