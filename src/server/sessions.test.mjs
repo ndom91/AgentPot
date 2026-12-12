@@ -1,8 +1,9 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, beforeEach, expect, it } from 'vitest'
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import {
+  advanceConversation,
   deleteEvents,
   exportEvents,
   getDeletionSnapshot,
@@ -17,6 +18,35 @@ beforeAll(() => {
 })
 
 beforeEach(() => deleteEvents(null, getDeletionSnapshot()))
+
+it('resumes across store instances, closes after the final answer and forgets deleted sessions', async () => {
+  const first = advanceConversation({}, 'test', 'a').body
+  const { advanceConversation: resume } = await import('./events.mjs?restart')
+  const input = { conversation_id: first.conversation_id, message: 'answer' }
+  expect(querySessions().sessions[0].state).toBe('Active')
+  expect(resume(input, 'test', 'b').body.message).not.toBe(first.message)
+  resume(input, 'test', 'c')
+  expect(resume(input, 'test', 'd').body.completed).toBe(true)
+  expect(queryConversation(input.conversation_id).state).toBe('Completed')
+  expect(resume(input, 'test', 'e').status).toBe(400)
+  const another = resume({}, 'test', 'f').body
+  deleteEvents(null, getDeletionSnapshot())
+  expect(resume(another, 'test', 'g').status).toBe(400)
+})
+
+it('rejects idle sessions without relabeling historical messages as active', () => {
+  vi.useFakeTimers()
+  try {
+    const first = advanceConversation({}, 'test', 'a').body
+    vi.advanceTimersByTime(31 * 60000)
+    expect(querySessions().sessions[0].state).toBe('Expired')
+    expect(advanceConversation(first, 'test', 'b').status).toBe(400)
+    message('old')
+    expect(queryConversation('old').state).toBe('Unknown')
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 function message(correlation, source = '127.0.0.1', overrides = {}) {
   recordEvent({ lure: 'agent', operation: 'message', correlation, source, ...overrides })

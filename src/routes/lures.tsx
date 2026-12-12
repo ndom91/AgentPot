@@ -81,6 +81,7 @@ function Behavior({ id }: { id: LureId }) {
             <li key={question}>{question}</li>
           ))}
         </ol>
+        <p>Closing reply: {lures.agent.closing}</p>
       </>
     )
   if (id === 'openai')

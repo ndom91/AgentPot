@@ -1,3 +1,5 @@
+import type { Change, Limits, Review, reviewChange, storageReport } from './retention-store'
+
 export type Event = {
   id: number
   timestamp: string
@@ -30,6 +32,7 @@ export type DeletionSnapshot = Omit<Review, 'removed'>
 export function listEvents(): Event[]
 export function exportEvents(filter: { lure?: string; conversation?: string }): Generator<Event>
 export type HttpSession = {
+  state: 'Active' | 'Completed' | 'Expired' | 'Unknown'
   correlation: string
   matchedPeer: string | null
   source: string
@@ -44,6 +47,7 @@ export function queryConversation(
   page?: number,
 ): {
   messages: (EventEvidence & { source: string })[]
+  state: HttpSession['state']
   hasMore: boolean
 }
 export function queryEvents(options?: {
@@ -83,5 +87,3 @@ export class EventsChangedError extends Error {}
 export function getDeletionSnapshot(): DeletionSnapshot
 export function deleteEvents(id: number): void
 export function deleteEvents(id: null, expectedSnapshot: DeletionSnapshot): void
-
-import type { Change, Limits, Review, reviewChange, storageReport } from './retention-store'

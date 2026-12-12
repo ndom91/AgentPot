@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { closeSync, mkdirSync, openSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { lures } from '../lib/lures.ts'
 import { sanitizeEvidence } from './capture.mjs'
 import {
   EventsChangedError,
@@ -27,7 +29,7 @@ function database() {
   closeSync(openSync(path, 'a', 0o600))
   const store = new DatabaseSync(path)
   try {
-    store.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')
+    store.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')
     migrate(store)
     migrateRetention(store)
     if (!store.prepare('SELECT 1 FROM event_schema_migrations WHERE version=4').get()) {
@@ -38,6 +40,10 @@ function database() {
         ALTER TABLE events ADD COLUMN depth_limited INTEGER;
         INSERT INTO event_schema_migrations VALUES(4);`)
     }
+    store.exec(`CREATE TABLE IF NOT EXISTS conversations (
+      conversation_id TEXT PRIMARY KEY, last_event INTEGER UNIQUE NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      turn INTEGER NOT NULL, expires INTEGER
+    )`)
     store.exec(`CREATE TABLE IF NOT EXISTS listener (
       id INTEGER PRIMARY KEY CHECK(id=1), instance TEXT, address TEXT, started INTEGER, seen INTEGER, last_error TEXT
     )`)
@@ -152,7 +158,7 @@ function insertEvent(
       console.error('Event capture failed; storing metadata only')
     }
   }
-  store
+  const { lastInsertRowid } = store
     .prepare(
       `INSERT INTO events (timestamp, lure, operation, source, correlation, detail, evidence, capture_status,
         http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id,
@@ -185,6 +191,7 @@ function insertEvent(
       capture ? Number(capture.depthLimited) : null,
     )
   enforceLimits(store)
+  return lastInsertRowid
 }
 
 export function listEvents() {
@@ -212,6 +219,41 @@ export function* exportEvents({ lure, conversation }) {
 
 const sessionMessages = `lure = 'agent' AND operation = 'message' AND correlation <> ''`
 const sessionPageSize = 50
+const lifecycle = `CASE WHEN turn IS NULL THEN 'Unknown' WHEN expires IS NULL THEN 'Completed'
+  WHEN expires <= ? THEN 'Expired' ELSE 'Active' END`
+
+export function advanceConversation({ conversation_id: existing, message }, source, requestId) {
+  const { questions, closing, idleMinutes, maxSessions } = lures.agent
+  return writeTransaction((store) => {
+    const now = Date.now()
+    let index = 0
+    if (existing !== undefined) {
+      const state =
+        typeof existing === 'string' &&
+        store.prepare('SELECT turn FROM conversations WHERE conversation_id=? AND expires>?').get(existing, now)
+      if (!state) return { status: 400, body: { error: 'Unknown conversation' } }
+      index = state.turn
+    } else if (store.prepare('SELECT count(*) AS n FROM conversations WHERE expires>?').get(now).n >= maxSessions) {
+      return { status: 503, body: { error: 'Service unavailable' } }
+    }
+    const id = existing ?? randomUUID()
+    const done = index >= questions.length
+    const response = done ? closing : questions[index]
+    const eventId = insertEvent(store, {
+      lure: 'agent',
+      operation: 'message',
+      source,
+      requestId,
+      correlation: id,
+      detail: done ? 'completed' : `question ${index + 1}`,
+      evidence: { visitor_message: message ?? null, response },
+    })
+    store
+      .prepare('INSERT OR REPLACE INTO conversations(conversation_id,last_event,turn,expires) VALUES (?,?,?,?)')
+      .run(id, eventId, index + 1, done ? null : now + idleMinutes * 60000)
+    return { status: 200, body: { conversation_id: id, message: response, completed: done } }
+  })
+}
 
 export function querySessions({ page = 1, q = '' } = {}) {
   // Match peers after grouping so a source filter never shortens a conversation.
@@ -220,11 +262,11 @@ export function querySessions({ page = 1, q = '' } = {}) {
   const sessions = database()
     .prepare(
       `SELECT correlation, ${peer} AS matchedPeer, min(source) AS source, count(DISTINCT source) AS sources,
-        min(timestamp) AS firstActivity, max(timestamp) AS lastActivity, count(*) AS messages
-      FROM events WHERE ${sessionMessages}
+        min(timestamp) AS firstActivity, max(timestamp) AS lastActivity, count(*) AS messages, ${lifecycle} AS state
+      FROM events LEFT JOIN conversations ON correlation=conversation_id WHERE ${sessionMessages}
       GROUP BY correlation ${filter} ORDER BY lastActivity DESC, max(id) DESC LIMIT ? OFFSET ?`,
     )
-    .all(...(q ? [q, q] : []), sessionPageSize + 1, (page - 1) * sessionPageSize)
+    .all(...(q ? [q] : []), Date.now(), ...(q ? [q] : []), sessionPageSize + 1, (page - 1) * sessionPageSize)
   return { sessions: sessions.slice(0, sessionPageSize), hasMore: sessions.length > sessionPageSize }
 }
 
@@ -240,7 +282,11 @@ export function queryConversation(correlation, page = 1) {
       WHERE id IN (SELECT id FROM history) ORDER BY timestamp, id`,
     )
     .all(correlation, sessionPageSize + 1, (page - 1) * sessionPageSize)
-  return { messages: messages.slice(0, sessionPageSize), hasMore: messages.length > sessionPageSize }
+  const state =
+    database()
+      .prepare(`SELECT ${lifecycle} AS state FROM conversations WHERE conversation_id=?`)
+      .get(Date.now(), correlation)?.state ?? 'Unknown'
+  return { messages: messages.slice(0, sessionPageSize), hasMore: messages.length > sessionPageSize, state }
 }
 
 export function queryEvents({ lure = null, before = null, after = null, event = null } = {}) {

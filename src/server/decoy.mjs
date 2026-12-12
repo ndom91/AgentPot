@@ -4,12 +4,11 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
 import { enabledLures, endpoints, limits, lures } from '../lib/lures.ts'
-import { cleanupEvents, heartbeat, recordEvent } from './events.mjs'
+import { advanceConversation, cleanupEvents, heartbeat, recordEvent } from './events.mjs'
 
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
 const host = '127.0.0.1'
 const { maxBody } = limits
-const { questions, idleMinutes, maxSessions } = lures.agent
 const { model, checks, reply: defaultReply } = lures.openai
 const { tool } = lures.mcp
 let lastError = null
@@ -112,7 +111,6 @@ export function createDecoyServer() {
       .filter(([, route]) => enabled.includes(route.lure))
       .map(([operation, route]) => [route.path, { ...route, operation }]),
   )
-  const sessions = new Map()
   const requests = new Map()
   cleanupEvents()
   const cleanup = setInterval(
@@ -181,30 +179,8 @@ export function createDecoyServer() {
           json(res, 400, { error: 'Invalid request' })
           return
         }
-        const now = Date.now()
-        for (const [id, session] of sessions) if (session.expires < now) sessions.delete(id)
-        let id = input.conversation_id
-        if (id !== undefined && (typeof id !== 'string' || !sessions.has(id))) {
-          json(res, 400, { error: 'Unknown conversation' })
-          return
-        }
-        if (!id) {
-          if (sessions.size >= maxSessions) {
-            json(res, 503, { error: 'Service unavailable' })
-            return
-          }
-          id = randomUUID()
-          sessions.set(id, { turn: 0 })
-        }
-        const session = sessions.get(id)
-        const question = questions[Math.min(session.turn, questions.length - 1)]
-        session.turn++
-        session.expires = now + idleMinutes * 60 * 1000
-        log(operation, id, `question ${Math.min(session.turn, questions.length)}`, {
-          visitor_message: input.message ?? null,
-          response: question,
-        })
-        json(res, 200, { conversation_id: id, message: question })
+        const result = advanceConversation(input, source, requestId)
+        json(res, result.status, result.body)
         return
       }
       if (operation === 'models') {

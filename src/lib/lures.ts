@@ -8,6 +8,7 @@ export const lures = {
     ],
     idleMinutes: 30,
     maxSessions: 1000,
+    closing: 'Thanks. The support conversation is complete.',
   },
   openai: {
     name: 'OpenAI-compatible',

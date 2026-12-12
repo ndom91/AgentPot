@@ -73,6 +73,7 @@ function Sessions() {
 
 function Conversation({
   conversation,
+  state,
   messages,
   hasMore,
 }: ReturnType<typeof queryConversation> & { conversation: string }) {
@@ -97,7 +98,7 @@ function Conversation({
       {messages.length > 0 && <ExportLinks conversation={conversation} />}
       <div className="session-history">
         <p>
-          Conversation ID: <code>{conversation}</code>
+          Conversation ID: <code>{conversation}</code> · {state}
         </p>
         {messages.length === 0 ? (
           <div className="empty-state">
@@ -214,6 +215,7 @@ function SessionList({ sessions, hasMore }: ReturnType<typeof querySessions>) {
               <th scope="col">First activity</th>
               <th scope="col">Last activity</th>
               <th scope="col">Messages</th>
+              <th scope="col">State</th>
             </tr>
           </thead>
           <tbody>
@@ -231,6 +233,7 @@ function SessionList({ sessions, hasMore }: ReturnType<typeof querySessions>) {
                 <td data-label="First">{formatTime(row.firstActivity)}</td>
                 <td data-label="Last">{formatTime(row.lastActivity)}</td>
                 <td data-label="Messages">{row.messages}</td>
+                <td data-label="State">{row.state}</td>
               </tr>
             ))}
           </tbody>

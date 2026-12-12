@@ -96,12 +96,15 @@ A heartbeat older than 15 seconds is stale. No test traffic is generated.
 
 | Decoy                        | Endpoints                                       | Behavior                                                                                                                                    |
 | ---------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP support agent           | `GET /`<br>`POST /api/agents/support`           | A discovery page and a scripted conversation. Active IDs expire after 30 minutes of inactivity or a decoy restart.                          |
+| HTTP support agent           | `GET /`<br>`POST /api/agents/support`           | A discovery page and a scripted conversation. Active IDs survive restarts and expire after 30 minutes of inactivity.                        |
 | OpenAI-compatible API        | `GET /v1/models`<br>`POST /v1/chat/completions` | The synthetic `support-model` returns scripted replies and supports streaming. Tool calls and structured response formats aren't supported. |
 | Model Context Protocol (MCP) | `POST /mcp`                                     | A stateless Streamable HTTP server with a `review_task` tool.                                                                               |
 
 Use **Events** to inspect OpenAI completions and MCP calls. Only HTTP support
 conversations have a session ID that ties multiple turns together.
+After the final answer the agent replies with `completed: true`. Completed
+and expired IDs can't be reused. Deleting the last retained message also
+removes the session state. Older captures without state show as Unknown.
 
 ## What gets stored
 
