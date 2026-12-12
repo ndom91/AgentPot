@@ -55,6 +55,14 @@ export function queryEvents(options?: {
   related: EventEvidence[]
 }
 export function countEvents(): number
+export function listenerStatus(instance: string): {
+  address: string
+  started: number
+  seen: number
+  last_error: string | null
+  fresh: boolean
+  uptime: number
+} | null
 export function lureActivity(): {
   lure: string
   events: number

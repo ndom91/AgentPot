@@ -4,7 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
 import { enabledLures, endpoints, limits, lures } from '../lib/lures.ts'
-import { cleanupEvents, recordEvent } from './events.mjs'
+import { cleanupEvents, heartbeat, recordEvent } from './events.mjs'
 
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
 const host = '127.0.0.1'
@@ -12,6 +12,12 @@ const { maxBody } = limits
 const { questions, idleMinutes, maxSessions } = lures.agent
 const { model, checks, reply: defaultReply } = lures.openai
 const { tool } = lures.mcp
+let lastError = null
+
+function reportError(reason) {
+  lastError = `${reason} at ${new Date().toISOString()}`
+  console.error(lastError)
+}
 
 function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
@@ -73,7 +79,7 @@ function observeRequest(req, res, capture) {
         requestId: capture.requestId,
       })
     } catch {
-      console.error('HTTP request event capture failed')
+      reportError('HTTP request event capture failed')
     }
   }
   res.on('finish', () => finish('finished'))
@@ -114,7 +120,7 @@ export function createDecoyServer() {
       try {
         cleanupEvents()
       } catch {
-        console.error('Event retention cleanup failed')
+        reportError('Event retention cleanup failed')
       }
     },
     60 * 60 * 1000,
@@ -279,7 +285,7 @@ export function createDecoyServer() {
           error: 'Request could not be processed',
         })
       else res.end()
-      if (!(error instanceof SyntaxError) && !(error instanceof RangeError)) console.error('Decoy request failed')
+      if (!(error instanceof SyntaxError) && !(error instanceof RangeError)) reportError('Decoy request failed')
     }
   })
   server.requestTimeout = limits.requestTimeout
@@ -290,5 +296,21 @@ export function createDecoyServer() {
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  createDecoyServer().listen(port, host, () => console.log(`Decoy listening on http://${host}:${port}`))
+  const server = createDecoyServer()
+  server.listen(port, host, () => {
+    const address = `${host}:${server.address().port}`
+    console.log(`Decoy listening on http://${address}`)
+    const started = Date.now()
+    const publish = () => {
+      try {
+        heartbeat(process.env.AGENTPOT_INSTANCE ?? '', address, started, lastError)
+      } catch {
+        reportError('Listener update failed')
+      }
+    }
+    publish()
+    const timer = setInterval(publish, 5000)
+    timer.unref()
+    server.on('close', () => clearInterval(timer))
+  })
 }

@@ -206,6 +206,15 @@ button:disabled {
 .sidebar-section p {
   color: var(--fg-300);
 }
+.listener-details {
+  margin-top: 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.listener-details summary {
+  cursor: pointer;
+  color: var(--fg-400);
+}
 .capture-details {
   display: grid;
   gap: 4px;

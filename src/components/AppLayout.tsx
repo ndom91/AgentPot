@@ -2,6 +2,8 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { version } from '../../package.json'
 import { authClient } from '../lib/auth-client'
+import { limits } from '../lib/lures'
+import { getListener } from '../server/listener'
 
 type Props = {
   children: ReactNode
@@ -11,6 +13,69 @@ type Props = {
 }
 
 type SignOut = { pending: boolean; error: string; submit: () => void }
+type Listener = Awaited<ReturnType<typeof getListener>>
+
+function useListener() {
+  const [listener, setListener] = useState<Listener>(null)
+  useEffect(() => {
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    const poll = async () => {
+      const result = await getListener({ signal: AbortSignal.timeout(5000) }).catch(() => null)
+      if (!active) return
+      setListener(result)
+      timer = setTimeout(poll, 5000)
+    }
+    void poll()
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [])
+  return listener
+}
+
+function status(listener: Listener) {
+  if (!listener?.decoy) return 'Decoy unavailable'
+  return listener.decoy.fresh ? 'Decoy listening' : 'Decoy heartbeat stale'
+}
+
+function Listeners({ listener }: { listener: Listener }) {
+  const decoy = listener?.decoy
+  return (
+    <section className="sidebar-section" aria-label="Listeners">
+      <h2>Listeners</h2>
+      <p>{status(listener)}</p>
+      <dl className="capture-details">
+        <div>
+          <dt>Console</dt>
+          <dd>{listener?.operator ?? 'Unknown'}</dd>
+        </div>
+        <div>
+          <dt>Decoy</dt>
+          <dd>{decoy?.address ?? 'Unknown'}</dd>
+        </div>
+      </dl>
+      {decoy && (
+        <details className="listener-details">
+          <summary>Listener details</summary>
+          <p>Started {new Date(decoy.started).toISOString()}</p>
+          <p>
+            Last heartbeat {new Date(decoy.seen).toISOString()} · {decoy.uptime}s uptime
+          </p>
+          <p>
+            {limits.maxConnections} connections · {limits.requestsPerMinute} requests/min per peer ·{' '}
+            {limits.maxBody / 1024} KiB body
+          </p>
+          <p>
+            Timeouts: {limits.headersTimeout / 1000}s headers · {limits.requestTimeout / 1000}s request
+          </p>
+          {decoy.last_error && <p>Last error: {decoy.last_error}</p>}
+        </details>
+      )}
+    </section>
+  )
+}
 
 function Brand({ onNavigate }: { onNavigate?: () => void }) {
   return (
@@ -26,8 +91,9 @@ function SidebarContent({
   eventCount,
   policy,
   signOut,
+  listener,
   onNavigate,
-}: Omit<Props, 'children'> & { signOut: SignOut; onNavigate?: () => void }) {
+}: Omit<Props, 'children'> & { signOut: SignOut; listener: Listener; onNavigate?: () => void }) {
   return (
     <>
       <nav className="sidebar-nav" aria-label="Primary">
@@ -54,10 +120,7 @@ function SidebarContent({
           Retention
         </Link>
       </nav>
-      <section className="sidebar-section" aria-label="Listeners">
-        <h2>Listeners</h2>
-        <p>Decoy status unavailable</p>
-      </section>
+      <Listeners listener={listener} />
       <section className="sidebar-section" aria-label="Capture">
         <h2>Capture</h2>
         <dl className="capture-details">
@@ -84,6 +147,7 @@ function SidebarContent({
 }
 
 export function AppLayout({ children, username, eventCount, policy }: Props) {
+  const listener = useListener()
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
@@ -115,7 +179,7 @@ export function AppLayout({ children, username, eventCount, policy }: Props) {
     return () => desktop.removeEventListener('change', closeOnDesktop)
   }, [])
 
-  const content = { username, eventCount, policy, signOut: { pending, error, submit: () => void signOut() } }
+  const content = { username, eventCount, policy, listener, signOut: { pending, error, submit: () => void signOut() } }
   return (
     <div className="app-shell">
       <aside className="app-sidebar">
@@ -128,7 +192,7 @@ export function AppLayout({ children, username, eventCount, policy }: Props) {
       <div className="app-main">
         <header className="mobile-header">
           <Brand />
-          <span className="mobile-status">Decoy status unavailable</span>
+          <span className="mobile-status">{status(listener)}</span>
           <button
             className="menu-toggle"
             type="button"

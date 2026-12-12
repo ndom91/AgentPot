@@ -14,7 +14,9 @@ import {
   deleteEvents,
   getDeletionSnapshot,
   getRetentionPolicy,
+  heartbeat,
   listEvents,
+  listenerStatus,
   lureActivity,
   queryEvents,
   recordEvent,
@@ -44,6 +46,17 @@ afterAll(async () => {
 })
 
 describe('decoy protocols', () => {
+  it('distinguishes fresh and stale listener state without recording probe traffic', () => {
+    const count = countEvents()
+    heartbeat('current', '127.0.0.1:8081', Date.now(), null)
+    expect(listenerStatus('other')).toBeNull()
+    expect(listenerStatus('current').fresh).toBe(true)
+    const db = new DatabaseSync(process.env.AGENTPOT_DB)
+    db.exec('UPDATE listener SET seen = seen - 16000')
+    db.close()
+    expect(listenerStatus('current').fresh).toBe(false)
+    expect(countEvents()).toBe(count)
+  })
   it('only serves configured lures and rejects unknown configuration', async () => {
     const previous = process.env.AGENTPOT_LURES
     try {

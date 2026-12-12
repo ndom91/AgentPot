@@ -21,6 +21,9 @@ function database() {
   try {
     store.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')
     migrate(store)
+    store.exec(`CREATE TABLE IF NOT EXISTS listener (
+      id INTEGER PRIMARY KEY CHECK(id=1), instance TEXT, address TEXT, started INTEGER, seen INTEGER, last_error TEXT
+    )`)
     store.exec(`CREATE INDEX IF NOT EXISTS events_session_request ON events(request_id) WHERE ${sessionMessages}`)
     store.exec('COMMIT')
   } catch (error) {
@@ -237,6 +240,21 @@ function readPageEvidence(store, events, selected) {
 
 export function countEvents() {
   return Number(database().prepare('SELECT count(*) AS count FROM events').get().count)
+}
+
+export function heartbeat(instance, address, started, lastError) {
+  database()
+    .prepare('INSERT OR REPLACE INTO listener VALUES (1, ?, ?, ?, ?, ?)')
+    .run(instance, address, started, Date.now(), lastError)
+}
+
+export function listenerStatus(instance) {
+  const row = database()
+    .prepare('SELECT address, started, seen, last_error FROM listener WHERE instance = ?')
+    .get(instance)
+  if (!row) return null
+  const age = Date.now() - row.seen
+  return { ...row, fresh: age >= 0 && age < 15000, uptime: Math.floor((row.seen - row.started) / 1000) }
 }
 
 export function lureActivity() {
