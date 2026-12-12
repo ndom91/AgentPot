@@ -79,6 +79,13 @@ at a time, oldest first. Search by part of a conversation ID or peer address.
 If several peers used the same ID, matching any one of them brings up the
 whole retained conversation.
 
+Download JSON or JSONL from Events (all retained rows or the selected lure)
+or an individual session. Exports include sensitive evidence as stored text,
+including truncation markers. The download excludes new arrivals; rows deleted
+while it streams may be missing. New captures name the unverified visitor field
+and report stored bytes, bytes dropped from long strings, and bytes cut from
+the serialized JSON separately. Unknown historical measurements stay null.
+
 ## Decoy endpoints
 
 All three decoys share the base URL `http://127.0.0.1:8081` by default.

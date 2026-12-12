@@ -16,6 +16,11 @@ export type Event = {
   duration_ms: number | null
   http_outcome: string | null
   request_id: string | null
+  visitor_field: string | null
+  stored_bytes: number | null
+  dropped_string_bytes: number | null
+  dropped_json_bytes: number | null
+  depth_limited: number | null
 }
 
 export type EventSummary = Omit<Event, 'evidence'> & { sessionId: string | null }
@@ -23,6 +28,7 @@ export type EventEvidence = Pick<Event, 'id' | 'timestamp' | 'lure' | 'capture_s
 export type DeletionSnapshot = Omit<Review, 'removed'>
 
 export function listEvents(): Event[]
+export function exportEvents(filter: { lure?: string; conversation?: string }): Generator<Event>
 export type HttpSession = {
   correlation: string
   matchedPeer: string | null

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, it } from 'vitest'
 import {
   deleteEvents,
+  exportEvents,
   getDeletionSnapshot,
   queryConversation,
   queryEvents,
@@ -91,6 +92,10 @@ it('reads chronological history across Events pages without leaking unrelated ev
     Array.from({ length: 51 }, (_, index) => `turn-${index}`),
   )
   expect(second.messages[0].source).toBe('peer-50')
+  const exported = [...exportEvents({ conversation: 'thread' })]
+  expect(exported.map((row) => row.id)).toEqual(messages.map((row) => row.id))
+  expect([...exportEvents({ lure: 'openai' })]).toHaveLength(1)
+  expect([...exportEvents({ conversation: 'unknown' })]).toHaveLength(0)
   deleteEvents(first.messages[0].id)
   expect(queryConversation('thread').messages).toEqual([])
   expect(queryConversation('other').messages[0].capture_status).toBe('metadata-only')

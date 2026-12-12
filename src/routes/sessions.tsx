@@ -2,6 +2,7 @@ import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { AppLayout } from '../components/AppLayout'
 import { Evidence, formatTime } from '../components/Evidence'
+import { ExportLinks } from '../components/ExportLinks'
 import type { queryConversation, querySessions } from '../server/events.mjs'
 
 type SessionSearch = { page?: number; conversation?: string; historyPage?: number; q?: string }
@@ -93,6 +94,7 @@ function Conversation({
           Back to sessions
         </Link>
       </header>
+      {messages.length > 0 && <ExportLinks conversation={conversation} />}
       <div className="session-history">
         <p>
           Conversation ID: <code>{conversation}</code>

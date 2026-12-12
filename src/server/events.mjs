@@ -12,8 +12,9 @@ import {
   storageReport,
 } from './retention-store.ts'
 
-const summaryColumns = `id, timestamp, lure, operation, source, correlation, detail, capture_status,
+const baseColumns = `id, timestamp, lure, operation, source, correlation, detail, capture_status,
   http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id`
+const summaryColumns = `${baseColumns}, visitor_field, stored_bytes, dropped_string_bytes, dropped_json_bytes, depth_limited`
 let db
 
 function database() {
@@ -29,6 +30,14 @@ function database() {
     store.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')
     migrate(store)
     migrateRetention(store)
+    if (!store.prepare('SELECT 1 FROM event_schema_migrations WHERE version=4').get()) {
+      store.exec(`ALTER TABLE events ADD COLUMN visitor_field TEXT;
+        ALTER TABLE events ADD COLUMN stored_bytes INTEGER;
+        ALTER TABLE events ADD COLUMN dropped_string_bytes INTEGER;
+        ALTER TABLE events ADD COLUMN dropped_json_bytes INTEGER;
+        ALTER TABLE events ADD COLUMN depth_limited INTEGER;
+        INSERT INTO event_schema_migrations VALUES(4);`)
+    }
     store.exec(`CREATE TABLE IF NOT EXISTS listener (
       id INTEGER PRIMARY KEY CHECK(id=1), instance TEXT, address TEXT, started INTEGER, seen INTEGER, last_error TEXT
     )`)
@@ -74,7 +83,7 @@ function migrate(store) {
     )
   `)
   if (oldColumns.size > 0) {
-    const sharedColumns = `${summaryColumns}, evidence`
+    const sharedColumns = `${baseColumns}, evidence`
       .split(',')
       .map((column) => column.trim())
       .filter((column) => oldColumns.has(column))
@@ -130,10 +139,11 @@ function insertEvent(
   },
 ) {
   let text = null
+  let capture
   let status = 'metadata-only'
   if (evidence !== undefined && capturesContent()) {
     try {
-      const capture = sanitizeEvidence(evidence)
+      capture = sanitizeEvidence(evidence)
       text = capture.text
       status =
         [capture.redacted && 'redacted', capture.truncated && 'truncated'].filter(Boolean).join(', ') || 'captured'
@@ -145,8 +155,9 @@ function insertEvent(
   store
     .prepare(
       `INSERT INTO events (timestamp, lure, operation, source, correlation, detail, evidence, capture_status,
-        http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id,
+        visitor_field, stored_bytes, dropped_string_bytes, dropped_json_bytes, depth_limited)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       new Date().toISOString(),
@@ -165,12 +176,38 @@ function insertEvent(
       durationMs,
       httpOutcome,
       requestId,
+      capture
+        ? ({ message: 'visitor_message', chat_completion: 'messages', tool_call: 'arguments' }[operation] ?? null)
+        : null,
+      capture ? Buffer.byteLength(text) : null,
+      capture?.droppedStringBytes ?? null,
+      capture?.droppedJsonBytes ?? null,
+      capture ? Number(capture.depthLimited) : null,
     )
   enforceLimits(store)
 }
 
 export function listEvents() {
   return database().prepare(`SELECT ${summaryColumns}, evidence FROM events ORDER BY id DESC LIMIT 200`).all()
+}
+
+// Bound each read and stop at the initial high-water mark, even while traffic continues.
+export function* exportEvents({ lure, conversation }) {
+  const store = database()
+  const { lastIssuedId } = getDeletionSnapshot()
+  const filter = conversation ? `AND ${sessionMessages} AND correlation=?` : lure ? 'AND lure=?' : ''
+  const args = conversation || lure ? [conversation || lure] : []
+  const query = store.prepare(`SELECT ${summaryColumns}, evidence FROM events
+    WHERE id > ? AND id <= ? ${filter} ORDER BY id LIMIT 50`)
+  let cursor = 0
+  while (cursor < lastIssuedId) {
+    const rows = query.all(cursor, lastIssuedId, ...args)
+    if (!rows.length) break
+    for (const row of rows) {
+      cursor = row.id
+      yield row
+    }
+  }
 }
 
 const sessionMessages = `lure = 'agent' AND operation = 'message' AND correlation <> ''`

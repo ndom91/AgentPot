@@ -366,6 +366,19 @@ input {
   font-weight: 500;
   outline: none;
 }
+.export-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px var(--space-5);
+  color: var(--fg-400);
+  font-size: 12px;
+  border-bottom: 1px solid var(--line-200);
+}
+.export-links a {
+  padding: 6px 0;
+}
 .table-scroll {
   overflow: auto;
   max-width: 100%;

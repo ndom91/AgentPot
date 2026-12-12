@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { sanitizeEvidence } from './capture.mjs'
 
 describe('capture policy', () => {
+  it('counts dropped UTF-8 bytes separately for string and serialized JSON limits', () => {
+    const result = sanitizeEvidence({ text: `${'a'.repeat(4095)}😀界` })
+    expect(result.droppedStringBytes).toBe(7)
+    expect(result.text).not.toContain('\\ud83d')
+    const value = ['界'.repeat(4096), '界'.repeat(4096)]
+    const serialized = JSON.stringify(value, null, 2)
+    expect(sanitizeEvidence(value).droppedJsonBytes).toBe(Buffer.byteLength(serialized.slice(8192)))
+  })
   it('redacts structured credential keys recursively and retains free text', () => {
     const capture = sanitizeEvidence({
       message: 'password=visible-in-free-text',

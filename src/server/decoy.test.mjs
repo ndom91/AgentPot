@@ -226,6 +226,8 @@ describe('decoy protocols', () => {
     expect(event.evidence).toContain('[REDACTED]')
     expect(event.evidence).toContain('free-text-secret')
     expect(event.capture_status).toContain('redacted')
+    expect(event.visitor_field).toBe('messages')
+    expect(event.stored_bytes).toBe(Buffer.byteLength(event.evidence))
     const stored = JSON.stringify(listEvents())
     expect(stored).not.toContain('nested-secret')
     expect(stored).not.toContain('query-secret')

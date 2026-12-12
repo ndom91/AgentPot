@@ -19,16 +19,21 @@ const maxEvidence = 8192
 export function sanitizeEvidence(value) {
   let redacted = false
   let truncated = false
+  let droppedStringBytes = 0
+  let depthLimited = false
 
   function visit(item, depth) {
     if (depth > maxDepth) {
       truncated = true
+      depthLimited = true
       return '[TRUNCATED: maximum depth]'
     }
     if (typeof item === 'string') {
       if (item.length <= maxString) return item
       truncated = true
-      return `${item.slice(0, maxString)}[TRUNCATED]`
+      const prefix = item.slice(0, maxString).replace(/[\uD800-\uDBFF]$/, '')
+      droppedStringBytes += Buffer.byteLength(item.slice(prefix.length))
+      return `${prefix}[TRUNCATED]`
     }
     if (Array.isArray(item)) return item.map((entry) => visit(entry, depth + 1))
     if (item && typeof item === 'object') {
@@ -48,9 +53,14 @@ export function sanitizeEvidence(value) {
 
   const text = JSON.stringify(visit(value, 0), null, 2)
   if (typeof text !== 'string') throw new TypeError('Evidence cannot be serialized')
-  if (text.length > maxEvidence) {
-    truncated = true
-    return { text: `${text.slice(0, maxEvidence)}\n[TRUNCATED]`, redacted, truncated }
+  const prefix = text.slice(0, maxEvidence).replace(/[\uD800-\uDBFF]$/, '')
+  const droppedJsonBytes = Buffer.byteLength(text.slice(prefix.length))
+  return {
+    text: droppedJsonBytes ? `${prefix}\n[TRUNCATED]` : text,
+    redacted,
+    truncated: truncated || droppedJsonBytes > 0,
+    droppedStringBytes,
+    droppedJsonBytes,
+    depthLimited,
   }
-  return { text, redacted, truncated }
 }

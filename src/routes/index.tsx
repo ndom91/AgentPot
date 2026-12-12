@@ -2,6 +2,7 @@ import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-rout
 import { createServerFn } from '@tanstack/react-start'
 import { AppLayout } from '../components/AppLayout'
 import { Evidence, formatTime } from '../components/Evidence'
+import { ExportLinks } from '../components/ExportLinks'
 import { lureName, lureNames, normalizeEventSearch, parseLure, validateEventQuery } from '../lib/event-search'
 
 const getEvents = createServerFn({ method: 'GET' })
@@ -76,6 +77,7 @@ function Home() {
               </svg>
             </label>
           </div>
+          {matching > 0 && <ExportLinks lure={search.lure} />}
           {total === 0 ? (
             <div className="empty-state">
               <h2>No events yet</h2>
@@ -241,6 +243,22 @@ function Home() {
                   </>
                 )}
                 <Field name="Capture" value={selected.capture_status} source="Policy" />
+                {selected.visitor_field && (
+                  <>
+                    <Field name="Unverified input" value={selected.visitor_field} source="Visitor" />
+                    <Field name="Reply" value="response" source="Decoy" />
+                  </>
+                )}
+                {selected.stored_bytes !== null && (
+                  <Field name="Stored evidence" value={`${selected.stored_bytes} bytes`} source="Policy" />
+                )}
+                {!!selected.dropped_string_bytes && (
+                  <Field name="Strings omitted" value={`${selected.dropped_string_bytes} bytes`} source="Policy" />
+                )}
+                {!!selected.dropped_json_bytes && (
+                  <Field name="JSON tail omitted" value={`${selected.dropped_json_bytes} bytes`} source="Policy" />
+                )}
+                {!!selected.depth_limited && <Field name="Depth limit" value="Reached" source="Policy" />}
               </tbody>
             </table>
             {selected.sessionId && <SessionLink conversation={selected.sessionId} label="View full session" />}
@@ -268,7 +286,15 @@ function SessionLink({ conversation, label = 'View session' }: { conversation: s
   )
 }
 
-function Field({ name, value, source }: { name: string; value: string; source: 'Observed' | 'Policy' }) {
+function Field({
+  name,
+  value,
+  source,
+}: {
+  name: string
+  value: string
+  source: 'Observed' | 'Policy' | 'Visitor' | 'Decoy'
+}) {
   return (
     <tr>
       <th scope="row">{name}</th>
