@@ -3,6 +3,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { formatTime } from '../components/Evidence'
 import { refreshOperator } from '../lib/operator-cache'
+import { maxRetainedEvents } from '../lib/retention'
 import { getRetention, updateRetention } from '../server/retention'
 import type { Change, Review } from '../server/retention-store'
 
@@ -75,7 +76,7 @@ function Retention() {
                       name="maxEvents"
                       required
                       min={2}
-                      max={100000}
+                      max={maxRetainedEvents}
                       defaultValue={policy.maxEvents}
                     />{' '}
                     events

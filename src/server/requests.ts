@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { interval, type RequestSearch } from '../lib/requests'
+import { maxRetainedEvents } from '../lib/retention'
 import { database } from './database'
 import type { Event } from './events.mjs'
 
@@ -216,7 +217,7 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
     if (previous && count <= limit) Object.assign(previous, interval(previous.timestamp, row.timestamp))
     count++
     rawCount += row.events.length
-    if (rawCount <= 100_000) {
+    if (rawCount <= maxRetainedEvents) {
       starts.push(ids.length)
       for (const event of row.events) ids.push(event.id)
     }
@@ -225,7 +226,7 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
       rows.push({ ...summary, since: null, pause: null })
     }
   }
-  if (count > limit && rawCount <= 100_000) {
+  if (count > limit && rawCount <= maxRetainedEvents) {
     starts.push(ids.length)
     snapshots.set(key, { ids: Float64Array.from(ids), starts: Uint32Array.from(starts) })
     if (snapshots.size > 4) snapshots.delete(snapshots.keys().next().value as string)
@@ -240,13 +241,24 @@ export function* exportRequests(
   through = Number.MAX_SAFE_INTEGER,
 ) {
   // Finish the SQLite scan before yielding to a slow download; never hold a read lock across pulls.
-  const ids: number[][] = []
-  for (const row of scan(filters, now, through)) if (matches(row, filters)) ids.push(row.events.map((e) => e.id))
+  // The ID snapshot needs about 1.2 MB, independent of evidence and header sizes.
+  const ids = new Float64Array(maxRetainedEvents)
+  const starts = new Uint32Array(maxRetainedEvents + 1)
+  let count = 0
+  let used = 0
+  for (const row of scan(filters, now, through)) {
+    if (!matches(row, filters)) continue
+    if (used + row.events.length > ids.length) throw new Error('Export exceeds retention limit')
+    for (const event of row.events) ids[used++] = event.id
+    starts[++count] = used
+  }
   const query = database().prepare(grouped('id IN (SELECT value FROM json_each(?))'))
-  for (let offset = 0; offset < ids.length; offset += 50) {
-    const batch = ids.slice(offset, offset + 50)
-    const sizes = new Map(batch.map((group) => [group[0], group.length]))
-    for (const entry of query.all(JSON.stringify(batch.flat()))) {
+  for (let offset = 0; offset < count; offset += 50) {
+    const end = Math.min(offset + 50, count)
+    const batch = Array.from(ids.subarray(starts[offset], starts[end]))
+    const sizes = new Map<number, number>()
+    for (let i = offset; i < end; i++) sizes.set(ids[starts[i]], starts[i + 1] - starts[i])
+    for (const entry of query.all(JSON.stringify(batch))) {
       const row = describe(entry as Group)
       const { events, ...request } = row
       if (sizes.get(events[0].id) !== events.length) continue

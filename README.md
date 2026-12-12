@@ -84,7 +84,9 @@ whole retained conversation.
 Events groups records by request ID. Records without an ID stand alone.
 Filters and JSON/JSONL downloads cover the whole matching set, not just
 the first 50 requests. Include raw events to download captured content.
-Individual sessions also offer downloads. Evidence is sensitive stored text,
+Individual sessions also offer downloads. Each console process allows two
+active downloads; retry after five seconds if both slots are busy.
+Evidence is sensitive stored text,
 including truncation markers. The download excludes new arrivals; rows deleted
 while it streams may be missing. New captures name the unverified visitor field
 and report stored bytes, bytes dropped from long strings, and bytes cut from
@@ -98,6 +100,10 @@ cookies stay off the decoy. The launcher passes only decoy settings to the
 child process. Both processes still run as the same OS user and share the
 events database. Use a private data directory; database files and existing
 SQLite sidecars are restricted to their owner at startup.
+
+The decoy accepts 120 requests per source per minute. Only the first HTTP
+429 rejection in each source window is recorded. Later retries and requests
+rejected because the source table is full do not add events.
 In **Lures**, inspect the configured endpoints, scripted replies and retained
 activity. To run a subset, set `AGENTPOT_LURES=agent,mcp` for example, then
 restart. The sidebar checks a local decoy heartbeat every five seconds.

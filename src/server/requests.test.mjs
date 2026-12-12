@@ -1,5 +1,6 @@
 import { once } from 'node:events'
 import { beforeEach, expect, it } from 'vitest'
+import { limits } from '../lib/lures'
 import { interval, keySelection } from '../lib/requests'
 import { database } from './database'
 import { createDecoyServer } from './decoy.mjs'
@@ -129,6 +130,23 @@ it('measures spacing between filtered neighbours, skipping intervening requests'
     http_status=CASE request_id WHEN 'middle' THEN 400 ELSE 200 END`)
   expect(queryRequests({ window: 'all' }).rows[0].since).toBe(202)
   expect(queryRequests({ window: 'all', status: '2xx' }).rows[0]).toMatchObject({ since: null, pause: 501 })
+})
+
+it('retains only the first rate-limit rejection in a source window', async () => {
+  const server = createDecoyServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/unmatched`
+    for (let i = 0; i < limits.requestsPerMinute + 3; i++) {
+      const response = await fetch(url)
+      await response.text()
+      expect(response.status).toBe(i < limits.requestsPerMinute ? 404 : 429)
+    }
+    expect(queryRequests({}).count).toBe(limits.requestsPerMinute + 1)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
 })
 
 it('inserts a pause only above 500ms and never fabricates a previous time', () => {

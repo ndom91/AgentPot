@@ -175,7 +175,6 @@ export function createDecoyServer() {
     const requestId = randomUUID()
     const lure = route?.lure ?? 'unmatched'
     const capture = { source, requestId, lure, path: route ? url.pathname : null, requestBytes: null }
-    observeRequest(req, res, capture)
     const log = (operation, correlation = null, detail = '', evidence) =>
       recordEvent({ lure, operation, source, requestId, correlation, detail, evidence })
     try {
@@ -187,7 +186,11 @@ export function createDecoyServer() {
         return
       }
       requests.set(source, rate)
-      if (++rate.count > limits.requestsPerMinute) {
+      // Retain the first rejection per source/window, not every retry.
+      rate.count++
+      if (rate.count <= limits.requestsPerMinute + 1) observeRequest(req, res, capture)
+      if (rate.count > limits.requestsPerMinute) {
+        res.setHeader('Retry-After', Math.max(1, Math.ceil((rate.reset - now) / 1000)))
         json(res, 429, { error: 'Rate limit exceeded' })
         return
       }

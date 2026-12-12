@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
+import { maxRetainedEvents } from '../lib/retention'
 import { assertSameOrigin } from './session'
 
 export const getRetention = createServerFn({ method: 'GET' }).handler(async () => {
@@ -20,7 +21,7 @@ const change = z.discriminatedUnion('kind', [
     kind: z.literal('limits'),
     limits: z.object({
       days: z.int().min(1).max(365),
-      maxEvents: z.int().min(2).max(100000),
+      maxEvents: z.int().min(2).max(maxRetainedEvents),
       maxMiB: z.int().min(1).max(512),
     }),
   }),

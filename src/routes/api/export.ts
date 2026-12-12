@@ -43,30 +43,14 @@ export const Route = createFileRoute('/api/export')({
           `attachment; filename="agentpot-${conversation ? 'session' : 'requests'}.${format}"`,
         )
         headers.set('Content-Type', json ? 'application/json' : 'application/x-ndjson')
-        const encoder = new TextEncoder()
-        let first = true
-        return new Response(
-          new ReadableStream({
-            start(controller) {
-              if (json) controller.enqueue(encoder.encode('['))
-            },
-            pull(controller) {
-              const row = rows.next()
-              if (row.done) {
-                if (json) controller.enqueue(encoder.encode(']'))
-                controller.close()
-                return
-              }
-              const line = JSON.stringify(row.value)
-              controller.enqueue(encoder.encode(json ? (first ? line : `,${line}`) : `${line}\n`))
-              first = false
-            },
-            cancel() {
-              rows.return(undefined)
-            },
-          }),
-          { headers },
-        )
+        const { exportStream } = await import('../../server/export-stream')
+        const stream = exportStream(rows, json, request.signal)
+        if (!stream)
+          return new Response('Too many active exports', {
+            status: 429,
+            headers: { 'Retry-After': '5', 'Cache-Control': 'no-store' },
+          })
+        return new Response(stream, { headers })
       },
     },
   },
