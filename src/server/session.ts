@@ -1,4 +1,4 @@
-import { createServerFn } from '@tanstack/react-start'
+import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 
 export type AuthState = {
   user: { id: string; name: string; username?: string | null } | null
@@ -11,7 +11,7 @@ export const getAuthState = createServerFn({ method: 'GET' }).handler(async (): 
   return readAuthState()
 })
 
-export async function assertSameOrigin() {
+export const assertSameOrigin = createServerOnlyFn(async () => {
   const { getRequestHeader, getRequestUrl } = await import('@tanstack/react-start/server')
   const origin = getRequestHeader('origin')
   const site = getRequestHeader('sec-fetch-site')
@@ -20,7 +20,7 @@ export async function assertSameOrigin() {
   if (origin ? origin !== expected : site !== undefined && site !== 'same-origin') {
     throw new Error('Cross-origin request rejected')
   }
-}
+})
 
 const ACCOUNT_ERROR_STATUS = {
   exists: 409,
