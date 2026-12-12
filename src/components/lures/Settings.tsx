@@ -418,7 +418,7 @@ function Server({ d }: { d: Extract<Draft, { kind: 'mcp' }> }) {
       </Section>
       <Section
         title="Tools"
-        note={`${c.tools.length} tools, ${c.tools.filter((t) => t.advertised).length} advertised in tools/list. All are simulated.`}
+        note={`${c.tools.length} ${c.tools.length === 1 ? 'tool' : 'tools'}, ${c.tools.filter((t) => t.advertised).length} advertised in tools/list. All are simulated.`}
       >
         <div className="lu-tools">
           <div>
@@ -432,7 +432,7 @@ function Server({ d }: { d: Extract<Draft, { kind: 'mcp' }> }) {
                   {!t.advertised && <Tag>Off</Tag>}
                   <small>
                     {t.advertised
-                      ? `${t.readOnlyHint ? 'read-only · ' : ''}${t.params.length} params`
+                      ? `${t.readOnlyHint ? 'read-only · ' : ''}${t.params.length} ${t.params.length === 1 ? 'param' : 'params'}`
                       : 'not advertised'}
                   </small>
                   {Object.keys(errors).some((k) => k.startsWith(`config.tools.${i}.`)) && (

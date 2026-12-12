@@ -32,7 +32,7 @@
     color: var(--accent-text);
     text-decoration: none;
   }
-  & :where(a:hover:not(.button)) {
+  & :where(a:hover:not(.button), small a, p a) {
     text-decoration: underline;
   }
   & :where(button, summary) {
@@ -269,7 +269,7 @@
 }
 .lu-endpoint small {
   font: 11px / 17px var(--font-mono);
-  color: var(--fg-500);
+  color: var(--fg-400);
 }
 .lu-count a {
   font: 13px var(--font-mono);
@@ -491,6 +491,12 @@
 .lu-settings fieldset {
   flex: 1;
 }
+.lu-settings :where(input, textarea, select, button) {
+  scroll-margin-block: 72px 132px;
+}
+.lu-save :where(strong) + small {
+  margin-left: 12px;
+}
 .lu-save {
   padding: 14px 24px;
   position: sticky;
@@ -500,7 +506,7 @@
   z-index: 2;
 }
 .lu-save small,
-.lu-mark {
+.lu .lu-mark {
   display: inline;
 }
 .lu-full {
@@ -645,14 +651,18 @@
   border-left: 1px solid var(--line-200);
   min-width: 0;
 }
+:where(.lu-layout:not(.lu-create)) .lu-rail {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-height: 100dvh;
+}
 .lu-rail-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   padding: 18px 20px;
-  position: sticky;
-  top: 0;
-  max-height: 100dvh;
+  max-height: calc(100dvh - 41px);
   overflow: auto;
 }
 .lu-rail-body p {
@@ -746,7 +756,7 @@
   background: var(--bg-000);
   padding: 12px;
   border: 1px solid var(--line-200);
-  color: var(--fg-500);
+  color: var(--fg-400);
   max-height: 54dvh;
   overflow: auto;
 }
@@ -760,6 +770,7 @@
   color: var(--fg-100);
 }
 .lu-modal {
+  margin: auto;
   width: min(720px, 94vw);
   max-height: 90dvh;
   background: var(--bg-200);
@@ -832,7 +843,17 @@
     padding: 18px;
   }
   .lu-step {
-    grid-template-columns: 14px 34px 1fr 72px;
+    grid-template-columns: 14px 34px minmax(0, 1fr) 120px;
+  }
+  .lu-step.lu-labels {
+    display: none;
+  }
+  .lu-step .lu-flex {
+    gap: 0;
+  }
+  .lu-step button {
+    min-width: 40px;
+    min-height: 40px;
   }
   .lu-step > div:nth-child(4) {
     grid-column: 1 / -1;
@@ -840,6 +861,10 @@
   }
 }
 @media (max-width: 1000px) {
+  :where(.lu-layout:not(.lu-create)) .lu-rail {
+    position: static;
+    min-height: 0;
+  }
   .lu-layout:not(.lu-create),
   .lu-layout.lu-create {
     grid-template-columns: 1fr;
@@ -972,6 +997,17 @@
   }
   .lu-save .lu-grow {
     flex-basis: 100%;
+  }
+  .lu-save strong + small {
+    display: block;
+    margin-left: 0;
+  }
+  .lu-tabs button,
+  .lu-menu button,
+  .lu-menu summary,
+  .lu-copy {
+    min-height: 40px;
+    min-width: 40px;
   }
   .lu-param {
     grid-template-columns: 1fr 1fr;

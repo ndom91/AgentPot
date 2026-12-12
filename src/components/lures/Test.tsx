@@ -6,7 +6,8 @@ import { Copy, Options, primary, Tabs, Tag } from './Common'
 type Exchange = Awaited<ReturnType<typeof sandbox>>
 export function Json({ text }: { text: string }) {
   return (
-    <pre className="lu-json">
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll long JSON responses
+    <pre className="lu-json" tabIndex={0}>
       {text.split(/("(?:[^"\\]|\\.)*"(?=:)?|-?\d+(?:\.\d+)?|true|false|null)/g).map((token, i, items) =>
         i % 2 ? (
           <span
@@ -43,20 +44,21 @@ function Inspector({ x }: { x: Exchange }) {
         <code>
           {x.status} ·{' '}
           {x.stream.length
-            ? `first chunk ${x.stream[0].offset} ms · done ${x.duration} ms · ${x.stream.length - 1} chunks`
+            ? `first chunk ${x.stream[0].offset} ms · done ${x.duration} ms · ${x.stream.length - 1} chunks · ${x.bytes} B`
             : `${x.duration} ms · ${x.bytes} B`}
         </code>
       </div>
       <div className="lu-between">
         <Tabs
           label="Exchange"
+          panel="exchange"
           items={[...(x.stream.length ? ['Stream'] : []), 'Response', 'Request', 'Headers']}
           active={tab}
           change={set}
         />
         <Copy text={text} label="Copy" />
       </div>
-      <div role="tabpanel" aria-label={tab}>
+      <div id="exchange" role="tabpanel" aria-label={tab}>
         {tab === 'Stream' ? (
           <>
             <div className="lu-box">
@@ -218,7 +220,7 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
               </button>
             ))}
           </div>
-          <h3>Call a tool</h3>
+          <h2>Call a tool</h2>
           {tool ? (
             <>
               <Options
@@ -310,7 +312,7 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
         </>
       ) : (
         <>
-          <h3>Messages</h3>
+          <h2>Messages</h2>
           {messages.map((m, i) => {
             const update = (patch: Partial<typeof m>) =>
               edit(messages.map((v, j) => (i === j ? { ...m, ...patch } : v)))

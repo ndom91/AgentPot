@@ -156,7 +156,7 @@ function Transcript({ data: d }: { data: Conversation }) {
               )}
             </li>
           ))}
-          {d.state === 'Expired' && d.expires && (
+          {d.state === 'Expired' && !!d.expires && (
             <li className="turn-end">
               <time dateTime={new Date(d.expires).toISOString()}>{clock(new Date(d.expires).toISOString())}</time>
               <p>
@@ -244,7 +244,7 @@ function Details({ data: d, actions }: { data: Conversation; actions: ReactNode 
           </Observed>
           <Observed label="State">
             {d.state.toLowerCase()}
-            {d.expires && ` ${d.state === 'Active' ? 'until ' : ''}${clock(new Date(d.expires).toISOString())} UTC`}
+            {!!d.expires && ` ${d.state === 'Active' ? 'until ' : ''}${clock(new Date(d.expires).toISOString())} UTC`}
           </Observed>
         </dl>
       </section>

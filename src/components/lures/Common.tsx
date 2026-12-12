@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { type Draft, family, freePath, type Lure, routes } from '../../lib/lure-config'
 import { getRegistry, updateRegistry } from '../../server/lure-actions'
 import type { Activity } from '../../server/lure-activity'
@@ -140,7 +140,7 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     el?.showModal()
     return () => el?.close()
@@ -203,11 +203,13 @@ export function Options({
 }
 export function Tabs({
   label,
+  panel,
   items,
   active,
   change,
 }: {
   label: string
+  panel: string
   items: string[]
   active: string
   change: (s: string) => void
@@ -218,6 +220,7 @@ export function Tabs({
         <button
           type="button"
           role="tab"
+          aria-controls={s === active ? panel : undefined}
           key={s}
           tabIndex={s === active ? 0 : -1}
           aria-selected={s === active}
@@ -365,7 +368,10 @@ export function Actions({ l, data }: { l: Lure; data: Registry }) {
           if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') e.currentTarget.open = false
+          if (e.key === 'Escape') {
+            e.currentTarget.open = false
+            e.currentTarget.querySelector('summary')?.focus()
+          }
         }}
       >
         <summary aria-label={`Actions for ${l.name}`}>⋯</summary>
@@ -383,6 +389,7 @@ export function Actions({ l, data }: { l: Lure; data: Registry }) {
               confirm('')
               set(true)
               menu.current?.removeAttribute('open')
+              menu.current?.querySelector('summary')?.focus()
             }}
           >
             Delete
@@ -395,8 +402,8 @@ export function Actions({ l, data }: { l: Lure; data: Registry }) {
           <ul>
             <li>POST {l.path} stops answering now. Visitors get a 404, logged as an unrouted request.</li>
             <li>
-              The {a.events} events and {a.retained} sessions stay until retention removes them. They’ll show this lure
-              as deleted.
+              Retention still applies to the saved history ({a.events} {a.events === 1 ? 'event' : 'events'},{' '}
+              {a.retained} {a.retained === 1 ? 'session' : 'sessions'}). It will show this lure as deleted.
             </li>
             <li>Settings and tools are gone. Export first if you may want them back.</li>
           </ul>

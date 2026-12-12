@@ -178,21 +178,27 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
         </div>
       </div>
       <div className="lu-phone">
-        <Tabs label="Lure" items={['Settings', 'Test']} active={test ? 'Test' : 'Settings'} change={select} />
+        <Tabs
+          label="Lure"
+          panel={test ? 'lure-panel' : 'lure-settings'}
+          items={['Settings', 'Test']}
+          active={test ? 'Test' : 'Settings'}
+          change={select}
+        />
       </div>
       <div className="lu-layout" data-test={test}>
-        <div className="lu-settings">
+        <section id="lure-settings" aria-label="Settings" className="lu-settings">
           <fieldset disabled={m.isPending}>
             <Settings />
           </fieldset>
-          <footer className="lu-save" role="status">
+          <div className="lu-save" role="status">
             {m.error && <p role="alert">{m.error.message}</p>}
             {dirty ? (
               <div className="lu-flex">
                 <div className="lu-grow">
                   {issues.length ? (
                     <span className="lu-warn">
-                      {issues.length} problems ·{' '}
+                      {issues.length} {issues.length === 1 ? 'problem' : 'problems'} ·{' '}
                       <button
                         type="button"
                         onClick={() => {
@@ -212,7 +218,6 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
                         <span className="lu-mark">■</span> {fields.length} unsaved{' '}
                         {fields.length === 1 ? 'change' : 'changes'}
                       </strong>
-                      　
                       <small>
                         {fields
                           .slice(0, 3)
@@ -254,13 +259,19 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
                   : '. Changes apply when the decoy comes back.'}
               </small>
             )}
-          </footer>
-        </div>
+          </div>
+        </section>
         <aside className="lu-rail">
           <div className="lu-wide">
-            <Tabs label="Lure panel" items={['Activity', 'Test']} active={test ? 'Test' : 'Activity'} change={select} />
+            <Tabs
+              label="Lure panel"
+              panel="lure-panel"
+              items={['Activity', 'Test']}
+              active={test ? 'Test' : 'Activity'}
+              change={select}
+            />
           </div>
-          <div role="tabpanel" aria-label={test ? 'Test' : 'Activity'}>
+          <div role="tabpanel" id="lure-panel" aria-label={test ? 'Test' : 'Activity'}>
             {!test && <ActivityRail a={a} l={saved} />}
             {(test || tested) && (
               <div hidden={!test}>
@@ -312,7 +323,7 @@ function ActivityRail({ a, l }: { a: Activity; l: Lure }) {
         <div className="lu-between">
           <strong>Sessions</strong>
           <Link to="/sessions" search={{ lureId: l.id }}>
-            {a.sessions} sessions →
+            {a.sessions} {a.sessions === 1 ? 'session' : 'sessions'} →
           </Link>
         </div>
         <p>
