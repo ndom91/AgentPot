@@ -1,0 +1,104 @@
+import { once } from 'node:events'
+import { request } from 'node:http'
+import { afterEach, expect, it, vi } from 'vitest'
+import { limits } from '../lib/lures'
+import { database } from './database'
+import { createDecoyServer } from './decoy.mjs'
+import { proxyPolicy } from './deployment'
+
+const config = {
+  AGENTPOT_PROXY_IP: '127.0.0.1',
+  AGENTPOT_OPENAI_HOST: 'llm.example.com',
+  AGENTPOT_MCP_HOST: 'mcp.example.com',
+  AGENTPOT_CAPTURE: 'metadata',
+}
+let server
+afterEach(() => {
+  server?.close()
+  vi.unstubAllEnvs()
+})
+
+async function start(policy = proxyPolicy(config)) {
+  vi.stubEnv('AGENTPOT_DB', ':memory:')
+  vi.stubEnv('AGENTPOT_CAPTURE', 'metadata')
+  server = createDecoyServer(policy).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  database().exec('DELETE FROM events')
+}
+
+function send(host, path, ip, body) {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      {
+        host: '127.0.0.1',
+        port: server.address().port,
+        path,
+        method: body ? 'POST' : 'GET',
+        headers: {
+          host,
+          'x-real-ip': ip,
+          'x-forwarded-for': '192.0.2.99',
+          authorization: 'private-test-header',
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+      },
+      (res) => {
+        res.resume()
+        res.on('end', () => resolve(res.statusCode))
+      },
+    )
+    req.on('error', reject)
+    req.end(body && JSON.stringify(body))
+  })
+}
+
+it('fails closed on ambiguous deployment settings', () => {
+  for (const override of [
+    { AGENTPOT_HTTP_HOST: 'MCP.EXAMPLE.COM' },
+    { AGENTPOT_OPENAI_HOST: 'https://llm.example.com' },
+    { AGENTPOT_PROXY_IP: '*' },
+    { AGENTPOT_CAPTURE: '' },
+  ])
+    expect(() => proxyPolicy({ ...config, ...override })).toThrow()
+})
+
+it('rejects direct connections even with valid proxy headers', async () => {
+  await start(proxyPolicy({ ...config, AGENTPOT_PROXY_IP: '192.0.2.1' }))
+  expect(await send('llm.example.com', '/v1/models', '192.0.2.3')).toBe(403)
+  expect(database().prepare('SELECT count(*) n FROM events').get().n).toBe(0)
+})
+
+it('separates hosts, canonicalizes peers and omits credentials and prompts', async () => {
+  await start()
+  const ip = '2001:db8:0::1'
+  expect(await send('other.example.com', '/', ip)).toBe(421)
+  expect(await send('llm.example.com', '/v1/models', '192.0.2.1, 192.0.2.2')).toBe(400)
+  expect(await send('mcp.example.com', '/v1/models', ip)).toBe(404)
+  expect(await send('llm.example.com', '/mcp', ip)).toBe(404)
+  expect(await send('llm.example.com', '/', ip)).toBe(404)
+  expect(await send('mcp.example.com', '/mcp', ip, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).toBe(200)
+  expect(
+    await send('LLM.example.com:443', '/v1/chat/completions?private-query', ip, {
+      model: 'support-model',
+      messages: [{ role: 'user', content: 'private-prompt' }],
+    }),
+  ).toBe(200)
+  const rows = database().prepare('SELECT * FROM events').all()
+  expect(rows.length).toBeGreaterThan(0)
+  expect(rows.every((row) => row.source === '2001:db8::1' && row.evidence === null)).toBe(true)
+  expect(JSON.stringify(rows)).not.toMatch(/private-|192\.0\.2\.99|x-real-ip/i)
+})
+
+it('limits aggregate traffic before writing more evidence', async () => {
+  await start()
+  const previous = limits.globalRequestsPerMinute
+  try {
+    limits.globalRequestsPerMinute = 2
+    for (const i of [1, 2, 3])
+      expect(await send('llm.example.com', '/unknown', `192.0.2.${i}`)).toBe(i === 3 ? 429 : 404)
+    expect(database().prepare('SELECT count(*) n FROM events').get().n).toBe(2)
+  } finally {
+    limits.globalRequestsPerMinute = previous
+  }
+})

@@ -81,7 +81,7 @@ export function PathField() {
     <Field
       field="path"
       label="Endpoint path"
-      prefix={data.base}
+      prefix={data.base[d.kind] ?? 'Not published'}
       value={d.path}
       change={(path) => set({ ...d, path })}
       mono

@@ -52,6 +52,7 @@ export const discoveryPath = '/.well-known/agent-support.json'
 export const limits = {
   maxBody: 64 * 1024,
   requestsPerMinute: 120,
+  globalRequestsPerMinute: 600,
   maxSources: 1000,
   maxConnections: 100,
   requestTimeout: 10000,

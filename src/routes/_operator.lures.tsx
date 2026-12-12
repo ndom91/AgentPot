@@ -122,7 +122,7 @@ function Row({ l, data }: { l: Lure; data: Registry }) {
           <code className="lu-ellipsis" title={l.path}>
             POST {l.path}
           </code>
-          <Copy text={data.base + l.path} />
+          {data.base[l.kind] ? <Copy text={data.base[l.kind] + l.path} /> : <small>Not published</small>}
         </div>
         <small className="lu-ellipsis lu-wide">{endpointNote(l)}</small>
       </div>

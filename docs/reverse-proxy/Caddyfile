@@ -1,0 +1,14 @@
+llm.example.com, mcp.example.com {
+    request_body {
+        max_size 65536
+    }
+    reverse_proxy 172.30.81.2:8081 {
+        header_up X-Real-IP {http.request.remote.host}
+        header_up -Forwarded
+        header_up -Authorization
+        header_up -Proxy-Authorization
+        header_up -Cookie
+        header_up -X-API-Key
+        flush_interval -1
+    }
+}

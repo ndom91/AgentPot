@@ -14,9 +14,12 @@ export const getRegistry = createServerFn({ method: 'GET' }).handler(async () =>
   const { database } = await import('./database')
   const { readLures, readPersonas } = await import('./lure-store')
   const { activity } = await import('./lure-activity')
+  const { publicHosts } = await import('./deployment')
   try {
     const db = database()
     const { now, decoy } = listenerSnapshot()
+    const hosts = process.env.AGENTPOT_CONTAINER === '1' ? publicHosts() : null
+    const local = `http://${decoy?.address ?? `[::1]:${process.env.AGENTPOT_DECOY_PORT || 8081}`}`
     const lures = readLures(db)
     const stats = Object.fromEntries(lures.map((l) => [l.id, activity(db, l.id, now)]))
     return {
@@ -25,7 +28,11 @@ export const getRegistry = createServerFn({ method: 'GET' }).handler(async () =>
       stats,
       now,
       live: !!decoy?.fresh,
-      base: `http://${decoy?.address ?? `[::1]:${process.env.AGENTPOT_DECOY_PORT || 8081}`}`,
+      base: {
+        openai: hosts ? `https://${hosts.openai}` : local,
+        mcp: hosts ? `https://${hosts.mcp}` : local,
+        http: hosts ? (hosts.http ? `https://${hosts.http}` : null) : local,
+      },
     }
   } catch (error) {
     const id = `err_${crypto.randomUUID().slice(0, 8)}`

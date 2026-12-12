@@ -5,13 +5,15 @@ import { family, routes } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
 import { advanceConversation } from './conversations.ts'
 import { database } from './database.ts'
+import { clientAddress, proxyPolicy } from './deployment.ts'
 import { cleanupEvents, heartbeat, listenerStopped, recordEvent } from './events.mjs'
 import { chunks, handleProtocol } from './lure-handler.ts'
 import { readLures } from './lure-store.ts'
 
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
 // Cookies are scoped by hostname, not port. Keep the console on IPv4 loopback.
-const host = '::1'
+const container = process.env.AGENTPOT_CONTAINER === '1'
+const host = container ? '0.0.0.0' : '::1'
 const { maxBody } = limits
 let lastError = null
 
@@ -152,10 +154,12 @@ function registry() {
   }
 }
 
-export function createDecoyServer() {
+export function createDecoyServer(policy = null) {
   const active = registry()
   const discoveries = new Map()
   const requests = new Map()
+  let windowEnd = 0
+  let total = 0
   cleanupEvents()
   const started = Date.now()
   const cleanup = setInterval(() => {
@@ -166,10 +170,31 @@ export function createDecoyServer() {
     }
   }, purgeInterval)
   cleanup.unref()
-  const server = createServer(async (req, res) => {
-    const source = req.socket.remoteAddress || 'unknown'
+  const server = createServer({ connectionsCheckingInterval: 1000 }, async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+    res.setHeader('Referrer-Policy', 'no-referrer')
     try {
       const now = Date.now()
+      let source = req.socket.remoteAddress || 'unknown'
+      let hostname
+      if (policy) {
+        if (source !== policy.proxy) return json(res, 403, { error: 'Forbidden' })
+        if (now >= windowEnd) {
+          windowEnd = now + 60_000
+          total = 0
+        }
+        if (++total > limits.globalRequestsPerMinute) {
+          res.setHeader('Retry-After', Math.ceil((windowEnd - now) / 1000))
+          return json(res, 429, { error: 'Rate limit exceeded' })
+        }
+        hostname = req.headers.host?.toLowerCase().replace(/:443$/, '')
+        if (!hostname || !Object.values(policy.hosts).includes(hostname))
+          return json(res, 421, { error: 'Unknown host' })
+        const client = clientAddress(req.headers['x-real-ip'])
+        if (!client) return json(res, 400, { error: 'Invalid proxy request' })
+        source = client
+      }
       for (const [key, value] of requests) if (value.reset <= now) requests.delete(key)
       const rate = requests.get(source) || { count: 0, reset: now + 60_000 }
       if (requests.size >= limits.maxSources && !requests.has(source))
@@ -180,7 +205,7 @@ export function createDecoyServer() {
         res.setHeader('Retry-After', Math.max(1, Math.ceil((rate.reset - now) / 1000)))
       if (rate.count > limits.requestsPerMinute + 1) return json(res, 429, { error: 'Rate limit exceeded' })
       const path = URL.parse(req.url || '/', 'http://localhost')?.pathname
-      const entries = active()
+      const entries = policy ? active().filter((r) => policy.hosts[r.l.kind] === hostname) : active()
       const token = path?.split('/').at(-1)
       const discovery = discoveries.get(token)
       const route =
@@ -263,6 +288,8 @@ export function createDecoyServer() {
     }
   })
   server.requestTimeout = limits.requestTimeout
+  server.setTimeout(30000)
+  server.maxRequestsPerSocket = 100
   server.headersTimeout = limits.headersTimeout
   server.maxConnections = limits.maxConnections
   server.on('close', () => clearInterval(cleanup))
@@ -271,11 +298,11 @@ export function createDecoyServer() {
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  const server = createDecoyServer()
+  const server = createDecoyServer(container ? proxyPolicy() : null)
   if (process.env.AGENTPOT_LURES !== undefined)
     console.warn('AGENTPOT_LURES is only imported on first setup. Manage lures in the console.')
   server.listen(port, host, () => {
-    const address = `[${host}]:${server.address().port}`
+    const address = `${container ? host : `[${host}]`}:${server.address().port}`
     console.log(`Decoy listening on http://${address}`)
     const instance = process.env.AGENTPOT_INSTANCE ?? ''
     const publish = () => {

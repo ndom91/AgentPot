@@ -147,10 +147,10 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
           <small>Endpoint</small>
           <div className="lu-flex">
             <code>
-              {data.base}
+              {data.base[saved.kind] ?? 'Not published · '}
               {saved.path}
             </code>
-            <Copy text={data.base + saved.path} />
+            {data.base[saved.kind] && <Copy text={data.base[saved.kind] + saved.path} />}
           </div>
           <small>POST · {endpointNote(saved)}</small>
         </div>
