@@ -17,7 +17,17 @@ const app = development
   : spawn(process.execPath, ['prod-server.mjs'], { stdio: 'inherit' })
 const launched = Date.now()
 const env = {}
-for (const key of ['AGENTPOT_DB', 'AGENTPOT_CAPTURE', 'AGENTPOT_LURES', 'AGENTPOT_DECOY_PORT', 'AGENTPOT_INSTANCE']) {
+for (const key of [
+  'AGENTPOT_DB',
+  'AGENTPOT_CAPTURE',
+  'AGENTPOT_LURES',
+  'AGENTPOT_DECOY_PORT',
+  'AGENTPOT_INSTANCE',
+  'AGENTPOT_PROXY_IP',
+  'AGENTPOT_OPENAI_HOST',
+  'AGENTPOT_MCP_HOST',
+  'AGENTPOT_HTTP_HOST',
+]) {
   if (process.env[key] !== undefined) env[key] = process.env[key]
 }
 const decoy = spawn(process.execPath, ['src/server/decoy.mjs'], { stdio: 'inherit', env })
@@ -34,6 +44,11 @@ function stop(code) {
 app.on('exit', (code) => stop(code ?? 1))
 decoy.on('exit', async () => {
   if (stopping) return
+  if (process.env.AGENTPOT_RESTART_ON_DECOY_EXIT === '1') {
+    console.error('Decoy stopped. Exiting so the service manager can restart both listeners.')
+    stop(1)
+    return
+  }
   console.error('Decoy stopped. The operator console is still running.')
   try {
     const { listenerStopped } = await import('./src/server/events.mjs')

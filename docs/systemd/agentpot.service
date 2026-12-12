@@ -1,0 +1,40 @@
+[Unit]
+Description=AgentPot operator console and decoy
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=agentpot
+Group=agentpot
+WorkingDirectory=/opt/agentpot
+Environment=NODE_ENV=production
+Environment=AGENTPOT_RESTART_ON_DECOY_EXIT=1
+ExecStart=/usr/bin/node /opt/agentpot/run.mjs start
+Restart=on-failure
+RestartSec=5s
+KillMode=mixed
+TimeoutStopSec=20s
+UMask=0077
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/agentpot/data
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=128
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

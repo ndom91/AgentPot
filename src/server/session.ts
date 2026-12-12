@@ -27,7 +27,8 @@ export async function assertSameOrigin() {
   const { getRequestHeader, getRequestUrl } = await import('@tanstack/react-start/server')
   const origin = getRequestHeader('origin')
   const site = getRequestHeader('sec-fetch-site')
-  const expected = new URL(getRequestUrl()).origin
+  const { consoleOrigin } = await import('./deployment')
+  const expected = consoleOrigin() ?? new URL(getRequestUrl()).origin
   if (origin ? origin !== expected : site !== undefined && site !== 'same-origin') {
     throw new Error('Cross-origin request rejected')
   }
@@ -55,7 +56,10 @@ export const signIn = createServerFn({ method: 'POST' })
     await assertSameOrigin()
     const { getRequestHeaders, getRequestIP } = await import('@tanstack/react-start/server')
     const { signInOperator } = await import('./operator.server')
-    return signInOperator({ ...data, address: getRequestIP() ?? 'unknown', headers: getRequestHeaders() })
+    const { clientAddress, consoleOrigin } = await import('./deployment')
+    const headers = getRequestHeaders()
+    const address = consoleOrigin() ? clientAddress(headers.get('x-real-ip') ?? undefined) : getRequestIP()
+    return signInOperator({ ...data, address: address ?? 'unknown', headers })
   })
 
 export const createAccount = createServerFn({ method: 'POST' })

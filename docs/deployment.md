@@ -1,5 +1,7 @@
 # Deploy AgentPot on a Linux VPS
 
+Using `pnpm start` instead of Docker? See [bare metal and the HTTPS console](./bare-metal.md).
+
 [Back to AgentPot](../README.md) · [Capture and retention](./evidence.md) · [Lures](./lures.md)
 
 Use a dedicated Linux host with Docker Engine, Docker Compose v2, SSH and an existing HTTPS reverse proxy. Run the commands from a fresh checkout. You don't need Node.js on the host.

@@ -1,5 +1,24 @@
 import { isIP, SocketAddress } from 'node:net'
 
+export function proxiedDecoy() {
+  return process.env.AGENTPOT_CONTAINER === '1' || process.env.AGENTPOT_PROXY_IP !== undefined
+}
+
+export function consoleOrigin(env = process.env) {
+  if (!env.BETTER_AUTH_URL) return null
+  const url = new URL(env.BETTER_AUTH_URL)
+  if (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return null
+  if (url.protocol !== 'https:' || url.origin !== env.BETTER_AUTH_URL.replace(/\/$/, ''))
+    throw new Error('Use an HTTPS origin for BETTER_AUTH_URL')
+  if (
+    [env.AGENTPOT_OPENAI_HOST, env.AGENTPOT_MCP_HOST, env.AGENTPOT_HTTP_HOST].some(
+      (host) => host?.toLowerCase() === url.hostname,
+    )
+  )
+    throw new Error('The console and decoys must have different hostnames')
+  return url.origin
+}
+
 export function publicHosts(env = process.env) {
   const hosts = {
     openai: env.AGENTPOT_OPENAI_HOST?.toLowerCase(),

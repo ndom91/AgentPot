@@ -5,7 +5,7 @@ import { family, routes } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
 import { advanceConversation } from './conversations.ts'
 import { database } from './database.ts'
-import { clientAddress, proxyPolicy } from './deployment.ts'
+import { clientAddress, proxiedDecoy, proxyPolicy } from './deployment.ts'
 import { cleanupEvents, heartbeat, listenerStopped, recordEvent } from './events.mjs'
 import { chunks, handleProtocol } from './lure-handler.ts'
 import { readLures } from './lure-store.ts'
@@ -298,7 +298,7 @@ export function createDecoyServer(policy = null) {
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  const server = createDecoyServer(container ? proxyPolicy() : null)
+  const server = createDecoyServer(proxiedDecoy() ? proxyPolicy() : null)
   if (process.env.AGENTPOT_LURES !== undefined)
     console.warn('AGENTPOT_LURES is only imported on first setup. Manage lures in the console.')
   server.listen(port, host, () => {

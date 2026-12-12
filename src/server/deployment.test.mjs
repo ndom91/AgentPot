@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { limits } from '../lib/lures'
 import { database } from './database'
 import { createDecoyServer } from './decoy.mjs'
-import { proxyPolicy } from './deployment'
+import { consoleOrigin, proxiedDecoy, proxyPolicy } from './deployment'
 
 const config = {
   AGENTPOT_PROXY_IP: '127.0.0.1',
@@ -52,6 +52,27 @@ function send(host, path, ip, body) {
     req.end(body && JSON.stringify(body))
   })
 }
+
+it('keeps the HTTPS operator origin separate from all decoys', () => {
+  const origin = (BETTER_AUTH_URL) => consoleOrigin({ ...config, BETTER_AUTH_URL })
+  expect(origin('http://127.0.0.1:3000')).toBeNull()
+  expect(origin('https://console.example.com/')).toBe('https://console.example.com')
+  for (const url of [
+    'http://console.example.com',
+    'https://console.example.com/path',
+    'https://llm.example.com:8443',
+    'https://mcp.example.com',
+  ])
+    expect(() => origin(url)).toThrow()
+})
+
+it('enables proxy checks without changing the bare-metal bind address', () => {
+  vi.stubEnv('AGENTPOT_CONTAINER', undefined)
+  vi.stubEnv('AGENTPOT_PROXY_IP', undefined)
+  expect(proxiedDecoy()).toBe(false)
+  vi.stubEnv('AGENTPOT_PROXY_IP', '::1')
+  expect(proxiedDecoy()).toBe(true)
+})
 
 it('fails closed on ambiguous deployment settings', () => {
   for (const override of [
