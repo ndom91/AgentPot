@@ -706,7 +706,7 @@ input {
   min-height: 100dvh;
   box-sizing: border-box;
   padding-top: max(120px, round(nearest, var(--form-top), var(--pitch)));
-  padding-bottom: 80px;
+  padding-bottom: var(--pitch);
   overflow: hidden;
   background: var(--bg-000);
 }
@@ -1032,4 +1032,17 @@ input {
   .auth-phone-only {
     display: block;
   }
+}
+.auth-alt {
+  margin-top: 16px;
+  color: var(--fg-400);
+  text-align: center;
+}
+.auth-alt :where(a) {
+  color: var(--fg-100);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+.auth-alt :where(a:hover) {
+  color: var(--accent-text);
 }

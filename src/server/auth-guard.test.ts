@@ -16,7 +16,7 @@ describe('operator session guard', () => {
     getSession.mockResolvedValue(null)
     countOperators.mockResolvedValue(count)
     const { readAuthState } = await import('./auth-guard.server')
-    await expect(readAuthState()).resolves.toEqual({ user: null, hasOperator: count > 0 })
+    await expect(readAuthState()).resolves.toEqual({ user: null, hasOperator: count > 0, signupEnabled: true })
     expect(getSession).toHaveBeenCalledWith({ headers })
   })
 
@@ -24,7 +24,7 @@ describe('operator session guard', () => {
     const session = { user: { id: 'user-id' } }
     getSession.mockResolvedValue(session)
     const { readAuthState } = await import('./auth-guard.server')
-    await expect(readAuthState()).resolves.toEqual({ user: session.user, hasOperator: true })
+    await expect(readAuthState()).resolves.toEqual({ user: session.user, hasOperator: true, signupEnabled: true })
     expect(getSession).toHaveBeenCalledExactlyOnceWith({ headers })
     expect(countOperators).not.toHaveBeenCalled()
   })

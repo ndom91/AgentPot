@@ -1,16 +1,20 @@
 import { APIError } from 'better-auth/api'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USERNAME_PATTERN } from '../lib/credentials'
 import { countOperators, getAuth } from './auth'
-import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password.ts'
+import { hashPassword } from './password.ts'
 import { SignInLimiter } from './sign-in-limit'
-
-export const USERNAME_PATTERN = /^[a-zA-Z0-9_.]{3,30}$/
+import { signupEnabled } from './signup'
 
 export type SignInResult =
   | { ok: true }
   | { ok: false; error: 'invalid'; remaining: number }
   | { ok: false; error: 'paused'; retryAfterMs: number }
 
-export type SetupResult = { ok: true } | { ok: false; error: 'exists' | 'username' | 'password' }
+export type AccountMode = 'setup' | 'signup'
+
+export type AccountResult =
+  | { ok: true }
+  | { ok: false; error: 'exists' | 'setup-required' | 'disabled' | 'taken' | 'username' | 'password' }
 
 export const limiter = new SignInLimiter()
 
@@ -47,23 +51,40 @@ export async function signInOperator(input: {
   return { ok: true }
 }
 
-// Serialises account creation within this process so two racing setup requests cannot both see zero accounts.
-let setupQueue: Promise<unknown> = Promise.resolve()
+// Serialises account creation within this process so racing requests cannot both pass the count and username checks.
+let accountQueue: Promise<unknown> = Promise.resolve()
 
-export function createOperatorAccount(input: {
+/**
+ * `setup` creates the first account and only works while there are none.
+ * `signup` creates further accounts, only once setup is done and while sign-up is enabled.
+ */
+export function createAccount(input: {
+  mode: AccountMode
   username: string
   password: string
   headers: Headers
-}): Promise<SetupResult> {
-  const run = setupQueue.then(async (): Promise<SetupResult> => {
-    const { username, password, headers } = input
-    if ((await countOperators()) > 0) return { ok: false, error: 'exists' }
+}): Promise<AccountResult> {
+  const run = accountQueue.then(async (): Promise<AccountResult> => {
+    const { mode, username, password, headers } = input
+    const accounts = await countOperators()
+    if (mode === 'setup' && accounts > 0) return { ok: false, error: 'exists' }
+    if (mode === 'signup') {
+      if (accounts === 0) return { ok: false, error: 'setup-required' }
+      if (!signupEnabled()) return { ok: false, error: 'disabled' }
+    }
     if (!USERNAME_PATTERN.test(username)) return { ok: false, error: 'username' }
     if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
       return { ok: false, error: 'password' }
     }
-    await (await getAuth()).api.signUpEmail({
-      // Better Auth requires an email. The operator never uses it, so it gets a reserved, undeliverable domain.
+    const auth = await getAuth()
+    const context = await auth.$context
+    const existing = await context.adapter.findOne({
+      model: 'user',
+      where: [{ field: 'username', value: username.toLowerCase() }],
+    })
+    if (existing) return { ok: false, error: 'taken' }
+    await auth.api.signUpEmail({
+      // Better Auth requires an email. Accounts never use it, so it gets a reserved, undeliverable domain.
       body: {
         name: username,
         username,
@@ -75,6 +96,6 @@ export function createOperatorAccount(input: {
     })
     return { ok: true }
   })
-  setupQueue = run.catch(() => undefined)
+  accountQueue = run.catch(() => undefined)
   return run
 }

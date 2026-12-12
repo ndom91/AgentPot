@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ResetError, resetPassword } from '../cli/reset-password.ts'
 import { PAUSE_MS } from './sign-in-limit'
+import { signupEnabled } from './signup'
 
 const origin = 'http://localhost:3333'
 const password = 'correct horse battery staple'
@@ -36,9 +37,18 @@ beforeAll(async () => {
   operator = await import('./operator.server')
 })
 
+function signUp(username: string, secret = password) {
+  return operator.createAccount({ mode: 'signup', username, password: secret, headers: new Headers() })
+}
+
 describe('operator setup', () => {
+  it('refuses sign-up before the first account exists', async () => {
+    await expect(signUp('early')).resolves.toEqual({ ok: false, error: 'setup-required' })
+  })
+
   it('rejects passwords shorter than 12 characters', async () => {
-    const result = await operator.createOperatorAccount({
+    const result = await operator.createAccount({
+      mode: 'setup',
       username: 'operator',
       password: 'elevenchars',
       headers: new Headers(),
@@ -47,7 +57,8 @@ describe('operator setup', () => {
   })
 
   it('creates exactly one account when two setup requests race', async () => {
-    const attempt = (username: string) => operator.createOperatorAccount({ username, password, headers: new Headers() })
+    const attempt = (username: string) =>
+      operator.createAccount({ mode: 'setup', username, password, headers: new Headers() })
     const results = await Promise.all([attempt('operator'), attempt('intruder')])
     expect(results.filter((result) => result.ok)).toHaveLength(1)
     expect(results).toContainEqual({ ok: false, error: 'exists' })
@@ -55,7 +66,7 @@ describe('operator setup', () => {
   })
 
   it('stays closed once an account exists', async () => {
-    const result = await operator.createOperatorAccount({ username: 'second', password, headers: new Headers() })
+    const result = await operator.createAccount({ mode: 'setup', username: 'second', password, headers: new Headers() })
     expect(result).toEqual({ ok: false, error: 'exists' })
   })
 
@@ -63,6 +74,31 @@ describe('operator setup', () => {
     const body = { name: 'x', username: 'someone', email: 'someone@example.com', password }
     expect((await auth.handler(request('/sign-up/email', body))).status).toBe(404)
     expect((await auth.handler(request('/sign-in/username', { username: 'operator', password }))).status).toBe(404)
+  })
+})
+
+describe('sign-up', () => {
+  it('creates further accounts that can sign in', async () => {
+    await expect(signUp('analyst')).resolves.toEqual({ ok: true })
+    await expect(signIn('analyst', password, '10.4.0.1')).resolves.toEqual({ ok: true })
+  })
+
+  it('rejects a username that is already taken, ignoring case', async () => {
+    await expect(signUp('Analyst')).resolves.toEqual({ ok: false, error: 'taken' })
+  })
+
+  it('applies the password minimum', async () => {
+    await expect(signUp('shorty', 'elevenchars')).resolves.toEqual({ ok: false, error: 'password' })
+  })
+
+  it.each(['off', 'false', '0', 'disabled', ' OFF '])('is turned off by AGENTPOT_SIGNUP=%j', async (value) => {
+    process.env.AGENTPOT_SIGNUP = value
+    try {
+      expect(signupEnabled()).toBe(false)
+      await expect(signUp('blocked')).resolves.toEqual({ ok: false, error: 'disabled' })
+    } finally {
+      delete process.env.AGENTPOT_SIGNUP
+    }
   })
 })
 
@@ -132,7 +168,7 @@ describe('reset-password command', () => {
     expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).not.toBeNull()
 
     const newPassword = 'a brand new operator passphrase'
-    await expect(resetPassword({ databasePath, password: newPassword })).resolves.toBe('operator')
+    await expect(resetPassword({ databasePath, password: newPassword, username: 'operator' })).resolves.toBe('operator')
 
     expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).toBeNull()
     operator.limiter.succeed('operator')
@@ -142,6 +178,7 @@ describe('reset-password command', () => {
 
   it('refuses short passwords and unknown usernames', async () => {
     await expect(resetPassword({ databasePath, password: 'too-short' })).rejects.toThrow(ResetError)
+    await expect(resetPassword({ databasePath, password: 'long enough passphrase' })).rejects.toThrow('--username')
     await expect(
       resetPassword({ databasePath, password: 'long enough passphrase', username: 'ghost' }),
     ).rejects.toThrow('No account named')

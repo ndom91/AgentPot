@@ -4,6 +4,7 @@ import { version } from '../../package.json'
 export type AuthState = {
   user: { id: string; name: string; username?: string | null } | null
   hasOperator: boolean
+  signupEnabled: boolean
 }
 
 export const getAuthState = createServerFn({ method: 'GET' }).handler(async (): Promise<AuthState> => {
@@ -32,6 +33,15 @@ async function assertSameOrigin() {
   }
 }
 
+const ACCOUNT_ERROR_STATUS = {
+  exists: 409,
+  'setup-required': 409,
+  taken: 409,
+  disabled: 403,
+  username: 400,
+  password: 400,
+} as const
+
 function text(value: unknown, max: number) {
   return typeof value === 'string' ? value.slice(0, max) : ''
 }
@@ -48,16 +58,22 @@ export const signIn = createServerFn({ method: 'POST' })
     return signInOperator({ ...data, address: getRequestIP() ?? 'unknown', headers: getRequestHeaders() })
   })
 
-export const createOperator = createServerFn({ method: 'POST' })
+export const createAccount = createServerFn({ method: 'POST' })
   .validator((input: unknown) => {
     const data = (input ?? {}) as Record<string, unknown>
-    return { username: text(data.username, 256), password: text(data.password, 1024) }
+    return {
+      mode: data.mode === 'signup' ? ('signup' as const) : ('setup' as const),
+      username: text(data.username, 256),
+      password: text(data.password, 1024),
+    }
   })
   .handler(async ({ data }) => {
     await assertSameOrigin()
     const { getRequestHeaders, setResponseStatus } = await import('@tanstack/react-start/server')
-    const { createOperatorAccount } = await import('./operator.server')
-    const result = await createOperatorAccount({ ...data, headers: getRequestHeaders() })
-    if (!result.ok) setResponseStatus(result.error === 'exists' ? 409 : 400)
+    const operator = await import('./operator.server')
+    const result = await operator.createAccount({ ...data, headers: getRequestHeaders() })
+    if (!result.ok) {
+      setResponseStatus(ACCOUNT_ERROR_STATUS[result.error])
+    }
     return result
   })

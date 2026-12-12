@@ -19,9 +19,15 @@ for development. For `pnpm start`, set it to `http://127.0.0.1:3000` unless
 you change the production port. The startup script loads `.env` if present.
 
 On first run, every operator route redirects to `/setup`, which creates the
-single operator account (username and a password of at least 12 characters).
-`/setup` closes as soon as an account exists; there is no public sign-up.
-Afterwards, unauthenticated requests redirect to `/login`. Passwords are stored
+first account (username and a password of at least 12 characters). `/setup`
+closes as soon as an account exists.
+
+**Sign-up is open by default:** after setup, anyone who can reach the operator
+interface can create another account at `/signup`, and every account can read
+or delete all captured events. Set `AGENTPOT_SIGNUP=off` (in `.env` or the
+environment) and restart to turn sign-up off; existing accounts keep working.
+
+Once an account exists, unauthenticated requests redirect to `/login`. Passwords are stored
 as Argon2id hashes. Better Auth stores the account and sessions in
 `data/auth.sqlite` by default, separate from the event database. Set
 `AGENTPOT_AUTH_DB` to change the path. Auth schema migrations run on first use.
@@ -37,6 +43,8 @@ prompts for a new password and signs out every session:
 
 ```sh
 pnpm agentpot reset-password
+# With more than one account:
+pnpm agentpot reset-password --username <name>
 ```
 
 Authentication does not make the operator interface safe for an untrusted

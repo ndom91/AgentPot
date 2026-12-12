@@ -1,8 +1,7 @@
 import { argon2, randomBytes, timingSafeEqual } from 'node:crypto'
 
 // Kept free of framework imports: the reset-password CLI runs this file directly with Node.
-export const PASSWORD_MIN_LENGTH = 12
-export const PASSWORD_MAX_LENGTH = 128
+export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../lib/credentials.ts'
 
 // OWASP's baseline Argon2id profile: 19 MiB memory, 2 passes, 1 lane.
 const MEMORY_KIB = 19_456

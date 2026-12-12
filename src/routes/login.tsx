@@ -1,6 +1,7 @@
-import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { AuthLayout, PasswordInput } from '../components/AuthLayout'
+import { PASSWORD_MAX_LENGTH } from '../lib/credentials'
 import { safeNextPath } from '../lib/next-path'
 import { getAuthState, getPublicInfo, signIn } from '../server/session'
 
@@ -12,6 +13,7 @@ export const Route = createFileRoute('/login')({
     const state = await getAuthState()
     if (state.user) throw redirect({ href: search.next ?? '/' })
     if (!state.hasOperator) throw redirect({ to: '/setup' })
+    return { signupEnabled: state.signupEnabled }
   },
   loader: () => getPublicInfo(),
   head: () => ({ meta: [{ title: 'Sign in · AgentPot' }] }),
@@ -27,6 +29,7 @@ function plural(count: number, word: string) {
 function Login() {
   const info = Route.useLoaderData()
   const { next } = Route.useSearch()
+  const { signupEnabled } = Route.useRouteContext()
   const router = useRouter()
   const password = useRef<HTMLInputElement>(null)
   const [passwordValue, setPasswordValue] = useState('')
@@ -138,7 +141,7 @@ function Login() {
             inputRef={password}
             autoComplete="current-password"
             required
-            maxLength={128}
+            maxLength={PASSWORD_MAX_LENGTH}
             value={passwordValue}
             onChange={(event) => {
               setPasswordValue(event.target.value)
@@ -157,6 +160,11 @@ function Login() {
           {pending ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+      {signupEnabled && (
+        <p className="auth-alt">
+          Need an account? <Link to="/signup">Create one</Link>
+        </p>
+      )}
       <footer className="auth-footer">
         <p className="auth-wide-only">
           Forgot the password? Reset it on the machine running AgentPot:
