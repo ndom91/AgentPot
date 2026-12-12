@@ -1,8 +1,9 @@
 import { useIsFetching } from '@tanstack/react-query'
 import { Outlet, useRouterState } from '@tanstack/react-router'
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense } from 'react'
 import { rangeFor } from '../lib/overview'
 import { EmptyGrid } from './overview/CaptureField'
+import { useDelayed } from './useDelayed'
 import '../overview.css'
 import '../retention.css'
 
@@ -16,19 +17,6 @@ export function WorkspaceError() {
       </button>
     </section>
   )
-}
-
-export function useDelayed(active: boolean, delay = 150) {
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    if (!active) {
-      setVisible(false)
-      return
-    }
-    const timer = setTimeout(() => setVisible(true), delay)
-    return () => clearTimeout(timer)
-  }, [active, delay])
-  return active && visible
 }
 
 const pages = {

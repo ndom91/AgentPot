@@ -3,17 +3,15 @@ import {
   Actions,
   Copy,
   EventsLink,
-  endpointNote,
   primary,
   type Registry,
   RegistryPage,
-  relative,
   Spark,
   secondary,
-  stamp,
   Tag,
   Toggle,
 } from '../components/lures/Common'
+import { endpointNote, relative, stamp } from '../components/lures/format'
 import { Personas } from '../components/lures/Personas'
 import { type Kind, kinds, type Lure } from '../lib/lure-config'
 

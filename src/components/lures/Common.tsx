@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
-import { type Draft, family, freePath, type Lure, routes } from '../../lib/lure-config'
-import { getRegistry, updateRegistry } from '../../server/lure-actions'
+import { family, freePath, type Lure } from '../../lib/lure-config'
+import { getRegistry } from '../../server/lure-actions'
 import type { Activity } from '../../server/lure-activity'
 import { Tooltip } from '../Tooltip'
+import { stamp, unpublishedHint } from './format'
+import { useRegistryMutation } from './useRegistryMutation'
 import '../../lures.css'
 
 export type Registry = Awaited<ReturnType<typeof getRegistry>>
@@ -52,20 +54,6 @@ export function RegistryPage({ children }: { children: (data: Registry) => React
       )}
     </div>
   )
-}
-export function useRegistryMutation() {
-  const client = useQueryClient()
-  const navigate = useNavigate()
-  return useMutation({
-    mutationFn: (data: Parameters<typeof updateRegistry>[0]['data']) => updateRegistry({ data }),
-    onSuccess: async (_, action) => {
-      if (action.action === 'delete') await navigate({ to: '/lures', ignoreBlocker: true })
-      await client.invalidateQueries({
-        predicate: (q) =>
-          ['shell', 'lures', 'requests', 'request', 'sessions', 'history'].includes(String(q.queryKey[0])),
-      })
-    },
-  })
 }
 export function Switch({
   label,
@@ -243,19 +231,6 @@ export function Tabs({
     </div>
   )
 }
-export function relative(iso: string | null, now: number) {
-  if (!iso) return '—'
-  const sec = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000))
-  return `${sec < 60 ? `${sec} s` : sec < 3600 ? `${Math.floor(sec / 60)} min` : sec < 86400 ? `${Math.floor(sec / 3600)} h` : `${Math.floor(sec / 86400)} d`} ago`
-}
-export const stamp = (iso: string) =>
-  `${new Date(iso).toLocaleString('en-GB', {
-    timeZone: 'UTC',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  })} UTC`
 export function Spark({ a, big = false }: { a: Activity; big?: boolean }) {
   const max = Math.max(1, ...a.buckets)
   const time = (i: number) => new Date(a.start + i * 21600000)
@@ -299,17 +274,6 @@ export function EventsLink({ l, children, button = false }: { l: Lure; children:
     </Link>
   )
 }
-export function endpointNote(l: Draft) {
-  if (l.kind === 'mcp') return 'Streamable HTTP · stateless'
-  const other = routes(l)
-    .slice(1)
-    .find((r) => r.on)
-  return other ? `+ ${other.method} ${other.path}` : 'POST'
-}
-export function unpublishedHint(kind: Draft['kind']) {
-  return `AGENTPOT_${kind.toUpperCase()}_HOST is missing. Set it to the public hostname in .env and restart AgentPot.`
-}
-
 export function Toggle({ l, data, updated }: { l: Lure; data: Registry; updated?: (l: Lure) => void }) {
   const m = useRegistryMutation()
   const status = m.isPending

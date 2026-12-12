@@ -4,23 +4,21 @@ import {
   Actions,
   Copy,
   EventsLink,
-  endpointNote,
   Modal,
   primary,
   type Registry,
   RegistryPage,
-  relative,
   Spark,
   secondary,
-  stamp,
   Tabs,
   Tag,
   Toggle,
-  useRegistryMutation,
 } from '../components/lures/Common'
 import { FormContext, firstError } from '../components/lures/Fields'
+import { endpointNote, relative, stamp } from '../components/lures/format'
 import { Settings } from '../components/lures/Settings'
 import { Test } from '../components/lures/Test'
+import { useRegistryMutation } from '../components/lures/useRegistryMutation'
 import { type Draft, type Lure, problems } from '../lib/lure-config'
 import type { Activity } from '../server/lure-activity'
 

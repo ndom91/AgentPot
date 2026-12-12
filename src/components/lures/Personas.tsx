@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { type Persona, personaSchema, personaWarning, unsafeText } from '../../lib/lure-config'
-import { Modal, Options, primary, type Registry, secondary, Tag, useRegistryMutation } from './Common'
+import { Modal, Options, primary, type Registry, secondary, Tag } from './Common'
+import { useRegistryMutation } from './useRegistryMutation'
 
 const fields = {
   name: 'Name',
