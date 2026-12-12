@@ -31,6 +31,9 @@ const change = z.discriminatedUnion('kind', [
   }),
 ])
 const review = z.object({
+  lastRunId: z.int().nonnegative(),
+  runs: z.int().nonnegative(),
+  removedRuns: z.int().nonnegative(),
   count: z.int().nonnegative(),
   lastIssuedId: z.int().nonnegative(),
   revision: z.int().nonnegative(),

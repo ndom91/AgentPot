@@ -19,7 +19,7 @@ const baseColumns = `id, timestamp, lure, operation, source, correlation, detail
 const summaryColumns = `${baseColumns}, visitor_field, stored_bytes, dropped_string_bytes, dropped_json_bytes, depth_limited`
 let db
 
-function database() {
+export function database() {
   if (db) return db
   if (process.env.AGENTPOT_CAPTURE && !['content', 'metadata'].includes(process.env.AGENTPOT_CAPTURE)) {
     throw new Error('AGENTPOT_CAPTURE must be content or metadata')
@@ -40,6 +40,17 @@ function database() {
         ALTER TABLE events ADD COLUMN depth_limited INTEGER;
         INSERT INTO event_schema_migrations VALUES(4);`)
     }
+    store.exec(`CREATE TABLE IF NOT EXISTS evaluations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, report TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS evaluation_links (
+      run_id INTEGER REFERENCES evaluations(id) ON DELETE CASCADE,
+      event_id INTEGER REFERENCES events(id) ON DELETE CASCADE, PRIMARY KEY(run_id,event_id)
+    );
+    CREATE INDEX IF NOT EXISTS evaluation_events ON evaluation_links(event_id);
+    CREATE TRIGGER IF NOT EXISTS drop_linked_reviews BEFORE DELETE ON events BEGIN
+      DELETE FROM evaluations WHERE id IN (SELECT run_id FROM evaluation_links WHERE event_id=OLD.id);
+    END;`)
     store.exec(`CREATE TABLE IF NOT EXISTS conversations (
       conversation_id TEXT PRIMARY KEY, last_event INTEGER UNIQUE NOT NULL REFERENCES events(id) ON DELETE CASCADE,
       turn INTEGER NOT NULL, expires INTEGER
@@ -104,7 +115,7 @@ function migrate(store) {
   `)
 }
 
-function writeTransaction(fn) {
+export function writeTransaction(fn) {
   const store = database()
   store.exec('BEGIN IMMEDIATE')
   try {
@@ -399,7 +410,10 @@ export function deleteEvents(id, expectedSnapshot) {
   const store = database()
   if (id === null) {
     if (!expectedSnapshot) throw new EventsChangedError('Events changed; review again')
-    changeRetention({ kind: 'all' }, { ...expectedSnapshot, removed: expectedSnapshot.count })
+    changeRetention(
+      { kind: 'all' },
+      { ...expectedSnapshot, removed: expectedSnapshot.count, removedRuns: expectedSnapshot.runs },
+    )
     return
   }
   store

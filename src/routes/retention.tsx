@@ -26,6 +26,7 @@ function eventCount(count: number) {
 
 function Retention() {
   const { username, policy, snapshot, storage } = Route.useLoaderData()
+  const empty = !snapshot.count && !snapshot.runs
   const [change, setChange] = useState<Change>()
   const [notice, setNotice] = useState('')
   function open(next: Change) {
@@ -112,7 +113,7 @@ function Retention() {
             <section>
               <h2>Delete now</h2>
               <p>
-                {snapshot.count ? `${eventCount(snapshot.count)} stored across all lures.` : 'No events to delete.'}
+                {empty ? 'No events to delete.' : `${eventCount(snapshot.count)} · ${snapshot.runs} evaluation runs`}
               </p>
               <form
                 className="retention-limits"
@@ -124,17 +125,17 @@ function Retention() {
                 <label>
                   Before midnight (UTC)
                   <span>
-                    <input type="date" name="date" required disabled={!snapshot.count} />
+                    <input type="date" name="date" required disabled={empty} />
                   </span>
                 </label>
-                <button className="button button-danger" type="submit" disabled={!snapshot.count}>
+                <button className="button button-danger" type="submit" disabled={empty}>
                   Delete before…
                 </button>
               </form>
               <button
                 type="button"
                 className="button button-danger"
-                disabled={!snapshot.count}
+                disabled={empty}
                 onClick={() => open({ kind: 'all' })}
               >
                 Delete everything…
@@ -259,7 +260,7 @@ function ReviewDialog({ change, close }: { change: Change; close: (message: stri
       close(
         result === 'changed'
           ? 'Events or limits changed. Review the updated count and confirm again.'
-          : `${limits ? 'Limits saved. ' : ''}Deleted ${eventCount(result.removed)}.`,
+          : `${limits ? 'Limits saved. ' : ''}Deleted ${eventCount(result.removed)} and ${result.removedRuns} evaluation runs.`,
       )
     } catch {
       close('Could not verify the change. Reload to check the current limits and count.')
@@ -292,7 +293,7 @@ function ReviewDialog({ change, close }: { change: Change; close: (message: stri
       <p id="delete-description">
         {error ||
           (reviewed
-            ? `This removes ${eventCount(reviewed.removed)} and the associated evidence for every account. You cannot undo deletion. Capture continues.`
+            ? `This removes ${eventCount(reviewed.removed)}, their evidence and ${reviewed.removedRuns} evaluation runs for every account. You cannot undo deletion. Capture continues.`
             : 'Checking affected events…')}
       </p>
       {needsCount && (
@@ -320,11 +321,14 @@ function ReviewDialog({ change, close }: { change: Change; close: (message: stri
           type="button"
           className="button button-danger"
           disabled={
-            !reviewed || pending || (!limits && !reviewed.removed) || (needsCount && typed !== String(reviewed.removed))
+            !reviewed ||
+            pending ||
+            (!limits && !reviewed.removed && !reviewed.removedRuns) ||
+            (needsCount && typed !== String(reviewed.removed))
           }
           onClick={confirm}
         >
-          {pending ? 'Applying…' : limits ? 'Apply limits' : 'Delete events'}
+          {pending ? 'Applying…' : limits ? 'Apply limits' : 'Confirm deletion'}
         </button>
       </div>
     </dialog>

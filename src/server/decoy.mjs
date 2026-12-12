@@ -243,7 +243,12 @@ export function createDecoyServer() {
       }
       if (operation === 'request') {
         const input = await body(req, capture)
-        log(operation)
+        const method = ['initialize', 'tools/list', 'tools/call', 'notifications/initialized', 'ping'].includes(
+          input?.method,
+        )
+          ? input.method
+          : 'other'
+        log(operation, null, method)
         const mcp = createMcp(log)
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
         res.on('close', () => {

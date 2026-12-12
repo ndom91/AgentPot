@@ -1,4 +1,8 @@
+import type { DatabaseSync } from 'node:sqlite'
 import type { Change, Limits, Review, reviewChange, storageReport } from './retention-store'
+
+export function database(): DatabaseSync
+export function writeTransaction<T>(fn: (db: DatabaseSync) => T): T
 
 export type Event = {
   id: number
@@ -27,7 +31,7 @@ export type Event = {
 
 export type EventSummary = Omit<Event, 'evidence'> & { sessionId: string | null }
 export type EventEvidence = Pick<Event, 'id' | 'timestamp' | 'lure' | 'capture_status' | 'evidence'>
-export type DeletionSnapshot = Omit<Review, 'removed'>
+export type DeletionSnapshot = Omit<Review, 'removed' | 'removedRuns'>
 
 export function listEvents(): Event[]
 export function exportEvents(filter: { lure?: string; conversation?: string }): Generator<Event>

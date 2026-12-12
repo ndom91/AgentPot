@@ -3,7 +3,15 @@ import type { DatabaseSync } from 'node:sqlite'
 
 export type Limits = { days: number; maxEvents: number; maxMiB: number }
 export type Change = { kind: 'limits'; limits: Limits } | { kind: 'before'; date: string } | { kind: 'all' }
-export type Review = { count: number; lastIssuedId: number; revision: number; removed: number }
+export type Review = {
+  count: number
+  lastIssuedId: number
+  revision: number
+  removed: number
+  runs: number
+  lastRunId: number
+  removedRuns: number
+}
 export class EventsChangedError extends Error {}
 
 const MiB = 1024 * 1024
@@ -52,8 +60,10 @@ export function snapshot(db: DatabaseSync) {
   return db
     .prepare(`SELECT count(*) AS count,
     coalesce((SELECT seq FROM sqlite_sequence WHERE name='events'),0) AS lastIssuedId,
-    (SELECT revision FROM retention) AS revision FROM events`)
-    .get() as Omit<Review, 'removed'>
+    (SELECT revision FROM retention) AS revision,
+    (SELECT count(*) FROM evaluations) AS runs,
+    coalesce((SELECT seq FROM sqlite_sequence WHERE name='evaluations'),0) AS lastRunId FROM events`)
+    .get() as Omit<Review, 'removed' | 'removedRuns'>
 }
 
 function logPurge(db: DatabaseSync, reason: string, removed: number) {
@@ -69,6 +79,7 @@ function logPurge(db: DatabaseSync, reason: string, removed: number) {
 export function enforceLimits(db: DatabaseSync, reason = 'Automatic') {
   const { days, maxEvents, maxMiB } = readLimits(db)
   const cutoff = new Date(Date.now() - days * 86400000).toISOString()
+  db.prepare('DELETE FROM evaluations WHERE timestamp < ?').run(cutoff)
   let removed = Number(db.prepare('DELETE FROM events WHERE timestamp < ?').run(cutoff).changes)
   removed += Number(
     db
@@ -97,6 +108,9 @@ function apply(db: DatabaseSync, change: Change) {
     db.prepare('UPDATE retention SET days=?,maxEvents=?,maxMiB=?,revision=revision+1').run(days, maxEvents, maxMiB)
     return enforceLimits(db, 'Limits changed')
   }
+  if (change.kind === 'before')
+    db.prepare('DELETE FROM evaluations WHERE timestamp < ?').run(`${change.date}T00:00:00.000Z`)
+  else db.exec('DELETE FROM evaluations')
   const removed = Number(
     change.kind === 'before'
       ? db.prepare('DELETE FROM events WHERE timestamp < ?').run(`${change.date}T00:00:00.000Z`).changes
@@ -115,13 +129,17 @@ export function reviewChange(db: DatabaseSync, change: Change, expected?: Review
       expected &&
       (expected.count !== current.count ||
         expected.lastIssuedId !== current.lastIssuedId ||
+        expected.lastRunId !== current.lastRunId ||
+        expected.runs !== current.runs ||
         expected.revision !== current.revision)
     )
       throw new EventsChangedError('Events changed; review again')
     const removed = apply(db, change)
-    if (expected && removed !== expected.removed) throw new EventsChangedError('Events changed; review again')
+    const removedRuns = current.runs - Number(db.prepare('SELECT count(*) AS n FROM evaluations').get()?.n)
+    if (expected && (removed !== expected.removed || removedRuns !== expected.removedRuns))
+      throw new EventsChangedError('Events changed; review again')
     db.exec(expected ? 'COMMIT' : 'ROLLBACK')
-    return { ...current, removed }
+    return { ...current, removed, removedRuns }
   } catch (error) {
     db.exec('ROLLBACK')
     throw error
