@@ -1,5 +1,19 @@
 import { isIP, SocketAddress } from 'node:net'
 
+function privateIPv4(ip?: string) {
+  return !!ip && isIP(ip) === 4 && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(ip)
+}
+
+// Remote proxies are opt-in. Never expose a wildcard listener or trust a subnet.
+export function privateBind(env = process.env) {
+  const ip = env.AGENTPOT_BIND_IP
+  if (ip === undefined) return null
+  const proxy = env.AGENTPOT_PROXY_IP
+  if (!privateIPv4(ip) || !privateIPv4(proxy) || ip === proxy)
+    throw new Error('AGENTPOT_BIND_IP and AGENTPOT_PROXY_IP must be distinct private IPv4 addresses')
+  return ip
+}
+
 export function proxiedDecoy() {
   return process.env.AGENTPOT_CONTAINER === '1' || process.env.AGENTPOT_PROXY_IP !== undefined
 }

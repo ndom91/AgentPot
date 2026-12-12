@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { limits } from '../lib/lures'
 import { database } from './database'
 import { createDecoyServer } from './decoy.mjs'
-import { consoleOrigin, proxiedDecoy, proxyPolicy } from './deployment'
+import { consoleOrigin, privateBind, proxiedDecoy, proxyPolicy } from './deployment'
 
 const config = {
   AGENTPOT_PROXY_IP: '127.0.0.1',
@@ -52,6 +52,18 @@ function send(host, path, ip, body) {
     req.end(body && JSON.stringify(body))
   })
 }
+
+it('requires a single trusted remote proxy for a private listener', () => {
+  const bind = { AGENTPOT_BIND_IP: '10.0.22.64', AGENTPOT_PROXY_IP: '10.0.22.1' }
+  expect(privateBind({})).toBeNull()
+  expect(privateBind(bind)).toBe('10.0.22.64')
+  for (const ip of ['', '0.0.0.0', '::', '172.32.0.1', '192.168.10.0/24', '10.0.22.300']) {
+    expect(() => privateBind({ ...bind, AGENTPOT_BIND_IP: ip })).toThrow()
+    expect(() => privateBind({ ...bind, AGENTPOT_PROXY_IP: ip })).toThrow()
+  }
+  expect(() => privateBind({ AGENTPOT_BIND_IP: bind.AGENTPOT_BIND_IP })).toThrow()
+  expect(() => privateBind({ ...bind, AGENTPOT_PROXY_IP: bind.AGENTPOT_BIND_IP })).toThrow()
+})
 
 it('keeps the HTTPS operator origin separate from all decoys', () => {
   const origin = (BETTER_AUTH_URL) => consoleOrigin({ ...config, BETTER_AUTH_URL })

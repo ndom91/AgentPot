@@ -1,6 +1,6 @@
 # Bare metal and the HTTPS console
 
-Run the production build as an unprivileged user on a dedicated Linux host. The console listens on `127.0.0.1:3000` and the decoy on `[::1]:8081`. The reverse proxy runs on the same host. Only the proxy listens publicly.
+Run the production build as an unprivileged user on a dedicated Linux host. By default, the console listens on `127.0.0.1:3000` and the decoy on `[::1]:8081`. For a proxy on another machine, see [remote proxy](#remote-proxy). Only the proxy should listen publicly.
 
 **Port 3000 already in use?** Set `PORT=3001` in `.env`, replace `3000` with `3001` in the loopback URLs, SSH tunnel and console upstream below, then restart. Keep the public `BETTER_AUTH_URL` unchanged if HTTPS still uses port 443.
 
@@ -81,6 +81,29 @@ For Traefik on the host, create a separate HTTPS router for the console with `ip
 
 For the **decoys**, use the [nginx](./reverse-proxy/nginx.conf), [Caddy](./reverse-proxy/Caddyfile) or [Traefik](./reverse-proxy/traefik.yaml) example. Change `172.30.81.2:8081` to `[::1]:8081` and replace the example names. Preserve `Host` and overwrite `X-Real-IP` on both upstreams.
 
+### Remote proxy
+
+For example, AgentPot runs in a Proxmox LXC at `10.0.22.64` and Traefik runs on the host. Finish the loopback account setup first. Keep the HTTPS URL and decoy names from step 2. Add or replace these settings in `.env`:
+
+```dotenv
+PORT=3001
+AGENTPOT_BIND_IP=10.0.22.64
+AGENTPOT_PROXY_IP=10.0.22.1
+```
+
+**Replace `10.0.22.1` with Traefik's source IP as seen by the LXC.** For host networking, check `ip route get 10.0.22.64` on Proxmox and look for `src`. A containerized proxy may use a different address due to routing or NAT. Both addresses must be distinct private IPv4 addresses. Without an HTTPS `BETTER_AUTH_URL`, the console stays on loopback.
+
+Use `http://10.0.22.64:3001` for the console service and `http://10.0.22.64:8081` for the decoy service. Keep the routers separate: the decoy middleware strips cookies. Use a trusted private network for these HTTP connections. Restrict both ports to the proxy at the Proxmox firewall; systemd IP filtering may be unavailable in an LXC.
+
+In the unit below, keep `IPAddressDeny=any` and `IPAddressAllow=localhost`. Add a second allow rule for the **proxy**, not the LXC:
+
+```ini
+[Service]
+IPAddressAllow=10.0.22.1/32
+```
+
+After editing the unit, run `sudo systemctl daemon-reload` and `sudo systemctl restart agentpot`. Check `sudo ss -ltnp '( sport = :3001 or sport = :8081 )'` in the LXC. Both listeners should show `10.0.22.64`. A `403` from AgentPot with valid proxy headers usually means the connecting address doesn't match `AGENTPOT_PROXY_IP`.
+
 ## 4. Verify
 
 Run `pnpm start` and reload the proxy. The HTTPS console refuses to start with signup enabled or an empty account database. Sign in at your configured HTTPS URL; loopback cookies don't transfer. Check that the public decoy hosts never return the login page using the [boundary checks](./deployment.md#4-verify-the-boundary).
@@ -103,7 +126,7 @@ sudo systemctl enable --now agentpot
 sudo systemctl status agentpot
 ```
 
-The service needs read access to the code, `node_modules` and `dist`. Only `data/` is writable in the checkout. If you use custom SQLite paths, adjust `ReadWritePaths` for their parent directories, including SQLite sidecars. Keep the proxy on the same host: the unit allows loopback traffic only on systems with systemd IP filtering.
+The service needs read access to the code, `node_modules` and `dist`. Only `data/` is writable in the checkout. If you use custom SQLite paths, adjust `ReadWritePaths` for their parent directories, including SQLite sidecars. Use a stable system Node.js 26 executable, not an `fnm_multishells` path under `/run/user/` that disappears when a shell exits.
 
 The launcher reads `.env` at startup. `AGENTPOT_RESTART_ON_DECOY_EXIT=1` makes it exit on a decoy failure so systemd restarts both processes. Check logs with `sudo journalctl -u agentpot -n 50 --no-pager`. After editing `.env`, run `sudo systemctl restart agentpot`. After code updates, run `pnpm install --frozen-lockfile` and `pnpm build` as the deployment user before restarting.
 

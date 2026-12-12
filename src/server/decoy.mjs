@@ -5,7 +5,7 @@ import { family, routes } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
 import { advanceConversation } from './conversations.ts'
 import { database } from './database.ts'
-import { clientAddress, proxiedDecoy, proxyPolicy } from './deployment.ts'
+import { clientAddress, privateBind, proxiedDecoy, proxyPolicy } from './deployment.ts'
 import { cleanupEvents, heartbeat, listenerStopped, recordEvent } from './events.mjs'
 import { chunks, handleProtocol } from './lure-handler.ts'
 import { readLures } from './lure-store.ts'
@@ -13,7 +13,7 @@ import { readLures } from './lure-store.ts'
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
 // Cookies are scoped by hostname, not port. Keep the console on IPv4 loopback.
 const container = process.env.AGENTPOT_CONTAINER === '1'
-const host = container ? '0.0.0.0' : '::1'
+const host = container ? '0.0.0.0' : (privateBind() ?? '::1')
 const { maxBody } = limits
 let lastError = null
 
@@ -302,7 +302,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   if (process.env.AGENTPOT_LURES !== undefined)
     console.warn('AGENTPOT_LURES is only imported on first setup. Manage lures in the console.')
   server.listen(port, host, () => {
-    const address = `${container ? host : `[${host}]`}:${server.address().port}`
+    const address = `${host === '::1' ? '[::1]' : host}:${server.address().port}`
     console.log(`Decoy listening on http://${address}`)
     const instance = process.env.AGENTPOT_INSTANCE ?? ''
     const publish = () => {

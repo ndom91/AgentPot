@@ -1,15 +1,19 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { consoleOrigin, privateBind } from './src/server/deployment.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 // The combined local launcher must never bind the console to all interfaces.
 delete process.env.AGENTPOT_CONTAINER
 
 const development = process.argv[2] === 'dev'
+if (development) delete process.env.AGENTPOT_BIND_IP
+const bind = privateBind()
+const operatorHost = bind && consoleOrigin() ? bind : '127.0.0.1'
 const operatorPort = development ? 5173 : Number.parseInt(process.env.PORT || '3000', 10)
 process.env.AGENTPOT_INSTANCE = randomUUID()
-process.env.AGENTPOT_OPERATOR_ADDRESS = `127.0.0.1:${operatorPort}`
+process.env.AGENTPOT_OPERATOR_ADDRESS = `${operatorHost}:${operatorPort}`
 const app = development
   ? spawn('pnpm', ['exec', 'vite', 'dev', '--host', '127.0.0.1', '--strictPort', '--port', String(operatorPort)], {
       stdio: 'inherit',
@@ -23,6 +27,7 @@ for (const key of [
   'AGENTPOT_LURES',
   'AGENTPOT_DECOY_PORT',
   'AGENTPOT_INSTANCE',
+  'AGENTPOT_BIND_IP',
   'AGENTPOT_PROXY_IP',
   'AGENTPOT_OPENAI_HOST',
   'AGENTPOT_MCP_HOST',
@@ -52,7 +57,11 @@ decoy.on('exit', async () => {
   console.error('Decoy stopped. The operator console is still running.')
   try {
     const { listenerStopped } = await import('./src/server/events.mjs')
-    listenerStopped(process.env.AGENTPOT_INSTANCE, `[::1]:${process.env.AGENTPOT_DECOY_PORT || 8081}`, launched)
+    listenerStopped(
+      process.env.AGENTPOT_INSTANCE,
+      `${bind ?? '[::1]'}:${process.env.AGENTPOT_DECOY_PORT || 8081}`,
+      launched,
+    )
   } catch (error) {
     console.error('Could not record decoy shutdown', error)
   }

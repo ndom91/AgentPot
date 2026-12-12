@@ -1,6 +1,7 @@
 [Unit]
 Description=AgentPot operator console and decoy
-After=network.target
+Wants=network-online.target
+After=network-online.target
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
@@ -33,6 +34,8 @@ RestrictNamespaces=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 IPAddressDeny=any
 IPAddressAllow=localhost
+# For a remote reverse proxy, also allow its exact source IP, e.g.:
+# IPAddressAllow=10.0.22.1/32
 TasksMax=128
 MemoryMax=1G
 

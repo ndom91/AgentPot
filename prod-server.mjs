@@ -3,12 +3,13 @@ import { fileURLToPath } from 'node:url'
 import { serve } from 'srvx'
 import { staticMiddleware } from 'srvx/static'
 import serverEntry from './dist/server/server.js'
-import { clientAddress, consoleOrigin } from './src/server/deployment.ts'
+import { clientAddress, consoleOrigin, privateBind } from './src/server/deployment.ts'
 import { signupEnabled } from './src/server/signup.ts'
 
 const clientDir = join(dirname(fileURLToPath(import.meta.url)), 'dist', 'client')
 const container = process.env.AGENTPOT_CONTAINER === '1'
 const origin = consoleOrigin()
+const bind = !container && origin ? privateBind() : null
 const port = Number.parseInt(process.env.PORT || '3000', 10)
 if ((container || origin) && (process.env.BETTER_AUTH_SECRET?.length ?? 0) < 32)
   throw new Error('BETTER_AUTH_SECRET must be at least 32 characters')
@@ -22,9 +23,11 @@ if (!container && !origin) allowedHosts.push(`localhost:${port}`)
 
 serve({
   port,
-  hostname: container ? '0.0.0.0' : '127.0.0.1',
+  hostname: container ? '0.0.0.0' : (bind ?? '127.0.0.1'),
   middleware: [
     (request, next) => {
+      if (bind && request.runtime?.node?.req?.socket.remoteAddress !== process.env.AGENTPOT_PROXY_IP)
+        return new Response(null, { status: 403 })
       const headers = request.headers
       if (!allowedHosts.includes(headers.get('host'))) return new Response(null, { status: 421 })
       if (origin) {
