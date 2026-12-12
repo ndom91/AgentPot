@@ -43,6 +43,26 @@ afterAll(async () => {
 })
 
 describe('decoy protocols', () => {
+  it('only serves configured lures and rejects unknown configuration', async () => {
+    const previous = process.env.AGENTPOT_LURES
+    try {
+      process.env.AGENTPOT_LURES = 'unknown'
+      expect(() => createDecoyServer()).toThrow('AGENTPOT_LURES')
+      process.env.AGENTPOT_LURES = 'openai'
+      const limited = createDecoyServer()
+      await new Promise((resolve) => limited.listen(0, '127.0.0.1', resolve))
+      try {
+        const base = `http://127.0.0.1:${limited.address().port}`
+        expect((await fetch(`${base}/`)).status).toBe(404)
+        expect((await fetch(`${base}/v1/models`)).status).toBe(200)
+      } finally {
+        limited.close()
+      }
+    } finally {
+      if (previous === undefined) delete process.env.AGENTPOT_LURES
+      else process.env.AGENTPOT_LURES = previous
+    }
+  })
   it('filters and pages the full event store without duplicates when newer events arrive', () => {
     const db = new DatabaseSync(process.env.AGENTPOT_DB)
     const insert = db.prepare('INSERT INTO events (timestamp, lure, operation, source, detail) VALUES (?, ?, ?, ?, ?)')

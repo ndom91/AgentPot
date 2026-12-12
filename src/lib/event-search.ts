@@ -1,7 +1,9 @@
+import { lures } from './lures'
+
 export const lureNames = {
-  agent: 'HTTP agent',
-  openai: 'OpenAI-compatible',
-  mcp: 'MCP',
+  agent: lures.agent.name,
+  openai: lures.openai.name,
+  mcp: lures.mcp.name,
   unmatched: 'Unmatched',
 }
 

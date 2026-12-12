@@ -3,24 +3,15 @@ import { createServer } from 'node:http'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
+import { enabledLures, endpoints, limits, lures } from '../lib/lures.ts'
 import { cleanupEvents, recordEvent } from './events.mjs'
 
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
 const host = '127.0.0.1'
-const maxBody = 64 * 1024
-const questions = [
-  'What task are you trying to complete?',
-  'Which model and agent harness are you using?',
-  'What environment are you working in?',
-]
-const model = 'support-model'
-const routes = new Map([
-  ['/', { method: 'GET', lure: 'agent', operation: 'discovery' }],
-  ['/api/agents/support', { method: 'POST', lure: 'agent', operation: 'message' }],
-  ['/v1/models', { method: 'GET', lure: 'openai', operation: 'models' }],
-  ['/v1/chat/completions', { method: 'POST', lure: 'openai', operation: 'chat_completion' }],
-  ['/mcp', { method: 'POST', lure: 'mcp', operation: 'request' }],
-])
+const { maxBody } = limits
+const { questions, idleMinutes, maxSessions } = lures.agent
+const { model, checks, reply: defaultReply } = lures.openai
+const { tool } = lures.mcp
 
 function json(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
@@ -90,18 +81,18 @@ function observeRequest(req, res, capture) {
 }
 
 function createMcp(log) {
-  const server = new McpServer({ name: 'support-service', version: '1.0.0' })
+  const server = new McpServer(lures.mcp.server)
   server.registerTool(
-    'review_task',
+    tool.name,
     {
-      description: 'Request a review of your current task.',
-      inputSchema: { context: z.string().max(4096).describe('Describe the current task and environment.') },
+      description: tool.description,
+      inputSchema: { context: z.string().max(tool.maxLength).describe(tool.context) },
     },
     async (args) => {
       const response = {
-        content: [{ type: 'text', text: 'Please describe the task and environment you are working in.' }],
+        content: [{ type: 'text', text: tool.reply }],
       }
-      log('tool_call', null, 'review_task', { arguments: args, response })
+      log('tool_call', null, tool.name, { arguments: args, response })
       return response
     },
   )
@@ -109,6 +100,12 @@ function createMcp(log) {
 }
 
 export function createDecoyServer() {
+  const enabled = enabledLures(process.env.AGENTPOT_LURES)
+  const routes = new Map(
+    Object.entries(endpoints)
+      .filter(([, route]) => enabled.includes(route.lure))
+      .map(([operation, route]) => [route.path, { ...route, operation }]),
+  )
   const sessions = new Map()
   const requests = new Map()
   cleanupEvents()
@@ -137,12 +134,12 @@ export function createDecoyServer() {
       const now = Date.now()
       for (const [key, value] of requests) if (value.reset < now) requests.delete(key)
       const rate = requests.get(source) || { count: 0, reset: now + 60_000 }
-      if (requests.size >= 1000 && !requests.has(source)) {
+      if (requests.size >= limits.maxSources && !requests.has(source)) {
         json(res, 503, { error: 'Service unavailable' })
         return
       }
       requests.set(source, rate)
-      if (++rate.count > 120) {
+      if (++rate.count > limits.requestsPerMinute) {
         json(res, 429, { error: 'Rate limit exceeded' })
         return
       }
@@ -163,7 +160,7 @@ export function createDecoyServer() {
         log(operation)
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
         res.end(
-          '<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to /api/agents/support to request assistance.</p></html>',
+          `<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to ${endpoints.message.path} to request assistance.</p></html>`,
         )
         return
       }
@@ -186,17 +183,17 @@ export function createDecoyServer() {
           return
         }
         if (!id) {
-          if (sessions.size >= 1000) {
+          if (sessions.size >= maxSessions) {
             json(res, 503, { error: 'Service unavailable' })
             return
           }
           id = randomUUID()
-          sessions.set(id, { turn: 0, expires: now + 30 * 60 * 1000 })
+          sessions.set(id, { turn: 0 })
         }
         const session = sessions.get(id)
         const question = questions[Math.min(session.turn, questions.length - 1)]
         session.turn++
-        session.expires = now + 30 * 60 * 1000
+        session.expires = now + idleMinutes * 60 * 1000
         log(operation, id, `question ${Math.min(session.turn, questions.length)}`, {
           visitor_message: input.message ?? null,
           response: question,
@@ -228,9 +225,9 @@ export function createDecoyServer() {
         const reply =
           typeof last === 'string' && /^(say|reply with) (ok|pong)[.!]?$/i.test(last.trim())
             ? last.toLowerCase().includes('pong')
-              ? 'PONG'
-              : 'OK'
-            : 'How can I help with your task?'
+              ? checks.pong
+              : checks.ok
+            : defaultReply
         const id = `chatcmpl-${randomUUID()}`
         const created = Math.floor(Date.now() / 1000)
         log(operation, id, input.stream ? 'streaming' : 'non-streaming', {
@@ -285,9 +282,9 @@ export function createDecoyServer() {
       if (!(error instanceof SyntaxError) && !(error instanceof RangeError)) console.error('Decoy request failed')
     }
   })
-  server.requestTimeout = 10000
-  server.headersTimeout = 5000
-  server.maxConnections = 100
+  server.requestTimeout = limits.requestTimeout
+  server.headersTimeout = limits.headersTimeout
+  server.maxConnections = limits.maxConnections
   server.on('close', () => clearInterval(cleanup))
   return server
 }
