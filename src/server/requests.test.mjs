@@ -103,6 +103,23 @@ it('derives constants, day counts, filtered intervals and downloads across the p
   expect(queryRequests({ window: '1h' }, start + 3601000).rows.some((r) => r.key === 'r0')).toBe(false)
 })
 
+it('pages grouped requests through a stable snapshot and drops deleted events', () => {
+  for (let i = 0; i < 105; i++) add(`group-${i}`)
+  add('group-50')
+  const filters = { window: 'all' }
+  const first = queryRequests(filters)
+  const cursor = { through: first.through, offset: 50 }
+  const second = queryRequests(filters, first.now, cursor)
+  expect(second.rows).toHaveLength(50)
+  expect(second.rows.at(-1).since ?? second.rows.at(-1).pause).not.toBeNull()
+  add('group-50')
+  expect(queryRequests(filters, first.now, cursor).rows).toEqual(second.rows)
+  database().prepare('DELETE FROM events WHERE request_id=?').run(second.rows[0].key)
+  const refreshed = queryRequests(filters, first.now, cursor)
+  expect(refreshed.count).toBe(104)
+  expect(refreshed.rows[0]).toEqual(second.rows[1])
+})
+
 it('measures spacing between filtered neighbours, skipping intervening requests', () => {
   add('old')
   add('middle')

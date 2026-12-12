@@ -32,7 +32,10 @@ const getRequests = createServerFn({ method: 'GET' })
     await requireOperator('/events')
     const { queryRequests } = await import('../server/requests')
     const { countEvents } = await import('../server/events.mjs')
-    return { ...queryRequests(data, data.cursor?.now, data.cursor), eventCount: countEvents() }
+    return {
+      ...queryRequests(data, data.cursor?.now, data.cursor),
+      eventCount: data.cursor ? undefined : countEvents(),
+    }
   })
 
 const getDetail = createServerFn({ method: 'GET' })
@@ -75,6 +78,7 @@ function Events() {
   const filters = Route.useLoaderDeps()
   const list = useSuspenseInfiniteQuery(listQuery(filters, search.pages))
   const data = list.data.pages[0]
+  if (!data.days) throw new Error('Missing initial request page')
   const { eventCount, count, rawCount, same } = data
   const rows = useMemo(() => list.data.pages.flatMap((page) => page.rows), [list.data.pages])
   const [highlight, setHighlight] = useState<string>()

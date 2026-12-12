@@ -161,6 +161,26 @@ export function queryRequestDetail(filters: RequestSearch, now = Date.now()) {
   return matches(row, filters) ? detail(row) : null
 }
 
+// Keep only numeric event IDs, never captured content. Eviction just costs another scan.
+type Snapshot = { ids: Float64Array; starts: Uint32Array }
+const snapshots = new Map<string, Snapshot>()
+
+function readPage(snapshot: Snapshot, offset: number, limit: number) {
+  const { ids, starts } = snapshot
+  const end = Math.min(limit + 1, starts.length - 1)
+  const pageIds = Array.from(ids.subarray(starts[offset], starts[end]))
+  const groups = database()
+    .prepare(grouped('id IN (SELECT value FROM json_each(?))'))
+    .all(JSON.stringify(pageIds)) as Group[]
+  // Retention can remove part of a group between pages. Recompute against live data then.
+  const records = groups.map(describe)
+  if (records.reduce((n, r) => n + r.events.length, 0) !== pageIds.length) return
+  return records.slice(0, limit - offset).map(({ events, facts, ...row }, i) => ({
+    ...row,
+    ...interval(row.timestamp, records[i + 1]?.timestamp),
+  }))
+}
+
 export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?: { offset: number; through: number }) {
   const through = cursor?.through ?? Number(database().prepare('SELECT max(id) as id FROM events').get()?.id ?? 0)
   const offset = cursor?.offset ?? 0
@@ -171,6 +191,14 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
   let count = 0
   let rawCount = 0
   const limit = offset + (filters.pages ?? 1) * 50
+  const key = JSON.stringify([through, now, filters.lure, filters.method, filters.status, filters.window, filters.q])
+  const snapshot = offset > 0 && snapshots.get(key)
+  if (snapshot && offset < snapshot.starts.length - 1) {
+    const page = readPage(snapshot, offset, limit)
+    if (page) return { rows: page, count: snapshot.starts.length - 1, now, through, offset }
+  }
+  const ids: number[] = []
+  const starts: number[] = []
   for (const row of scan(filters, now, through)) {
     methods.add(row.method)
     if (!matches(row, filters)) continue
@@ -184,10 +212,19 @@ export function queryRequests(filters: RequestSearch, now = Date.now(), cursor?:
     if (previous && count <= limit) Object.assign(previous, interval(previous.timestamp, row.timestamp))
     count++
     rawCount += row.events.length
+    if (rawCount <= 100_000) {
+      starts.push(ids.length)
+      for (const event of row.events) ids.push(event.id)
+    }
     if (count > offset && count <= limit) {
       const { events, facts, ...summary } = row
       rows.push({ ...summary, since: null, pause: null })
     }
+  }
+  if (count > limit && rawCount <= 100_000) {
+    starts.push(ids.length)
+    snapshots.set(key, { ids: Float64Array.from(ids), starts: Uint32Array.from(starts) })
+    if (snapshots.size > 4) snapshots.delete(snapshots.keys().next().value as string)
   }
   return { rows, days, count, rawCount, same, methods: [...methods].sort(), now, through, offset }
 }
