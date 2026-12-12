@@ -10,11 +10,8 @@ import {
 import { type FieldCell, type GridRect, layoutField, PITCH } from '../lib/field'
 import { GridField, type Wander } from './GridField'
 
-export type PublicInfo = { listener: string | null; loopback: boolean; version: string }
-
 type Props = {
   children: ReactNode
-  info: PublicInfo
   /** Roughly where the form panel's top sits, as a fraction of the viewport height, before snapping. */
   top: number
   label: string
@@ -66,7 +63,7 @@ function measureField(page: HTMLElement, card: HTMLElement, body: HTMLElement): 
   const clear: GridRect = { col: form.col - 1, row: form.row - 1, cols: form.cols + 2, rows: form.rows + 2 }
   const panels: GridRect[] = [{ col: 1, row: 1, cols: 5, rows: 1 }, clear]
   if (window.matchMedia(DECOR_QUERY).matches) {
-    panels.push({ col: 1, row: rows - 5, cols: Math.min(12, form.col - 1), rows: 4 })
+    panels.push({ col: 1, row: rows - 3, cols: Math.min(12, form.col - 1), rows: 2 })
     panels.push({ col: cols - 5, row: rows - 2, cols: 4, rows: 1 })
   }
   return {
@@ -82,7 +79,7 @@ function measureField(page: HTMLElement, card: HTMLElement, body: HTMLElement): 
   }
 }
 
-export function AuthLayout({ children, info, top, label }: Props) {
+export function AuthLayout({ children, top, label }: Props) {
   const page = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -115,14 +112,8 @@ export function AuthLayout({ children, info, top, label }: Props) {
         <p className="auth-statement-lead">
           <span>Decoys for AI agents.</span> <span>And a record of what they did.</span>
         </p>
-        {info.listener && (
-          <p className="auth-statement-meta">
-            Operator listener {info.listener}
-            {info.loopback && ' · loopback only'}
-          </p>
-        )}
       </section>
-      <p className="auth-panel auth-version">AgentPot {info.version}</p>
+      <p className="auth-panel auth-version">AgentPot {import.meta.env.AGENTPOT_COMMIT}</p>
       <main className="auth-card" ref={card} aria-label={label}>
         <div className="auth-card-body" ref={body}>
           {children}

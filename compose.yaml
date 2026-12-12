@@ -27,7 +27,10 @@ x-settings: &settings
 services:
   decoy:
     <<: *service
-    build: .
+    build:
+      context: .
+      args:
+        AGENTPOT_COMMIT: ${AGENTPOT_COMMIT:-}
     command: ["node", "src/server/decoy.mjs"]
     environment:
       <<: *settings

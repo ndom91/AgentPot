@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { AuthLayout, PasswordInput } from '../components/AuthLayout'
 import { PASSWORD_MAX_LENGTH } from '../lib/credentials'
 import { safeNextPath } from '../lib/next-path'
-import { getAuthState, getPublicInfo, signIn } from '../server/session'
+import { getAuthState, signIn } from '../server/session'
 
 type LoginSearch = { next?: string }
 
@@ -15,7 +15,6 @@ export const Route = createFileRoute('/login')({
     if (!state.hasOperator) throw redirect({ to: '/setup' })
     return { signupEnabled: state.signupEnabled }
   },
-  loader: () => getPublicInfo(),
   head: () => ({ meta: [{ title: 'Sign in · AgentPot' }] }),
   component: Login,
 })
@@ -27,7 +26,6 @@ function plural(count: number, word: string) {
 }
 
 function Login() {
-  const info = Route.useLoaderData()
   const { next } = Route.useSearch()
   const { signupEnabled } = Route.useRouteContext()
   const router = useRouter()
@@ -92,7 +90,7 @@ function Login() {
   const invalid = failure?.kind === 'invalid'
 
   return (
-    <AuthLayout info={info} top={0.22} label="Sign in">
+    <AuthLayout top={0.22} label="Sign in">
       <header className="auth-heading">
         <h1>Sign in</h1>
         <p>Operator console for this AgentPot instance.</p>
@@ -169,16 +167,6 @@ function Login() {
           Need an account? <Link to="/signup">Create one</Link>
         </p>
       )}
-      <footer className="auth-footer">
-        <p className="auth-wide-only">
-          Forgot the password? Reset it on the machine running AgentPot:
-          <br />
-          <code>pnpm agentpot reset-password</code>
-        </p>
-        <p className="auth-phone-only">
-          Forgot the password? Run <code>pnpm agentpot reset-password</code> on the host.
-        </p>
-      </footer>
     </AuthLayout>
   )
 }

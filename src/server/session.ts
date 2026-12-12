@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start'
-import { version } from '../../package.json'
 
 export type AuthState = {
   user: { id: string; name: string; username?: string | null } | null
@@ -10,17 +9,6 @@ export type AuthState = {
 export const getAuthState = createServerFn({ method: 'GET' }).handler(async (): Promise<AuthState> => {
   const { readAuthState } = await import('./auth-guard.server')
   return readAuthState()
-})
-
-function isLoopback(host: string) {
-  return host === 'localhost' || host === '::1' || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host)
-}
-
-/** The only facts shown before sign-in: the operator bind address (set by run.mjs) and the app version. */
-export const getPublicInfo = createServerFn({ method: 'GET' }).handler(async () => {
-  const listener = process.env.AGENTPOT_OPERATOR_ADDRESS || null
-  const host = listener?.replace(/:\d+$/, '') ?? ''
-  return { listener, loopback: listener ? isLoopback(host) : false, version }
 })
 
 export async function assertSameOrigin() {

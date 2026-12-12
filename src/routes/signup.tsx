@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { AccountForm } from '../components/AccountForm'
-import { getAuthState, getPublicInfo } from '../server/session'
+import { getAuthState } from '../server/session'
 
 export const Route = createFileRoute('/signup')({
   beforeLoad: async () => {
@@ -10,11 +10,10 @@ export const Route = createFileRoute('/signup')({
     if (state.user) throw redirect({ to: '/' })
     if (!state.signupEnabled) throw redirect({ to: '/login' })
   },
-  loader: () => getPublicInfo(),
   head: () => ({ meta: [{ title: 'Create an account · AgentPot' }] }),
   component: Signup,
 })
 
 function Signup() {
-  return <AccountForm mode="signup" info={Route.useLoaderData()} />
+  return <AccountForm mode="signup" />
 }

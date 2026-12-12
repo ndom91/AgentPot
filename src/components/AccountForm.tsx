@@ -3,7 +3,7 @@ import { type FormEvent, useRef, useState } from 'react'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USERNAME_RULE } from '../lib/credentials'
 import type { AccountMode } from '../server/operator.server'
 import { createAccount } from '../server/session'
-import { AuthLayout, PasswordInput, type PublicInfo } from './AuthLayout'
+import { AuthLayout, PasswordInput } from './AuthLayout'
 
 const messages = {
   taken: 'That username is already taken.',
@@ -13,7 +13,7 @@ const messages = {
   unavailable: 'Could not create the account. Please try again.',
 }
 
-type Props = { mode: AccountMode; info: PublicInfo }
+type Props = { mode: AccountMode }
 
 // Both forms are taller than sign-in, so they start higher up the page.
 const FORM_TOP = 0.13
@@ -32,7 +32,7 @@ const copy = {
   },
 }
 
-export function AccountForm({ mode, info }: Props) {
+export function AccountForm({ mode }: Props) {
   const text = copy[mode]
   const router = useRouter()
   const confirmRef = useRef<HTMLInputElement>(null)
@@ -81,7 +81,7 @@ export function AccountForm({ mode, info }: Props) {
   }
 
   return (
-    <AuthLayout info={info} top={FORM_TOP} label={text.title}>
+    <AuthLayout top={FORM_TOP} label={text.title}>
       <header className="auth-heading">
         <p className="auth-eyebrow">{text.eyebrow}</p>
         <h1>{text.title}</h1>

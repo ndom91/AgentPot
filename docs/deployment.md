@@ -34,7 +34,7 @@ EOF
 
 ```sh
 docker compose config --quiet
-docker compose up -d --build --wait
+AGENTPOT_COMMIT=$(git rev-parse HEAD) docker compose up -d --build --wait
 docker compose ps
 ```
 
@@ -114,5 +114,5 @@ curl -i https://llm.example.com/setup
 - **Limits:** 64 KiB per body, 100 simultaneous connections, 120 requests per minute per IP and 600 total per minute. Configure additional traffic limits at the edge. The decoy's limits don't protect the proxy itself.
 - **Storage:** The services share a local SQLite events volume. Only the console mounts the auth volume and receives the auth secret. Treat events, lure settings and reports as untrusted if the decoy is compromised. Monitor disk use and set a filesystem quota: [retention](./evidence.md#retention-and-deletion) doesn't cap total disk space.
 - **Isolation:** Both containers run unprivileged with read-only root filesystems and no default Internet route. Internal bridges still allow access to host services on their gateways. Restrict those services with the host firewall.
-- **Updates:** Back up `.env` and both volumes with the services stopped. After updating the checkout, run `docker compose build --pull decoy` then `docker compose up -d --wait`. Use `docker compose stop` to pause both services. `docker compose down -v` deletes the databases.
+- **Updates:** Back up `.env` and both volumes with the services stopped. After updating the checkout, run `AGENTPOT_COMMIT=$(git rev-parse HEAD) docker compose build --pull decoy` then `docker compose up -d --wait`. Use `docker compose stop` to pause both services. `docker compose down -v` deletes the databases.
 - **Password reset:** Run `docker compose exec console node src/cli/agentpot.ts reset-password` on the VPS.
