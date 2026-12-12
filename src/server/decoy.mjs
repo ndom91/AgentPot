@@ -4,7 +4,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
 import { enabledLures, endpoints, limits, lures } from '../lib/lures.ts'
-import { advanceConversation, cleanupEvents, heartbeat, recordEvent } from './events.mjs'
+import { advanceConversation } from './conversations.ts'
+import { cleanupEvents, heartbeat, recordEvent } from './events.mjs'
 
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
 const host = '127.0.0.1'

@@ -1,9 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Change, Limits, Review, reviewChange, storageReport } from './retention-store'
 
-export function database(): DatabaseSync
-export function writeTransaction<T>(fn: (db: DatabaseSync) => T): T
-
 export type Event = {
   id: number
   timestamp: string
@@ -30,30 +27,23 @@ export type Event = {
 }
 
 export type EventSummary = Omit<Event, 'evidence'> & { sessionId: string | null }
+export function insertEvent(
+  store: DatabaseSync,
+  event: {
+    lure: string
+    operation: string
+    source: string
+    requestId: string
+    correlation: string
+    detail: string
+    evidence: unknown
+  },
+): number | bigint
 export type EventEvidence = Pick<Event, 'id' | 'timestamp' | 'lure' | 'capture_status' | 'evidence'>
 export type DeletionSnapshot = Omit<Review, 'removed' | 'removedRuns'>
 
 export function listEvents(): Event[]
 export function exportEvents(filter: { lure?: string; conversation?: string }): Generator<Event>
-export type HttpSession = {
-  state: 'Active' | 'Completed' | 'Expired' | 'Unknown'
-  correlation: string
-  matchedPeer: string | null
-  source: string
-  sources: number
-  firstActivity: string
-  lastActivity: string
-  messages: number
-}
-export function querySessions(options?: { page?: number; q?: string }): { sessions: HttpSession[]; hasMore: boolean }
-export function queryConversation(
-  correlation: string,
-  page?: number,
-): {
-  messages: (EventEvidence & { source: string })[]
-  state: HttpSession['state']
-  hasMore: boolean
-}
 export function queryEvents(options?: {
   lure?: string | null
   before?: number | null

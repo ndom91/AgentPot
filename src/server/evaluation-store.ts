@@ -1,6 +1,6 @@
 import { measureRun, type Observation, type ReviewInput, type Run, type SavedRun } from '../lib/evaluation'
 import { type LureId, lureIds } from '../lib/lures'
-import { database, writeTransaction } from './events.mjs'
+import { database, writeTransaction } from './database'
 
 export function listRuns(): SavedRun[] {
   const rows = database().prepare('SELECT id,timestamp,report FROM evaluations ORDER BY id DESC').all()

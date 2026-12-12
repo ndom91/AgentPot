@@ -3,7 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { AppLayout } from '../components/AppLayout'
 import { Evidence, formatTime } from '../components/Evidence'
 import { ExportLinks } from '../components/ExportLinks'
-import type { queryConversation, querySessions } from '../server/events.mjs'
+import type { queryConversation, querySessions } from '../server/conversations'
 
 type SessionSearch = { page?: number; conversation?: string; historyPage?: number; q?: string }
 const searchLimit = 128
@@ -31,7 +31,8 @@ const getSessions = createServerFn({ method: 'GET' })
     const { readAuthState } = await import('../server/auth-guard.server')
     const { user, hasOperator } = await readAuthState()
     if (!user) return { signedIn: false as const, hasOperator }
-    const { countEvents, getRetentionPolicy, querySessions, queryConversation } = await import('../server/events.mjs')
+    const { countEvents, getRetentionPolicy } = await import('../server/events.mjs')
+    const { querySessions, queryConversation } = await import('../server/conversations')
     return {
       signedIn: true as const,
       username: user.username ?? user.name,

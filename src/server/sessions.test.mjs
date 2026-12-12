@@ -2,16 +2,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import {
-  advanceConversation,
-  deleteEvents,
-  exportEvents,
-  getDeletionSnapshot,
-  queryConversation,
-  queryEvents,
-  querySessions,
-  recordEvent,
-} from './events.mjs'
+import { advanceConversation, queryConversation, querySessions } from './conversations'
+import { deleteEvents, exportEvents, getDeletionSnapshot, queryEvents, recordEvent } from './events.mjs'
 
 beforeAll(() => {
   process.env.AGENTPOT_DB = join(mkdtempSync(join(tmpdir(), 'agentpot-sessions-')), 'events.sqlite')
@@ -21,7 +13,8 @@ beforeEach(() => deleteEvents(null, getDeletionSnapshot()))
 
 it('resumes across store instances, closes after the final answer and forgets deleted sessions', async () => {
   const first = advanceConversation({}, 'test', 'a').body
-  const { advanceConversation: resume } = await import('./events.mjs?restart')
+  vi.resetModules()
+  const { advanceConversation: resume } = await import('./conversations')
   const input = { conversation_id: first.conversation_id, message: 'answer' }
   expect(querySessions().sessions[0].state).toBe('Active')
   expect(resume(input, 'test', 'b').body.message).not.toBe(first.message)

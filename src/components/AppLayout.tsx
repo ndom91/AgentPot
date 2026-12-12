@@ -13,10 +13,10 @@ type Props = {
 }
 
 type SignOut = { pending: boolean; error: string; submit: () => void }
-type Listener = Awaited<ReturnType<typeof getListener>>
+type Listener = Awaited<ReturnType<typeof getListener>> | undefined
 
 function useListener() {
-  const [listener, setListener] = useState<Listener>(null)
+  const [listener, setListener] = useState<Listener>()
   useEffect(() => {
     let active = true
     let timer: ReturnType<typeof setTimeout>
@@ -36,7 +36,9 @@ function useListener() {
 }
 
 function status(listener: Listener) {
-  if (!listener?.decoy) return 'Decoy unavailable'
+  if (listener === undefined) return 'Checking decoy…'
+  if (listener === null) return 'Status unavailable'
+  if (!listener.decoy) return 'No decoy heartbeat'
   return listener.decoy.fresh ? 'Decoy listening' : 'Decoy heartbeat stale'
 }
 
@@ -45,7 +47,7 @@ function Listeners({ listener }: { listener: Listener }) {
   return (
     <section className="sidebar-section" aria-label="Listeners">
       <h2>Listeners</h2>
-      <p>{status(listener)}</p>
+      <p role="status">{status(listener)}</p>
       <dl className="capture-details">
         <div>
           <dt>Console</dt>
@@ -192,7 +194,9 @@ export function AppLayout({ children, username, eventCount, policy }: Props) {
       <div className="app-main">
         <header className="mobile-header">
           <Brand />
-          <span className="mobile-status">{status(listener)}</span>
+          <span className="mobile-status" role="status">
+            {status(listener)}
+          </span>
           <button
             className="menu-toggle"
             type="button"
