@@ -5,7 +5,6 @@ import { getListener } from '../server/listener'
 
 type Listener = Awaited<ReturnType<typeof getListener>>
 const ListenerContext = createContext<Listener>(null)
-const limitsKey = 'agentpot.sidebar.limits'
 
 export function ListenerProvider({ children }: { children: ReactNode }) {
   const [listener, setListener] = useState<Listener>(null)
@@ -59,7 +58,7 @@ export function MobileStatus() {
   )
 }
 
-export function Decoy({ listener }: { listener: Listener }) {
+export function Decoy({ listener, initialOpen }: { listener: Listener; initialOpen?: boolean }) {
   const decoy = listener?.decoy
   const now = listener?.now ?? 0
   const state = listenerState(decoy ?? null, now)
@@ -91,20 +90,13 @@ export function Decoy({ listener }: { listener: Listener }) {
           {decoy?.seen ? <Time value={decoy.seen}>{shortDuration(now - decoy.seen)} ago</Time> : '—'}
         </dd>
       </dl>
-      <Limits started={decoy?.started} />
+      <Limits started={decoy?.started} initialOpen={initialOpen} />
     </section>
   )
 }
 
-function Limits({ started }: { started?: number }) {
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    try {
-      setOpen(localStorage.getItem(limitsKey) === 'true')
-    } catch {
-      // Storage may be disabled; the disclosure still works in memory.
-    }
-  }, [])
+function Limits({ started, initialOpen = false }: { started?: number; initialOpen?: boolean }) {
+  const [open, setOpen] = useState(initialOpen)
   const body = `${limits.maxBody / 1024} KiB`
   const timeout = `${limits.requestTimeout / 1000} s`
   return (
@@ -113,12 +105,10 @@ function Limits({ started }: { started?: number }) {
       open={open}
       onToggle={(event) => {
         const expanded = event.currentTarget.open
+        if (expanded === open) return
         setOpen(expanded)
-        try {
-          localStorage.setItem(limitsKey, String(expanded))
-        } catch {
-          // Keep the current state when browser storage is blocked.
-        }
+        // biome-ignore lint/suspicious/noDocumentCookie: fixed values, including browsers without Cookie Store.
+        document.cookie = `agentpot-limits=${expanded ? 'open' : 'closed'}; Path=/; Max-Age=31536000; SameSite=Strict`
       }}
     >
       <summary>
@@ -200,6 +190,6 @@ export function Capture({
   )
 }
 
-export function DecoySection() {
-  return <Decoy listener={useContext(ListenerContext)} />
+export function DecoySection({ initialOpen }: { initialOpen: boolean }) {
+  return <Decoy listener={useContext(ListenerContext)} initialOpen={initialOpen} />
 }

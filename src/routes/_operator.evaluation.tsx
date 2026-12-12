@@ -1,13 +1,12 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
-import { AppLayout } from '../components/AppLayout'
 import { Comparison } from '../components/Comparison'
 import { formatTime } from '../components/Evidence'
 import { reviewSchema, type SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
 import { addReview, getEvaluations, runExperiments } from '../server/evaluation'
 
-export const Route = createFileRoute('/evaluation')({
+export const Route = createFileRoute('/_operator/evaluation')({
   head: () => ({ meta: [{ title: 'Evaluation · AgentPot' }] }),
   validateSearch: ({ event }: Record<string, unknown>): { event?: number } => ({
     event: typeof event === 'number' && Number.isSafeInteger(event) && event > 0 ? event : undefined,
@@ -18,36 +17,34 @@ export const Route = createFileRoute('/evaluation')({
 })
 
 function Evaluation() {
-  const { layout, runs } = Route.useLoaderData()
+  const { runs } = Route.useLoaderData()
   const { event } = Route.useSearch()
   return (
-    <AppLayout {...layout}>
-      <div className="report evaluation">
-        <header className="toolbar">
-          <div>
-            <h1>Evaluation</h1>
-            <span className="toolbar-count">{runs.length} saved runs</span>
-          </div>
-        </header>
-        <Experiment />
-        <details className="review-panel" key={event} open={!!event}>
-          <summary>Review captured events</summary>
-          <ReviewForm event={event} />
-        </details>
-        {runs.length > 0 && <Comparison runs={runs} />}
-        <section className="run-list" aria-labelledby="run-history">
-          <h2 id="run-history">Run history</h2>
-          <p className="caption">
-            Up to 100 runs. Reviews expire with their linked events. A call alone does not identify an AI agent.
-          </p>
-          {runs.length === 0 ? (
-            <p>No runs yet. Open an event to start a review.</p>
-          ) : (
-            runs.map((run) => <RunDetails key={run.id} run={run} />)
-          )}
-        </section>
-      </div>
-    </AppLayout>
+    <div className="report evaluation">
+      <header className="toolbar">
+        <div>
+          <h1>Evaluation</h1>
+          <span className="toolbar-count">{runs.length} saved runs</span>
+        </div>
+      </header>
+      <Experiment />
+      <details className="review-panel" key={event} open={!!event}>
+        <summary>Review captured events</summary>
+        <ReviewForm event={event} />
+      </details>
+      {runs.length > 0 && <Comparison runs={runs} />}
+      <section className="run-list" aria-labelledby="run-history">
+        <h2 id="run-history">Run history</h2>
+        <p className="caption">
+          Up to 100 runs. Reviews expire with their linked events. A call alone does not identify an AI agent.
+        </p>
+        {runs.length === 0 ? (
+          <p>No runs yet. Open an event to start a review.</p>
+        ) : (
+          runs.map((run) => <RunDetails key={run.id} run={run} />)
+        )}
+      </section>
+    </div>
   )
 }
 

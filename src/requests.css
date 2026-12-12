@@ -39,13 +39,16 @@
   text-overflow: ellipsis;
 }
 .request-filters .ap-filter:where(:nth-of-type(2)) select {
-  width: 80px;
+  width: 128px;
 }
 .request-filters .ap-filter:where(:nth-of-type(1)) select {
   width: 128px;
 }
-.request-filters .ap-filter:where(:nth-of-type(2)[data-active="true"]) select {
-  width: 190px;
+.request-filters .button-ghost:disabled {
+  visibility: hidden;
+}
+.request-filters .button-secondary {
+  min-width: 116px;
 }
 .request-filters [data-active="true"],
 .request-filters input:not(:placeholder-shown) {

@@ -1,6 +1,5 @@
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { AppLayout } from '../components/AppLayout'
 import { Evidence, formatTime } from '../components/Evidence'
 import { ExportLinks } from '../components/ExportLinks'
 import type { queryConversation, querySessions } from '../server/conversations'
@@ -31,22 +30,16 @@ const getSessions = createServerFn({ method: 'GET' })
     const { readAuthState } = await import('../server/auth-guard.server')
     const { user, hasOperator } = await readAuthState()
     if (!user) return { signedIn: false as const, hasOperator }
-    const { countEvents, getRetentionPolicy } = await import('../server/events.mjs')
     const { querySessions, queryConversation } = await import('../server/conversations')
-    const { sidebarStats } = await import('../server/page.server')
     return {
       signedIn: true as const,
-      username: user.username ?? user.name,
-      total: countEvents(),
-      policy: getRetentionPolicy(),
-      stats: sidebarStats(),
       view: data.conversation
         ? { conversation: data.conversation, ...queryConversation(data.conversation, data.historyPage) }
         : querySessions(data),
     }
   })
 
-export const Route = createFileRoute('/sessions')({
+export const Route = createFileRoute('/_operator/sessions')({
   head: () => ({ meta: [{ title: 'Sessions · AgentPot' }] }),
   validateSearch: sessionSearch,
   loaderDeps: ({ search }) => search,
@@ -64,13 +57,11 @@ export const Route = createFileRoute('/sessions')({
 })
 
 function Sessions() {
-  const { view, username, total, policy, stats } = Route.useLoaderData()
+  const { view } = Route.useLoaderData()
   return (
-    <AppLayout username={username} eventCount={total} policy={policy} stats={stats}>
-      <section className="events-list sessions" aria-labelledby="sessions-title">
-        {'messages' in view ? <Conversation {...view} /> : <SessionList {...view} />}
-      </section>
-    </AppLayout>
+    <section className="events-list sessions" aria-labelledby="sessions-title">
+      {'messages' in view ? <Conversation {...view} /> : <SessionList {...view} />}
+    </section>
   )
 }
 

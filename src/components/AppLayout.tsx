@@ -7,6 +7,7 @@ import { Capture, DecoySection, ListenerProvider, MobileStatus } from './Sidebar
 type Props = {
   children: ReactNode
   username: string
+  limitsOpen: boolean
   eventCount: number
   stats: { sessions: number; runs: number; lures: number }
   policy: { days: number; maxEvents: number; content: boolean }
@@ -26,6 +27,7 @@ function Brand({ onNavigate, compact }: { onNavigate?: () => void; compact?: boo
 
 function SidebarContent({
   username,
+  limitsOpen,
   eventCount,
   stats,
   policy,
@@ -61,7 +63,7 @@ function SidebarContent({
           Retention
         </Link>
       </nav>
-      <DecoySection />
+      <DecoySection initialOpen={limitsOpen} />
       <Capture eventCount={eventCount} policy={policy} />
       {signOut.error && (
         <p className="sidebar-error" role="alert">
@@ -83,7 +85,7 @@ function SidebarContent({
   )
 }
 
-export function AppLayout({ children, username, eventCount, policy, stats }: Props) {
+export function AppLayout({ children, username, eventCount, policy, stats, limitsOpen }: Props) {
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
@@ -117,6 +119,7 @@ export function AppLayout({ children, username, eventCount, policy, stats }: Pro
 
   const content = {
     username,
+    limitsOpen,
     eventCount,
     policy,
     stats,

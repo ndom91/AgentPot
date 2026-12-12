@@ -9,14 +9,11 @@ export const getRetention = createServerFn({ method: 'GET' }).handler(async () =
   const { user, hasOperator } = await readAuthState()
   if (!user) return { signedIn: false as const, hasOperator }
   const { getRetentionPolicy, getDeletionSnapshot, getStorage } = await import('./events.mjs')
-  const { sidebarStats } = await import('./page.server')
   return {
     signedIn: true as const,
-    username: user.username ?? user.name,
     policy: getRetentionPolicy(),
     snapshot: getDeletionSnapshot(),
     storage: getStorage(),
-    stats: sidebarStats(),
   }
 })
 

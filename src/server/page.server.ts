@@ -1,5 +1,5 @@
 import { redirect } from '@tanstack/react-router'
-import { setResponseHeader } from '@tanstack/react-start/server'
+import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
 import { enabledLures } from '../lib/lures'
 import { readAuthState } from './auth-guard.server'
 import { database, sessionMessages } from './database'
@@ -18,14 +18,20 @@ export function sidebarStats() {
   }
 }
 
-export async function operatorPage(next: string) {
+export async function requireOperator(next: string) {
   setResponseHeader('cache-control', 'no-store')
   const { user, hasOperator } = await readAuthState()
   if (!user) {
     if (!hasOperator) throw redirect({ to: '/setup' })
     throw redirect({ to: '/login', search: { next } })
   }
+  return user
+}
+
+export async function operatorPage(next: string) {
+  const user = await requireOperator(next)
   return {
+    limitsOpen: getCookie('agentpot-limits') === 'open',
     username: user.username ?? user.name,
     eventCount: countEvents(),
     policy: getRetentionPolicy(),

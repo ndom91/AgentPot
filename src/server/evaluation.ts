@@ -3,10 +3,10 @@ import { reviewSchema } from '../lib/evaluation'
 import { assertSameOrigin } from './session'
 
 export const getEvaluations = createServerFn({ method: 'GET' }).handler(async () => {
-  const { operatorPage } = await import('./page.server')
-  const layout = await operatorPage('/evaluation')
+  const { requireOperator } = await import('./page.server')
+  await requireOperator('/evaluation')
   const { listRuns } = await import('./evaluation-store')
-  return { layout, runs: listRuns() }
+  return { runs: listRuns() }
 })
 
 async function authorize() {

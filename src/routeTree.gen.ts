@@ -9,51 +9,26 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as EvaluationRouteImport } from './routes/evaluation'
-import { Route as EventsRouteImport } from './routes/events'
+import { Route as OperatorRouteImport } from './routes/_operator'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as LuresRouteImport } from './routes/lures'
-import { Route as RetentionRouteImport } from './routes/retention'
-import { Route as SessionsRouteImport } from './routes/sessions'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as OperatorIndexRouteImport } from './routes/_operator.index'
+import { Route as OperatorEvaluationRouteImport } from './routes/_operator.evaluation'
+import { Route as OperatorEventsRouteImport } from './routes/_operator.events'
+import { Route as OperatorLuresRouteImport } from './routes/_operator.lures'
+import { Route as OperatorRetentionRouteImport } from './routes/_operator.retention'
+import { Route as OperatorSessionsRouteImport } from './routes/_operator.sessions'
 import { Route as ApiExportRouteImport } from './routes/api/export'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EvaluationRoute = EvaluationRouteImport.update({
-  id: '/evaluation',
-  path: '/evaluation',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EventsRoute = EventsRouteImport.update({
-  id: '/events',
-  path: '/events',
+const OperatorRoute = OperatorRouteImport.update({
+  id: '/_operator',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LuresRoute = LuresRouteImport.update({
-  id: '/lures',
-  path: '/lures',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RetentionRoute = RetentionRouteImport.update({
-  id: '/retention',
-  path: '/retention',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessionsRoute = SessionsRouteImport.update({
-  id: '/sessions',
-  path: '/sessions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
@@ -65,6 +40,36 @@ const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
   getParentRoute: () => rootRouteImport,
+} as any)
+const OperatorIndexRoute = OperatorIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => OperatorRoute,
+} as any)
+const OperatorEvaluationRoute = OperatorEvaluationRouteImport.update({
+  id: '/evaluation',
+  path: '/evaluation',
+  getParentRoute: () => OperatorRoute,
+} as any)
+const OperatorEventsRoute = OperatorEventsRouteImport.update({
+  id: '/events',
+  path: '/events',
+  getParentRoute: () => OperatorRoute,
+} as any)
+const OperatorLuresRoute = OperatorLuresRouteImport.update({
+  id: '/lures',
+  path: '/lures',
+  getParentRoute: () => OperatorRoute,
+} as any)
+const OperatorRetentionRoute = OperatorRetentionRouteImport.update({
+  id: '/retention',
+  path: '/retention',
+  getParentRoute: () => OperatorRoute,
+} as any)
+const OperatorSessionsRoute = OperatorSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
+  getParentRoute: () => OperatorRoute,
 } as any)
 const ApiExportRoute = ApiExportRouteImport.update({
   id: '/api/export',
@@ -78,95 +83,92 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/evaluation': typeof EvaluationRoute
-  '/events': typeof EventsRoute
+  '/': typeof OperatorIndexRoute
   '/login': typeof LoginRoute
-  '/lures': typeof LuresRoute
-  '/retention': typeof RetentionRoute
-  '/sessions': typeof SessionsRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
+  '/evaluation': typeof OperatorEvaluationRoute
+  '/events': typeof OperatorEventsRoute
+  '/lures': typeof OperatorLuresRoute
+  '/retention': typeof OperatorRetentionRoute
+  '/sessions': typeof OperatorSessionsRoute
   '/api/export': typeof ApiExportRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/evaluation': typeof EvaluationRoute
-  '/events': typeof EventsRoute
   '/login': typeof LoginRoute
-  '/lures': typeof LuresRoute
-  '/retention': typeof RetentionRoute
-  '/sessions': typeof SessionsRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
+  '/evaluation': typeof OperatorEvaluationRoute
+  '/events': typeof OperatorEventsRoute
+  '/lures': typeof OperatorLuresRoute
+  '/retention': typeof OperatorRetentionRoute
+  '/sessions': typeof OperatorSessionsRoute
   '/api/export': typeof ApiExportRoute
+  '/': typeof OperatorIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/evaluation': typeof EvaluationRoute
-  '/events': typeof EventsRoute
+  '/_operator': typeof OperatorRouteWithChildren
   '/login': typeof LoginRoute
-  '/lures': typeof LuresRoute
-  '/retention': typeof RetentionRoute
-  '/sessions': typeof SessionsRoute
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
+  '/_operator/evaluation': typeof OperatorEvaluationRoute
+  '/_operator/events': typeof OperatorEventsRoute
+  '/_operator/lures': typeof OperatorLuresRoute
+  '/_operator/retention': typeof OperatorRetentionRoute
+  '/_operator/sessions': typeof OperatorSessionsRoute
   '/api/export': typeof ApiExportRoute
+  '/_operator/': typeof OperatorIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/login'
+    | '/setup'
+    | '/signup'
     | '/evaluation'
     | '/events'
-    | '/login'
     | '/lures'
     | '/retention'
     | '/sessions'
-    | '/setup'
-    | '/signup'
     | '/api/export'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
+    | '/login'
+    | '/setup'
+    | '/signup'
     | '/evaluation'
     | '/events'
-    | '/login'
     | '/lures'
     | '/retention'
     | '/sessions'
-    | '/setup'
-    | '/signup'
     | '/api/export'
+    | '/'
     | '/api/auth/$'
   id:
     | '__root__'
-    | '/'
-    | '/evaluation'
-    | '/events'
+    | '/_operator'
     | '/login'
-    | '/lures'
-    | '/retention'
-    | '/sessions'
     | '/setup'
     | '/signup'
+    | '/_operator/evaluation'
+    | '/_operator/events'
+    | '/_operator/lures'
+    | '/_operator/retention'
+    | '/_operator/sessions'
     | '/api/export'
+    | '/_operator/'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  EvaluationRoute: typeof EvaluationRoute
-  EventsRoute: typeof EventsRoute
+  OperatorRoute: typeof OperatorRouteWithChildren
   LoginRoute: typeof LoginRoute
-  LuresRoute: typeof LuresRoute
-  RetentionRoute: typeof RetentionRoute
-  SessionsRoute: typeof SessionsRoute
   SetupRoute: typeof SetupRoute
   SignupRoute: typeof SignupRoute
   ApiExportRoute: typeof ApiExportRoute
@@ -175,25 +177,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
+    '/_operator': {
+      id: '/_operator'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/evaluation': {
-      id: '/evaluation'
-      path: '/evaluation'
-      fullPath: '/evaluation'
-      preLoaderRoute: typeof EvaluationRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/events': {
-      id: '/events'
-      path: '/events'
-      fullPath: '/events'
-      preLoaderRoute: typeof EventsRouteImport
+      preLoaderRoute: typeof OperatorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -201,27 +189,6 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lures': {
-      id: '/lures'
-      path: '/lures'
-      fullPath: '/lures'
-      preLoaderRoute: typeof LuresRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/retention': {
-      id: '/retention'
-      path: '/retention'
-      fullPath: '/retention'
-      preLoaderRoute: typeof RetentionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessions': {
-      id: '/sessions'
-      path: '/sessions'
-      fullPath: '/sessions'
-      preLoaderRoute: typeof SessionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/setup': {
@@ -237,6 +204,48 @@ declare module '@tanstack/react-router' {
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_operator/': {
+      id: '/_operator/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof OperatorIndexRouteImport
+      parentRoute: typeof OperatorRoute
+    }
+    '/_operator/evaluation': {
+      id: '/_operator/evaluation'
+      path: '/evaluation'
+      fullPath: '/evaluation'
+      preLoaderRoute: typeof OperatorEvaluationRouteImport
+      parentRoute: typeof OperatorRoute
+    }
+    '/_operator/events': {
+      id: '/_operator/events'
+      path: '/events'
+      fullPath: '/events'
+      preLoaderRoute: typeof OperatorEventsRouteImport
+      parentRoute: typeof OperatorRoute
+    }
+    '/_operator/lures': {
+      id: '/_operator/lures'
+      path: '/lures'
+      fullPath: '/lures'
+      preLoaderRoute: typeof OperatorLuresRouteImport
+      parentRoute: typeof OperatorRoute
+    }
+    '/_operator/retention': {
+      id: '/_operator/retention'
+      path: '/retention'
+      fullPath: '/retention'
+      preLoaderRoute: typeof OperatorRetentionRouteImport
+      parentRoute: typeof OperatorRoute
+    }
+    '/_operator/sessions': {
+      id: '/_operator/sessions'
+      path: '/sessions'
+      fullPath: '/sessions'
+      preLoaderRoute: typeof OperatorSessionsRouteImport
+      parentRoute: typeof OperatorRoute
     }
     '/api/export': {
       id: '/api/export'
@@ -255,14 +264,31 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface OperatorRouteChildren {
+  OperatorEvaluationRoute: typeof OperatorEvaluationRoute
+  OperatorEventsRoute: typeof OperatorEventsRoute
+  OperatorLuresRoute: typeof OperatorLuresRoute
+  OperatorRetentionRoute: typeof OperatorRetentionRoute
+  OperatorSessionsRoute: typeof OperatorSessionsRoute
+  OperatorIndexRoute: typeof OperatorIndexRoute
+}
+
+const OperatorRouteChildren: OperatorRouteChildren = {
+  OperatorEvaluationRoute: OperatorEvaluationRoute,
+  OperatorEventsRoute: OperatorEventsRoute,
+  OperatorLuresRoute: OperatorLuresRoute,
+  OperatorRetentionRoute: OperatorRetentionRoute,
+  OperatorSessionsRoute: OperatorSessionsRoute,
+  OperatorIndexRoute: OperatorIndexRoute,
+}
+
+const OperatorRouteWithChildren = OperatorRoute._addFileChildren(
+  OperatorRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  EvaluationRoute: EvaluationRoute,
-  EventsRoute: EventsRoute,
+  OperatorRoute: OperatorRouteWithChildren,
   LoginRoute: LoginRoute,
-  LuresRoute: LuresRoute,
-  RetentionRoute: RetentionRoute,
-  SessionsRoute: SessionsRoute,
   SetupRoute: SetupRoute,
   SignupRoute: SignupRoute,
   ApiExportRoute: ApiExportRoute,
