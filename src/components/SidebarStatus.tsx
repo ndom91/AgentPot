@@ -1,4 +1,5 @@
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { createContext, type ReactNode, useContext, useState } from 'react'
 import { heartbeatInterval, listenerState, nextPurge, shortDuration } from '../lib/listener'
 import { limits } from '../lib/lures'
 import { getListener } from '../server/listener'
@@ -7,25 +8,13 @@ type Listener = Awaited<ReturnType<typeof getListener>>
 const ListenerContext = createContext<Listener>(null)
 
 export function ListenerProvider({ children }: { children: ReactNode }) {
-  const [listener, setListener] = useState<Listener>(null)
-  useEffect(() => {
-    let active = true
-    let pending = false
-    const poll = async () => {
-      if (pending) return
-      pending = true
-      const result = await getListener({ signal: AbortSignal.timeout(heartbeatInterval) }).catch(() => null)
-      pending = false
-      if (active) setListener(result)
-    }
-    void poll()
-    const timer = setInterval(poll, heartbeatInterval)
-    return () => {
-      active = false
-      clearInterval(timer)
-    }
-  }, [])
-  return <ListenerContext value={listener}>{children}</ListenerContext>
+  const listener = useQuery({
+    queryKey: ['listener'],
+    queryFn: ({ signal }) => getListener({ signal: AbortSignal.any([signal, AbortSignal.timeout(heartbeatInterval)]) }),
+    refetchInterval: heartbeatInterval,
+    gcTime: 0,
+  })
+  return <ListenerContext value={listener.isError ? null : (listener.data ?? null)}>{children}</ListenerContext>
 }
 
 const labels = {

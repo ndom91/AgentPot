@@ -1,4 +1,4 @@
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { useEffect, useRef } from 'react'
 import { RequestPane } from '../components/RequestPane'
@@ -23,7 +23,8 @@ const getRequests = createServerFn({ method: 'GET' })
     for (const [key, value] of Object.entries(data)) if (value !== undefined) params.set(key, String(value))
     await requireOperator(`/events?${params}`)
     const { queryRequests } = await import('../server/requests')
-    return queryRequests(data)
+    const { countEvents } = await import('../server/events.mjs')
+    return { ...queryRequests(data), eventCount: countEvents() }
   })
 
 export const Route = createFileRoute('/_operator/events')({
@@ -36,8 +37,8 @@ export const Route = createFileRoute('/_operator/events')({
 })
 
 function Events() {
-  const { eventCount } = getRouteApi('/_operator').useLoaderData()
   const data = Route.useLoaderData()
+  const { eventCount } = data
   const { rows, count, rawCount, selected, selectedKey, same } = data
   const navigate = Route.useNavigate()
   const search = Route.useSearch()

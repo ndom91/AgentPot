@@ -1,20 +1,19 @@
-import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
+import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { formatTime } from '../components/Evidence'
 import { getRetention, updateRetention } from '../server/retention'
 import type { Change, Review } from '../server/retention-store'
 
+function retentionQuery() {
+  return queryOptions({ queryKey: ['retention'], queryFn: ({ signal }) => getRetention({ signal }), staleTime: 30_000 })
+}
+
 export const Route = createFileRoute('/_operator/retention')({
   head: () => ({ meta: [{ title: 'Retention · AgentPot' }] }),
   gcTime: 0,
-  loader: {
-    staleReloadMode: 'blocking',
-    handler: async () => {
-      const result = await getRetention()
-      if (result.signedIn) return result
-      if (!result.hasOperator) throw redirect({ to: '/setup' })
-      throw redirect({ to: '/login', search: { next: '/retention' } })
-    },
+  loader: async ({ context }) => {
+    await context.queryClient.fetchQuery(retentionQuery())
   },
   component: Retention,
 })
@@ -24,7 +23,7 @@ function eventCount(count: number) {
 }
 
 function Retention() {
-  const { policy, snapshot, storage } = Route.useLoaderData()
+  const { policy, snapshot, storage } = useSuspenseQuery(retentionQuery()).data
   const empty = !snapshot.count && !snapshot.runs
   const [change, setChange] = useState<Change>()
   const [notice, setNotice] = useState('')
@@ -257,7 +256,9 @@ function ReviewDialog({ change, close }: { change: Change; close: (message: stri
         return
       }
       router.clearCache()
-      await router.invalidate()
+      const client = router.options.context.queryClient
+      client.removeQueries({ type: 'inactive' })
+      await client.invalidateQueries()
       close(
         result === 'changed'
           ? 'Events or limits changed. Review the updated count and confirm again.'

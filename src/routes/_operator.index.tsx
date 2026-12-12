@@ -1,3 +1,4 @@
+import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import type { ReactNode } from 'react'
@@ -23,6 +24,14 @@ const getOverview = createServerFn({ method: 'GET' })
     return { overview, range }
   })
 
+function overviewQuery(days: 1 | 7 | 30) {
+  return queryOptions({
+    queryKey: ['overview', days],
+    queryFn: ({ signal }) => getOverview({ data: days, signal }),
+    staleTime: 15_000,
+  })
+}
+
 export const Route = createFileRoute('/_operator/')({
   head: () => ({ meta: [{ title: 'Overview · AgentPot' }] }),
   validateSearch: (search): { days?: number } => ({
@@ -33,9 +42,11 @@ export const Route = createFileRoute('/_operator/')({
     if (legacy.event || legacy.lure || legacy.after || legacy.before)
       throw redirect({ to: '/events', search: legacy, replace: true })
   },
-  loaderDeps: ({ search }) => ({ days: windowDays(search.days) }),
+  loaderDeps: ({ search }) => ({ days: windowDays(search.days) }) as const,
   gcTime: 0,
-  loader: { staleReloadMode: 'blocking', handler: ({ deps }) => getOverview({ data: deps.days }) },
+  loader: async ({ context, deps }) => {
+    await context.queryClient.fetchQuery(overviewQuery(deps.days))
+  },
   component: Overview,
 })
 
@@ -48,7 +59,7 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', {
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'narrow', timeZone: 'UTC' })
 
 function Overview() {
-  const { overview: data, range } = Route.useLoaderData()
+  const { overview: data, range } = useSuspenseQuery(overviewQuery(Route.useLoaderDeps().days)).data
   const navigate = Route.useNavigate()
   const { dates } = data
   return (

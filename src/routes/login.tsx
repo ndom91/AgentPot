@@ -69,6 +69,7 @@ function Login() {
         },
       })
       if (result.ok) {
+        router.options.context.queryClient.clear()
         await router.invalidate()
         router.history.push(next ?? '/')
         return

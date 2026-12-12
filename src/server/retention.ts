@@ -3,14 +3,10 @@ import { z } from 'zod'
 import { assertSameOrigin } from './session'
 
 export const getRetention = createServerFn({ method: 'GET' }).handler(async () => {
-  const { setResponseHeader } = await import('@tanstack/react-start/server')
-  setResponseHeader('cache-control', 'no-store')
-  const { readAuthState } = await import('./auth-guard.server')
-  const { user, hasOperator } = await readAuthState()
-  if (!user) return { signedIn: false as const, hasOperator }
+  const { requireOperator } = await import('./page.server')
+  await requireOperator('/retention')
   const { getRetentionPolicy, getDeletionSnapshot, getStorage } = await import('./events.mjs')
   return {
-    signedIn: true as const,
     policy: getRetentionPolicy(),
     snapshot: getDeletionSnapshot(),
     storage: getStorage(),

@@ -1,4 +1,5 @@
-import { createFileRoute, Outlet } from '@tanstack/react-router'
+import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute, Outlet, useLocation } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { AppLayout } from '../components/AppLayout'
 import { safeNextPath } from '../lib/next-path'
@@ -10,14 +11,26 @@ const getShell = createServerFn({ method: 'GET' })
     return operatorPage(data)
   })
 
+function shellQuery(next: string) {
+  return queryOptions({
+    queryKey: ['shell'],
+    queryFn: ({ signal }) => getShell({ data: next, signal }),
+    staleTime: 10_000,
+    refetchInterval: 10_000,
+  })
+}
+
 export const Route = createFileRoute('/_operator')({
   gcTime: 0,
-  loader: ({ location }) => getShell({ data: location.href }),
+  loader: async ({ context, location }) => {
+    await context.queryClient.fetchQuery(shellQuery(location.href))
+  },
   component: Operator,
 })
 
 function Operator() {
-  const shell = Route.useLoaderData()
+  const next = useLocation({ select: (location) => location.href })
+  const { data: shell } = useSuspenseQuery(shellQuery(next))
   return (
     <AppLayout {...shell}>
       <Outlet />

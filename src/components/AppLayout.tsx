@@ -100,6 +100,7 @@ export function AppLayout({ children, username, eventCount, policy, stats, limit
       const result = await authClient.signOut()
       if (result.error) throw new Error('Sign out failed')
       await router.navigate({ to: '/login', replace: true })
+      router.options.context.queryClient.clear()
       router.clearCache()
     } catch {
       setError('Could not sign out. Please try again.')

@@ -1,3 +1,4 @@
+import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { formatTime } from '../components/Evidence'
@@ -10,15 +11,21 @@ const getLures = createServerFn({ method: 'GET' }).handler(async () => {
   return { activity: lureActivity(), enabled: enabledLures(process.env.AGENTPOT_LURES) }
 })
 
+function luresQuery() {
+  return queryOptions({ queryKey: ['lures'], queryFn: ({ signal }) => getLures({ signal }), staleTime: 30_000 })
+}
+
 export const Route = createFileRoute('/_operator/lures')({
   head: () => ({ meta: [{ title: 'Lures · AgentPot' }] }),
   gcTime: 0,
-  loader: { staleReloadMode: 'blocking', handler: () => getLures() },
+  loader: async ({ context }) => {
+    await context.queryClient.fetchQuery(luresQuery())
+  },
   component: Lures,
 })
 
 function Lures() {
-  const { enabled, activity } = Route.useLoaderData()
+  const { enabled, activity } = useSuspenseQuery(luresQuery()).data
   return (
     <div className="report">
       <header className="toolbar">

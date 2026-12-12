@@ -1,4 +1,5 @@
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { Evidence, formatTime } from '../components/Evidence'
 import { ExportLinks } from '../components/ExportLinks'
@@ -25,39 +26,40 @@ const getSessions = createServerFn({ method: 'GET' })
     return sessionSearch(input as Record<string, unknown>)
   })
   .handler(async ({ data }) => {
-    const { setResponseHeader } = await import('@tanstack/react-start/server')
-    setResponseHeader('cache-control', 'no-store')
-    const { readAuthState } = await import('../server/auth-guard.server')
-    const { user, hasOperator } = await readAuthState()
-    if (!user) return { signedIn: false as const, hasOperator }
+    const { requireOperator } = await import('../server/page.server')
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(data)) if (value !== undefined) params.set(key, String(value))
+    await requireOperator(`/sessions?${params}`)
     const { querySessions, queryConversation } = await import('../server/conversations')
     return {
-      signedIn: true as const,
       view: data.conversation
         ? { conversation: data.conversation, ...queryConversation(data.conversation, data.historyPage) }
         : querySessions(data),
     }
   })
 
+function sessionsQuery(search: SessionSearch) {
+  return queryOptions({
+    queryKey: ['sessions', search],
+    queryFn: ({ signal }) => getSessions({ data: search, signal }),
+    staleTime: search.conversation ? 0 : 10_000,
+    gcTime: search.conversation && typeof window !== 'undefined' ? 0 : undefined,
+  })
+}
+
 export const Route = createFileRoute('/_operator/sessions')({
   head: () => ({ meta: [{ title: 'Sessions · AgentPot' }] }),
   validateSearch: sessionSearch,
   loaderDeps: ({ search }) => search,
   gcTime: 0,
-  loader: {
-    staleReloadMode: 'blocking',
-    handler: async ({ deps, location }) => {
-      const result = await getSessions({ data: deps })
-      if (result.signedIn) return result
-      if (!result.hasOperator) throw redirect({ to: '/setup' })
-      throw redirect({ to: '/login', search: { next: location.href } })
-    },
+  loader: async ({ context, deps }) => {
+    await context.queryClient.fetchQuery(sessionsQuery(deps))
   },
   component: Sessions,
 })
 
 function Sessions() {
-  const { view } = Route.useLoaderData()
+  const { view } = useSuspenseQuery(sessionsQuery(Route.useLoaderDeps())).data
   return (
     <section className="events-list sessions" aria-labelledby="sessions-title">
       {'messages' in view ? <Conversation {...view} /> : <SessionList {...view} />}

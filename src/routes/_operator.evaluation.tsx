@@ -1,3 +1,4 @@
+import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { Comparison } from '../components/Comparison'
@@ -6,18 +7,28 @@ import { reviewSchema, type SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
 import { addReview, getEvaluations, runExperiments } from '../server/evaluation'
 
+function evaluationQuery() {
+  return queryOptions({
+    queryKey: ['evaluation'],
+    queryFn: ({ signal }) => getEvaluations({ signal }),
+    staleTime: 30_000,
+  })
+}
+
 export const Route = createFileRoute('/_operator/evaluation')({
   head: () => ({ meta: [{ title: 'Evaluation · AgentPot' }] }),
   validateSearch: ({ event }: Record<string, unknown>): { event?: number } => ({
     event: typeof event === 'number' && Number.isSafeInteger(event) && event > 0 ? event : undefined,
   }),
   gcTime: 0,
-  loader: { staleReloadMode: 'blocking', handler: () => getEvaluations() },
+  loader: async ({ context }) => {
+    await context.queryClient.fetchQuery(evaluationQuery())
+  },
   component: Evaluation,
 })
 
 function Evaluation() {
-  const { runs } = Route.useLoaderData()
+  const { runs } = useSuspenseQuery(evaluationQuery()).data
   const { event } = Route.useSearch()
   return (
     <div className="report evaluation">
@@ -60,7 +71,7 @@ function Experiment() {
       const ids = await runExperiments()
       if (!ids) setNotice('A suite is already running. Try again shortly.')
       else {
-        await router.invalidate()
+        await router.options.context.queryClient.invalidateQueries()
         setNotice(`Saved ${ids.length} runs. Check compatibility in the results below.`)
       }
     } catch {
@@ -117,7 +128,7 @@ function ReviewForm({ event }: { event?: number }) {
         setStatus('Choose retained events from a single configured lure. Unmatched requests cannot be reviewed.')
         return
       }
-      await router.invalidate()
+      await router.options.context.queryClient.invalidateQueries()
       form.reset()
       setStatus(`Saved run #${id}.`)
     } catch {
