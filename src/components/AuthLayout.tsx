@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react'
 import { type FieldCell, type GridRect, layoutField, PITCH } from '../lib/field'
-import { GridField } from './GridField'
+import { GridField, type Wander } from './GridField'
 
 export type PublicInfo = { listener: string | null; loopback: boolean; version: string }
 
@@ -25,7 +25,9 @@ const FORM_COLS = 10
 const PHONE_QUERY = '(max-width: 767px)'
 const DECOR_QUERY = '(min-width: 1100px) and (min-height: 720px)'
 
-function measureField(page: HTMLElement, card: HTMLElement, body: HTMLElement): FieldCell[] {
+type Field = { cells: FieldCell[]; wander?: Wander }
+
+function measureField(page: HTMLElement, card: HTMLElement, body: HTMLElement): Field {
   const phone = window.matchMedia(PHONE_QUERY).matches
   const width = page.clientWidth
   const height = window.innerHeight
@@ -35,18 +37,14 @@ function measureField(page: HTMLElement, card: HTMLElement, body: HTMLElement): 
   if (phone) {
     card.style.height = ''
     const lit = { col: Math.max(1, cols - 2), row: 3 }
-    return layoutField({
-      cols,
-      rows,
-      lit,
-      trailLength: 7,
-      visitorCount: 4,
-      visitorRows: 6,
-      panels: [
-        { col: 0, row: 0, cols: 5, rows: 2 },
-        { col: 0, row: 6, cols, rows: Number.POSITIVE_INFINITY },
-      ],
-    })
+    const panels: GridRect[] = [
+      { col: 0, row: 0, cols: 5, rows: 2 },
+      { col: 0, row: 6, cols, rows: Number.POSITIVE_INFINITY },
+    ]
+    return {
+      cells: layoutField({ cols, rows, lit, trailLength: 7, visitorCount: 4, visitorRows: 6, panels }),
+      wander: { cols, rows: 6, panels },
+    }
   }
 
   // Grow the panel to whole rows so its bottom edge also lands on a grid line.
@@ -71,26 +69,29 @@ function measureField(page: HTMLElement, card: HTMLElement, body: HTMLElement): 
     panels.push({ col: 1, row: rows - 5, cols: Math.min(12, form.col - 1), rows: 4 })
     panels.push({ col: cols - 5, row: rows - 2, cols: 4, rows: 1 })
   }
-  return layoutField({
-    cols,
-    rows,
-    lit: { col: form.col - 2, row: form.row + 2 },
-    trailLength: form.col - 2,
-    visitorCount: 7,
-    panels,
-  })
+  return {
+    cells: layoutField({
+      cols,
+      rows,
+      lit: { col: form.col - 2, row: form.row + 2 },
+      trailLength: form.col - 2,
+      visitorCount: 7,
+      panels,
+    }),
+    wander: { cols, rows, panels },
+  }
 }
 
 export function AuthLayout({ children, info, top, label }: Props) {
   const page = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
-  const [cells, setCells] = useState<FieldCell[]>([])
+  const [field, setField] = useState<Field>({ cells: [] })
 
   useLayoutEffect(() => {
     const update = () => {
       if (page.current && card.current && body.current) {
-        setCells(measureField(page.current, card.current, body.current))
+        setField(measureField(page.current, card.current, body.current))
       }
     }
     update()
@@ -105,7 +106,7 @@ export function AuthLayout({ children, info, top, label }: Props) {
 
   return (
     <div className="auth-page" ref={page} style={{ '--form-top': `${top * 100}vh` } as CSSProperties}>
-      <GridField className="auth-field" cells={cells} />
+      <GridField className="auth-field" cells={field.cells} wander={field.wander} />
       <div className="auth-panel auth-brand">
         <img src="/logo-mark.svg" width="20" height="20" alt="" />
         <span>AgentPot</span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DIGIT, LIT, layoutField, pixelText, VISITOR } from './field'
+import { DIGIT, LIT, layoutField, pickVisitorSpot, pixelText, VISITOR } from './field'
 
 describe('layoutField', () => {
   // 1440×900: the form panel sits at column 13, row 5.
@@ -72,5 +72,28 @@ describe('layoutField hideLit', () => {
     })
     expect(cells.some((cell) => cell.fill === LIT)).toBe(false)
     expect(cells).toHaveLength(12)
+  })
+})
+
+describe('pickVisitorSpot', () => {
+  it('stays inside the field and out of panels, fixed cells and other visitors', () => {
+    const panel = { col: 0, row: 0, cols: 10, rows: 3 }
+    const fixed = [{ col: 5, row: 5 }]
+    const visitors = [{ col: 1, row: 8 }]
+    for (let i = 0; i < 200; i++) {
+      const spot = pickVisitorSpot({ cols: 10, rows: 10, panels: [panel], fixed, visitors })
+      if (!spot) continue
+      expect(spot.col).toBeGreaterThanOrEqual(0)
+      expect(spot.col).toBeLessThan(10)
+      expect(spot.row).toBeGreaterThanOrEqual(3)
+      expect(spot.row).toBeLessThan(10)
+      expect(Math.abs(spot.col - 5) + Math.abs(spot.row - 5)).toBeGreaterThanOrEqual(2)
+      expect(Math.max(Math.abs(spot.col - 1), Math.abs(spot.row - 8))).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('gives up when the field is full', () => {
+    const everything = { col: 0, row: 0, cols: 5, rows: 5 }
+    expect(pickVisitorSpot({ cols: 5, rows: 5, panels: [everything], fixed: [], visitors: [] })).toBeNull()
   })
 })

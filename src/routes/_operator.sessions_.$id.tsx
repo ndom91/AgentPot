@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
@@ -46,7 +46,9 @@ export const Route = createFileRoute('/_operator/sessions_/$id')({
   loaderDeps: ({ search }) => search,
   gcTime: 0,
   loader: async ({ params, deps, context }) => {
-    if (!import.meta.env.SSR) await context.queryClient.fetchQuery(history(params.id, deps))
+    // A missing session is a real 404 (status and page), not an empty state inside a 200.
+    const conversation = await context.queryClient.fetchQuery(history(params.id, deps))
+    if (!conversation) throw notFound()
   },
   component: Session,
 })

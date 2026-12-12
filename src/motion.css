@@ -48,6 +48,14 @@
   .request-pane {
     animation: inspector-in var(--motion-open) var(--motion-ease);
   }
+  /* Wandering "other visitor" cells on the grid pages. Durations match FADE in GridField.tsx. */
+  .grid-visitor {
+    animation: visitor-in 900ms ease-out;
+  }
+  .grid-visitor-leaving {
+    opacity: 0;
+    transition: opacity 900ms ease-in;
+  }
   .skeleton-rows,
   .skeleton-chart,
   .page-skeleton .metrics i {
@@ -115,6 +123,11 @@
   from {
     opacity: 0;
     transform: translateX(10px);
+  }
+}
+@keyframes visitor-in {
+  from {
+    opacity: 0;
   }
 }
 @keyframes placeholder-pulse {

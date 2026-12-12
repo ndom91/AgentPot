@@ -98,3 +98,29 @@ export function pixelText(text: string, col: number, row: number, fill = DIGIT):
   })
   return cells
 }
+
+/**
+ * Picks a random empty cell for a wandering visitor: inside the field, outside every panel,
+ * not touching a fixed cell (trail, digits, lit) and at least `spacing` cells from other visitors.
+ * Returns null if nothing suitable turns up after a bounded number of tries.
+ */
+export function pickVisitorSpot(options: {
+  cols: number
+  rows: number
+  panels: GridRect[]
+  fixed: { col: number; row: number }[]
+  visitors: { col: number; row: number }[]
+  spacing?: number
+  random?: () => number
+}): { col: number; row: number } | null {
+  const { cols, rows, panels, fixed, visitors, spacing = 3, random: next = Math.random } = options
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const col = Math.floor(next() * cols)
+    const row = Math.floor(next() * rows)
+    if (panels.some((panel) => inside(panel, col, row))) continue
+    if (fixed.some((cell) => Math.abs(cell.col - col) + Math.abs(cell.row - row) < 2)) continue
+    if (visitors.some((cell) => Math.max(Math.abs(cell.col - col), Math.abs(cell.row - row)) < spacing)) continue
+    return { col, row }
+  }
+  return null
+}

@@ -24,7 +24,7 @@ export function NotFound() {
   const { cols, rows } = useGridSize(page)
   const panelRows = useSnappedRows(panel, body)
 
-  const cells = useMemo(() => {
+  const { cells, panels } = useMemo(() => {
     const left = phone ? 1 : 4
     const bait = { col: left + 5, row: DIGITS_ROW + 2 }
     const panels: GridRect[] = [
@@ -36,12 +36,12 @@ export function NotFound() {
     const scatter = cols
       ? layoutField({ cols, rows, lit: bait, trailLength: 0, visitorCount: 7, panels, hideLit: true })
       : []
-    return [...scatter, ...pixelText('404', left, DIGITS_ROW), { ...bait, fill: LIT }]
+    return { cells: [...scatter, ...pixelText('404', left, DIGITS_ROW), { ...bait, fill: LIT }], panels }
   }, [phone, cols, rows, panelRows])
 
   return (
     <div className="grid-page not-found" ref={page}>
-      <GridField cells={cells} />
+      <GridField cells={cells} wander={cols ? { cols, rows, panels } : undefined} />
       <section className="grid-panel not-found-panel" ref={panel} aria-labelledby="not-found-heading">
         <div className="not-found-body" ref={body}>
           <p className="grid-eyebrow">404 · not found</p>

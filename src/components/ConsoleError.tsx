@@ -154,8 +154,8 @@ export function ConsoleError({ error, reset }: ErrorComponentProps) {
     return () => shell?.removeAttribute('inert')
   }, [])
 
-  const { cells, shards } = useMemo(() => {
-    if (!cols) return { cells: [], shards: [] }
+  const { cells, shards, wander } = useMemo(() => {
+    if (!cols) return { cells: [], shards: [], wander: undefined }
     const lit = phone ? { col: Math.max(1, cols - 3), row: 3 } : { col: panelCol - 2, row: 8 }
     const panels: GridRect[] = phone
       ? [
@@ -180,12 +180,18 @@ export function ConsoleError({ error, reset }: ErrorComponentProps) {
         hideLit: true,
       }),
       shards: SHATTER.map((shard) => ({ ...shard, ...lit })),
+      // The shattered cell isn't in `cells`, so keep wandering visitors off it explicitly.
+      wander: {
+        cols,
+        rows: phone ? PHONE_ROWS : rows,
+        panels: [...panels, { col: lit.col, row: lit.row, cols: 1, rows: 1 }],
+      },
     }
   }, [phone, cols, rows, panelCol, panelRows])
 
   return (
     <div className="grid-page console-error" ref={page}>
-      <GridField cells={cells} shards={shards} />
+      <GridField cells={cells} shards={shards} wander={wander} />
       <div className="auth-panel auth-brand">
         <img src="/logo-mark.svg" width="20" height="20" alt="" />
         <span>AgentPot</span>
