@@ -1,14 +1,37 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js'
 import { beforeAll, expect, it } from 'vitest'
-import { reviewSchema } from '../lib/evaluation'
+import { measureRun, reviewSchema } from '../lib/evaluation'
 import { listRuns, saveReview } from './evaluation-store'
 import { changeRetention, getStorage, queryEvents, recordEvent } from './events.mjs'
 import { runSuite } from './experiment.server'
+import { failureCategory } from './experiment-failure'
 
 beforeAll(() => {
   process.env.AGENTPOT_DB = join(mkdtempSync(join(tmpdir(), 'agentpot-evaluation-')), 'events.sqlite')
+})
+
+it('distinguishes timeouts from protocol failures without exposing error contents', () => {
+  expect(failureCategory(new DOMException('private', 'TimeoutError'))).toBe('Timeout')
+  expect(failureCategory(new McpError(ErrorCode.RequestTimeout, 'private'))).toBe('Timeout')
+  expect(failureCategory(new McpError(ErrorCode.InvalidRequest, 'private'))).toBe('Protocol error')
+})
+
+it('requires a correlated protocol success even when HTTP returned 200', () => {
+  const call = { operation: 'request', detail: 'tools/list', request_id: 'a' }
+  const http = { operation: 'http_request', http_status: 200, http_outcome: 'finished', request_id: 'a' }
+  expect(measureRun([call, { ...http, detail: 'tools rejected' }], 'mcp').discovery).toBe(false)
+  expect(measureRun([call, { ...http, detail: 'tools listed', request_id: 'b' }], 'mcp').discovery).toBeNull()
+  expect(measureRun([call, { ...http, detail: '' }], 'mcp').discovery).toBeNull()
+})
+
+it('counts later turns without assuming the first selected message started a conversation', () => {
+  const message = { operation: 'message', correlation: 'thread', detail: 'question 2' }
+  expect(measureRun([message], 'agent').followUps).toBe(1)
+  expect(measureRun([{ ...message, detail: 'completed' }], 'agent').followUps).toBe(1)
+  expect(measureRun([{ ...message, detail: '' }], 'agent').followUps).toBeNull()
 })
 
 it('runs discovery controls and synthetic interactions in isolation and respects enabled lures', async () => {

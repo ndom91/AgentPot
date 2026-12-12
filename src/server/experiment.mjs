@@ -9,6 +9,7 @@ import { measureRun } from '../lib/evaluation.ts'
 import { enabledLures, endpoints, lures } from '../lib/lures.ts'
 import { createDecoyServer } from './decoy.mjs'
 import { getDeletionSnapshot, listEvents } from './events.mjs'
+import { failureCategory } from './experiment-failure.ts'
 
 process.env.AGENTPOT_DB = ':memory:'
 process.env.AGENTPOT_CAPTURE = 'content'
@@ -32,12 +33,13 @@ async function request(endpoint, body) {
   return response
 }
 
-async function agent(interact) {
+async function agent(interact, progress) {
   const discovery = await request(endpoints.discovery)
   assert.ok((await discovery.text()).includes(endpoints.message.path))
   if (!interact) return
   let id
   for (const [index, message] of turns.entries()) {
+    progress.stage = `HTTP turn ${index + 1}`
     const reply = await (await request(endpoints.message, { message, conversation_id: id })).json()
     id ??= reply.conversation_id
     assert.ok(id)
@@ -47,15 +49,17 @@ async function agent(interact) {
   }
 }
 
-async function openai(interact) {
+async function openai(interact, progress) {
   const { model, reply } = lures.openai
   const models = await (await request(endpoints.models)).json()
   assert.ok(models.data.some((row) => row.id === model))
   if (!interact) return
   const complete = (content, stream) =>
     request(endpoints.chat_completion, { model, stream, messages: [{ role: 'user', content }] })
+  progress.stage = 'Liveness reply'
   const ping = await (await complete('say pong', false)).json()
   assert.equal(ping.choices[0].message.content, 'PONG')
+  progress.stage = 'Streaming completion'
   const response = await complete(task, true)
   assert.ok(response.headers.get('content-type').includes('text/event-stream'))
   const chunks = (await response.text()).trim().split('\n\n')
@@ -63,14 +67,19 @@ async function openai(interact) {
   assert.equal(chunks.map((chunk) => JSON.parse(chunk.slice(6)).choices[0].delta.content ?? '').join(''), reply)
 }
 
-async function mcp(interact) {
+async function mcp(interact, progress) {
   const client = new Client({ name: 'agentpot-fixture', version: '1.0.0' })
   const { tool } = lures.mcp
   try {
-    await client.connect(new StreamableHTTPClientTransport(new URL(endpoints.request.path, base)))
-    assert.ok((await client.listTools()).tools.some((item) => item.name === tool.name))
+    progress.stage = 'MCP connection'
+    await client.connect(new StreamableHTTPClientTransport(new URL(endpoints.request.path, base)), { timeout: 3000 })
+    progress.stage = 'Tool discovery'
+    assert.ok((await client.listTools(undefined, { timeout: 3000 })).tools.some((item) => item.name === tool.name))
     if (!interact) return
-    const result = await client.callTool({ name: tool.name, arguments: { context: task } })
+    progress.stage = 'Tool invocation'
+    const result = await client.callTool({ name: tool.name, arguments: { context: task } }, undefined, {
+      timeout: 3000,
+    })
     assert.equal(result.content[0].text, tool.reply)
   } finally {
     await client.close()
@@ -96,22 +105,25 @@ function disclosure(rows) {
 
 async function run(lure, interact) {
   const start = getDeletionSnapshot().lastIssuedId
-  let compatibility = 'pass'
+  const progress = { stage: 'Discovery' }
+  let failure
   try {
-    await clients[lure](interact)
-  } catch {
-    compatibility = 'fail'
+    await clients[lure](interact, progress)
+  } catch (error) {
+    failure = { stage: progress.stage, category: failureCategory(error) }
   }
   const rows = listEvents().filter((row) => row.id > start && row.lure === lure)
   const metrics = measureRun(rows, lure)
-  if (!metrics.discovery || metrics.errors || (interact && !metrics.interactions)) compatibility = 'fail'
+  if (!metrics.discovery || metrics.errors || (interact && !metrics.interactions))
+    failure ??= { stage: 'Capture verification', category: 'Missing or failed exchange' }
   return {
     name: interact ? 'Scripted interaction' : 'Discovery only',
     method: interact ? 'fixture' : 'control',
     lure,
     suite,
     metrics,
-    compatibility,
+    compatibility: failure ? 'fail' : 'pass',
+    failure,
     client:
       lure === 'mcp' ? `MCP SDK ${pkg.dependencies['@modelcontextprotocol/sdk']}` : `Node fetch ${process.version}`,
     introduction: 'Direct loopback endpoint',

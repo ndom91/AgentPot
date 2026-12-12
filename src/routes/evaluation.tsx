@@ -226,10 +226,10 @@ function RunDetails({ run }: { run: SavedRun }) {
         </dd>
         <dt>Interactions</dt>
         <dd>{metrics.interactions}</dd>
-        {metrics.followUps !== null && (
+        {run.lure === 'agent' && (
           <>
             <dt>Follow-up turns</dt>
-            <dd>{metrics.followUps}</dd>
+            <dd>{metrics.followUps ?? 'Unknown'}</dd>
           </>
         )}
         {run.lure === 'mcp' && (
@@ -248,6 +248,14 @@ function RunDetails({ run }: { run: SavedRun }) {
         <dd>{run.disclosure}</dd>
         <dt>Compatibility</dt>
         <dd>{run.compatibility}</dd>
+        {run.failure && (
+          <>
+            <dt>Failure</dt>
+            <dd>
+              {run.failure.stage}: {run.failure.category}
+            </dd>
+          </>
+        )}
         {run.eventIds.length > 0 && (
           <>
             <dt>Linked events</dt>

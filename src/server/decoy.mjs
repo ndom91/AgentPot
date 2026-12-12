@@ -64,6 +64,7 @@ function observeRequest(req, res, capture) {
       recordEvent({
         lure: capture.lure,
         operation: 'http_request',
+        detail: capture.discovery,
         source: capture.source,
         httpMethod: method,
         httpPath: capture.path,
@@ -256,6 +257,16 @@ export function createDecoyServer() {
         log(operation, null, method)
         const mcp = createMcp(log)
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+        if (method === 'tools/list') {
+          // A JSON-RPC error can also arrive over HTTP 200. Keep only the outcome.
+          const send = transport.send.bind(transport)
+          transport.send = (reply, options) => {
+            if (reply.id === input.id && input.id != null) {
+              capture.discovery = Array.isArray(reply.result?.tools) ? 'tools listed' : 'tools rejected'
+            }
+            return send(reply, options)
+          }
+        }
         res.on('close', () => {
           void transport.close()
           void mcp.close()

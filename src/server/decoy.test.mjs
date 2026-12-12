@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import OpenAI from 'openai'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { measureRun } from '../lib/evaluation'
 import { createDecoyServer } from './decoy.mjs'
 import {
   changeRetention,
@@ -197,6 +198,18 @@ describe('decoy protocols', () => {
     for await (const chunk of stream) text += chunk.choices[0]?.delta.content || ''
     expect(text).toBe('OK')
     expect(JSON.stringify(listEvents())).not.toContain('not-stored')
+  })
+
+  it('does not count a rejected tools/list request as discovery', async () => {
+    const response = await fetch(`${url}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    })
+    expect(response.status).toBe(406)
+    const rows = listEvents().slice(0, 2)
+    expect(measureRun(rows, 'mcp').discovery).toBe(false)
+    expect(measureRun(rows.slice(1), 'mcp').discovery).toBeNull()
   })
 
   it('supports MCP tool discovery and invocation with the SDK', async () => {

@@ -32,14 +32,14 @@ it('keeps missing outcomes out of denominators and measures matches only among a
   ])
   expect(result).toMatchObject({
     count: 4,
-    discovery: '0/3',
-    disclosed: '2/3',
-    matched: '1/2',
-    compatible: '1/2',
-    engaged: '1/4',
+    discovery: { matched: 0, assessed: 3 },
+    disclosed: { matched: 2, assessed: 3 },
+    matched: { matched: 1, assessed: 2 },
+    compatible: { matched: 1, assessed: 2 },
+    engaged: { matched: 1, assessed: 4 },
     interactions: 3,
     followUps: 2,
-    controlSignals: '—',
+    controlSignals: { matched: 0, assessed: 0 },
   })
 })
 
@@ -54,5 +54,8 @@ it('separates controlled checks and manual reviews even on the same lure', () =>
   expect(
     groupRuns([control, unexpected, { ...control, suite: 'suite' }, review, { ...review, lure: 'mcp' }]),
   ).toHaveLength(4)
-  expect(summarize([control, unexpected])).toMatchObject({ controlSignals: '1/2', expected: '1/2' })
+  expect(summarize([control, unexpected])).toMatchObject({
+    controlSignals: { matched: 1, assessed: 2 },
+    expected: { matched: 1, assessed: 2 },
+  })
 })

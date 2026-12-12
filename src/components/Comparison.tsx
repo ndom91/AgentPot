@@ -4,6 +4,10 @@ import type { SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
 import { formatTime } from './Evidence'
 
+function fraction({ matched, assessed }: { matched: number; assessed: number }) {
+  return assessed ? `${matched}/${assessed}` : '—'
+}
+
 export function Comparison({ runs }: { runs: SavedRun[] }) {
   const [scope, setScope] = useState('all')
   const suites = new Map<string, string>()
@@ -60,12 +64,12 @@ export function Comparison({ runs }: { runs: SavedRun[] }) {
                     {group.method === 'control' && (group.synthetic ? ' (suite)' : ' (review)')}
                   </th>
                   <td data-label="Runs">{group.count}</td>
-                  <td data-label="Discovery">{group.discovery}</td>
-                  <td data-label="Engaged">{group.engaged}</td>
-                  <td data-label="Expected">{group.expected}</td>
-                  <td data-label="Disclosed">{group.disclosed}</td>
-                  <td data-label="Matched">{group.matched}</td>
-                  <td data-label="Compatible">{group.compatible}</td>
+                  <td data-label="Discovery">{fraction(group.discovery)}</td>
+                  <td data-label="Engaged">{fraction(group.engaged)}</td>
+                  <td data-label="Expected">{fraction(group.expected)}</td>
+                  <td data-label="Disclosed">{fraction(group.disclosed)}</td>
+                  <td data-label="Matched">{fraction(group.matched)}</td>
+                  <td data-label="Compatible">{fraction(group.compatible)}</td>
                 </tr>
               ))}
             </tbody>
@@ -78,10 +82,10 @@ export function Comparison({ runs }: { runs: SavedRun[] }) {
             {totals.interactions} interactions
             {totals.followUps !== null && ` · ${totals.followUps} HTTP follow-up turns`}
           </p>
-          {totals.controlSignals !== '—' && (
+          {totals.controlSignals.assessed > 0 && (
             <p>
-              Benign controls with interactions: {totals.controlSignals}. These would be false positives if every
-              interaction were flagged.
+              Benign controls with interactions: {fraction(totals.controlSignals)}. These would be false positives if
+              every interaction were flagged.
             </p>
           )}
           {exceptions.length > 0 && (

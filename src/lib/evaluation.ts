@@ -22,6 +22,26 @@ export type Observation = {
   http_status: number | null
   http_outcome: string | null
   http_method: string | null
+  request_id: string | null
+}
+
+function discovery(rows: Observation[], requests: Observation[]) {
+  const byId = new Map(requests.map((request) => [request.request_id, request]))
+  let unknown = false
+  for (const row of rows) {
+    const mcp = row.operation === 'request'
+    if (mcp && !row.detail) unknown = true
+    if (row.operation !== 'discovery' && row.operation !== 'models' && !(mcp && row.detail === 'tools/list')) continue
+    const http = row.request_id ? byId.get(row.request_id) : undefined
+    if (!http?.http_outcome || http.http_status === null) {
+      unknown = true
+      continue
+    }
+    if (http.http_outcome !== 'finished' || http.http_status !== 200) continue
+    if (!mcp || http.detail === 'tools listed') return true
+    if (http.detail !== 'tools rejected') unknown = true
+  }
+  return unknown ? null : false
 }
 
 export function measureRun(rows: Observation[], lure: LureId) {
@@ -33,27 +53,18 @@ export function measureRun(rows: Observation[], lure: LureId) {
         ).length
       : 0
   const messages = rows.filter((row) => row.operation === 'message')
-  const conversations = new Set(messages.map((row) => row.correlation))
+  const knownTurns = messages.every((row) => row.detail === 'completed' || /^question [1-9]\d*$/.test(row.detail))
   const tools = rows.filter((row) => row.operation === 'tool_call')
   const completions = rows.filter((row) => row.operation === 'chat_completion')
-  const discovered = rows.some(
-    (row) =>
-      row.operation === 'discovery' ||
-      row.operation === 'models' ||
-      (row.operation === 'request' && row.detail === 'tools/list'),
-  )
   return {
     requests: requests.length,
     errors:
       requests.filter((row) => row.http_outcome === 'aborted' || (row.http_status ?? 0) >= 400).length -
       optionalStreams,
     optionalStreams,
-    discovery:
-      !discovered && lure === 'mcp' && rows.some((row) => row.operation === 'request' && !row.detail)
-        ? null
-        : discovered,
+    discovery: discovery(rows, requests),
     interactions: messages.length + completions.length + tools.length,
-    followUps: lure !== 'agent' || conversations.has(null) ? null : messages.length - conversations.size,
+    followUps: lure === 'agent' && knownTurns ? messages.filter((row) => row.detail !== 'question 1').length : null,
     tools: [...new Set(tools.map((row) => row.detail))],
     streaming: completions.filter((row) => row.detail === 'streaming').length,
   }
@@ -65,5 +76,6 @@ export type Run = Omit<ReviewInput, 'method'> & {
   metrics: ReturnType<typeof measureRun>
   environment: string
   suite: string | null
+  failure?: { stage: string; category: string }
 }
 export type SavedRun = Run & { id: number; timestamp: string }

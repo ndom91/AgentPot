@@ -145,6 +145,9 @@ Engagement means a message, completion or tool call. A match means the
 fixture captured its exact synthetic task, or the operator marked a match.
 Fractions exclude unreviewed or unknown outcomes. An interaction by a benign
 control illustrates why counting every interaction as an alert can mislead.
+New reviews count discovery only after a successful exchange. MCP requires
+a tool list result, not just HTTP 200. Follow-ups use recorded turn labels,
+even for partial reviews. Previously saved reports keep their original measurements.
 
 AgentPot keeps up to 100 reports under the event age limit. A review is
 removed when any linked event is purged. **Delete everything** also clears

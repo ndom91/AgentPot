@@ -24,7 +24,7 @@ export function saveReview(input: ReviewInput) {
     const placeholders = ids.map(() => '?').join(',')
     const rows = db
       .prepare(`WITH selected AS (SELECT id,request_id FROM events WHERE id IN (${placeholders}))
-      SELECT id,lure,operation,detail,correlation,http_status,http_outcome,http_method FROM events
+      SELECT id,lure,operation,detail,correlation,http_status,http_outcome,http_method,request_id FROM events
       WHERE id IN (SELECT id FROM selected) OR request_id IN (SELECT request_id FROM selected WHERE request_id IS NOT NULL)
       ORDER BY id`)
       .all(...ids) as (Observation & { id: number; lure: LureId })[]

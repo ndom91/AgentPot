@@ -2,7 +2,7 @@ import type { Run } from './evaluation'
 
 function ratio(values: (boolean | null)[]) {
   const known = values.filter((value) => value !== null)
-  return known.length ? `${known.filter(Boolean).length}/${known.length}` : '—'
+  return { matched: known.filter(Boolean).length, assessed: known.length }
 }
 
 export function metExpectation(run: Run) {
