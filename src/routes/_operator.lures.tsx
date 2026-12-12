@@ -1,120 +1,152 @@
-import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import { createServerFn } from '@tanstack/react-start'
-import { formatTime } from '../components/Evidence'
-import { TextLink } from '../components/TextLink'
-import { enabledLures, endpoints, type LureId, lureIds, lures } from '../lib/lures'
-
-const getLures = createServerFn({ method: 'GET' }).handler(async () => {
-  const { requireOperator } = await import('../server/page.server')
-  await requireOperator('/lures')
-  const { lureActivity } = await import('../server/events.mjs')
-  return { activity: lureActivity(), enabled: enabledLures(process.env.AGENTPOT_LURES) }
-})
-
-function luresQuery() {
-  return queryOptions({ queryKey: ['lures'], queryFn: ({ signal }) => getLures({ signal }), staleTime: 30_000 })
-}
+import { createFileRoute, Link } from '@tanstack/react-router'
+import {
+  Actions,
+  Copy,
+  EventsLink,
+  endpointNote,
+  primary,
+  type Registry,
+  RegistryPage,
+  relative,
+  Spark,
+  secondary,
+  stamp,
+  Tag,
+  Toggle,
+} from '../components/lures/Common'
+import { Personas } from '../components/lures/Personas'
+import { type Kind, kinds, type Lure } from '../lib/lure-config'
 
 export const Route = createFileRoute('/_operator/lures')({
   head: () => ({ meta: [{ title: 'Lures · AgentPot' }] }),
-  gcTime: 0,
-  loader: async ({ context }) => {
-    if (import.meta.env.SSR) return
-    await context.queryClient.fetchQuery(luresQuery())
-  },
-  component: Lures,
+  component: () => <RegistryPage>{(data) => <Inventory data={data} />}</RegistryPage>,
 })
-
-function Lures() {
-  const { enabled, activity } = useSuspenseQuery(luresQuery()).data
+function Inventory({ data }: { data: Registry }) {
+  const { lures } = data
   return (
-    <div className="report">
+    <>
       <header className="toolbar">
         <div>
           <h1>Lures</h1>
           <span className="toolbar-count">
-            {enabled.length} configured · {lureIds.length} available
+            {lures.filter((l) => l.enabled).length} enabled<span className="lu-wide"> · {lures.length} configured</span>
           </span>
         </div>
+        <div className="lu-flex">
+          <button
+            type="button"
+            className={`${secondary} lu-wide`}
+            onClick={() => document.getElementById('personas')?.scrollIntoView()}
+          >
+            Personas
+          </button>
+          <Link className={primary} to="/lures/new">
+            ＋ New<span className="lu-wide">&nbsp;lure</span>
+          </Link>
+        </div>
       </header>
-      {lureIds.map((id) => {
-        const stats = activity.find((row) => row.lure === id)
-        return (
-          <section key={id} className="report-section">
-            <div>
-              <h2>{lures[id].name}</h2>
-              <p className="caption">
-                {enabled.includes(id) ? 'Enabled in configuration' : 'Disabled in configuration'}
-              </p>
-              {Object.values(endpoints)
-                .filter((route) => route.lure === id)
-                .map((route) => (
-                  <code key={route.path}>
-                    {route.method} {route.path}
-                  </code>
-                ))}
-              <TextLink to="/events" preload={false} search={{ lure: id }}>
-                View events ({stats?.events ?? 0})
-              </TextLink>
-            </div>
-            <div>
-              <p>
-                {stats?.requests ?? 0} HTTP {stats?.requests === 1 ? 'request' : 'requests'} ·{' '}
-                {stats?.interactions ?? 0} {stats?.interactions === 1 ? 'interaction' : 'interactions'}
-              </p>
-              <p className="caption">{stats ? `Last recorded ${formatTime(stats.latest)}` : 'No retained events'}</p>
-              <Behavior id={id} />
-            </div>
-          </section>
-        )
-      })}
-      <p className="report-note">
-        Counts cover retained events. Interactions include messages, chat completions and tool calls. Set{' '}
-        <code>AGENTPOT_LURES</code> to a comma-separated list of <code>agent</code>, <code>openai</code> and{' '}
-        <code>mcp</code>, then restart.
-      </p>
-    </div>
+      {lures.length ? (
+        <>
+          <div className="lu-row lu-labels">
+            {[
+              'Lure',
+              'State',
+              'Endpoint',
+              'Persona',
+              'Requests · 7 days',
+              'Interactions',
+              'Last activity',
+              'Actions',
+            ].map((s) => (
+              <span key={s}>{s}</span>
+            ))}
+          </div>
+          {lures.map((l) => (
+            <Row key={l.id} l={l} data={data} />
+          ))}
+          <p className="lu-note">
+            Counts cover retained events from the last 7 days. An interaction is a visitor message, a chat completion or
+            a tool call. Every reply is static: no lure runs commands, calls a real model or fetches a URL a visitor
+            sends.
+          </p>
+        </>
+      ) : (
+        <section className="lu-section">
+          <h2>No lures yet</h2>
+          <p>A lure is a decoy endpoint that agents can find and talk to. Pick a template to start.</p>
+          <div className="lu-cards">
+            {(Object.keys(kinds) as Kind[]).map((kind) => (
+              <Link className="lu-box" key={kind} to="/lures/new" search={{ kind }}>
+                <Tag>{kind}</Tag> {kinds[kind]}
+              </Link>
+            ))}
+          </div>
+          <p>Until then the decoy still listens and logs every request as unrouted evidence.</p>
+        </section>
+      )}
+      <Personas data={data} />
+    </>
   )
 }
-
-function Behavior({ id }: { id: LureId }) {
-  if (id === 'agent')
-    return (
-      <>
-        <h3>Scripted questions · {lures.agent.idleMinutes} min idle timeout</h3>
-        <ol>
-          {lures.agent.script.map(({ question }) => (
-            <li key={question}>{question}</li>
-          ))}
-        </ol>
-        <p>Closing reply: {lures.agent.closing}</p>
-      </>
-    )
-  if (id === 'openai')
-    return (
-      <>
-        <h3>{lures.openai.model} · Streaming supported</h3>
-        <p>Default reply: {lures.openai.reply}</p>
-        <p>
-          Simple liveness replies: {Object.values(lures.openai.checks).join(', ')}. No tool calls or structured response
-          formats.
-        </p>
-      </>
-    )
-  const { server, tool } = lures.mcp
+function Row({ l, data }: { l: Lure; data: Registry }) {
+  const a = data.stats[l.id]
+  const params = { id: l.id }
   return (
-    <>
-      <h3>
-        {server.name} {server.version} · Stateless Streamable HTTP
-      </h3>
-      <p>
-        <code>{tool.name}</code> {tool.description}
-      </p>
-      <p>
-        Required: <code>context</code> (string, up to {tool.maxLength} characters). {tool.context}
-      </p>
-      <p>Reply: {tool.reply}</p>
-    </>
+    <article className="lu-row">
+      <div className="lu-name">
+        <div className="lu-flex">
+          <Link to="/lures/$id" params={params}>
+            {l.name}
+          </Link>
+          <Tag>{l.kind}</Tag>
+        </div>
+        <small className="lu-wide lu-ellipsis" title={l.description}>
+          {l.description}
+        </small>
+        {!l.enabled && l.offSince ? (
+          <small>Off since {stamp(l.offSince)} · path answers 404</small>
+        ) : (
+          !a.last && (
+            <small>
+              Created {relative(l.createdAt, data.now)} ·{' '}
+              <Link to="/lures/$id" params={params} search={{ panel: 'test' }}>
+                Test it
+              </Link>
+            </small>
+          )
+        )}
+      </div>
+      <Toggle l={l} data={data} />
+      <div className="lu-endpoint">
+        <div className="lu-flex">
+          <code className="lu-ellipsis" title={l.path}>
+            POST {l.path}
+          </code>
+          <Copy text={data.base + l.path} />
+        </div>
+        <small className="lu-ellipsis lu-wide">{endpointNote(l)}</small>
+      </div>
+      <span className="lu-persona">{data.personas.find((p) => p.id === l.personaId)?.name}</span>
+      <div className="lu-flex lu-count">
+        <EventsLink l={l}>{a.requests}</EventsLink>
+        <span className="lu-phone">
+          req · {a.interactions} interactions · <time title={a.last ?? ''}>{relative(a.last, data.now)}</time>
+        </span>
+        <Spark a={a} />
+      </div>
+      <code className="lu-wide">{a.interactions}</code>
+      <time className="lu-wide" title={a.last ?? ''}>
+        {relative(a.last, data.now)}
+      </time>
+      <div className="lu-flex lu-actions">
+        <Link className={secondary} to="/lures/$id" params={params}>
+          Configure
+        </Link>
+        <Link className={secondary} to="/lures/$id" params={params} search={{ panel: 'test' }}>
+          Test
+        </Link>
+        <Actions l={l} data={data} />
+      </div>
+    </article>
   )
 }

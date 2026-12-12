@@ -109,12 +109,21 @@ SQLite sidecars are restricted to their owner at startup.
 The decoy accepts 120 requests per source per minute. Only the first HTTP
 429 rejection in each source window is recorded. Later retries and requests
 rejected because the source table is full do not add events.
-In **Lures**, inspect the configured endpoints, scripted replies and retained
-activity. To run a subset, set `AGENTPOT_LURES=agent,mcp` for example, then
-restart. The sidebar checks a local decoy heartbeat every five seconds.
+**Lures** manages endpoints, personas and scripted replies in SQLite. On first
+setup or upgrade, AgentPot imports `AGENTPOT_LURES` (for example `agent,mcp`)
+once. Later starts ignore it, even if you delete every lure. Remove the variable
+after migration to silence the startup warning.
+
+Changes apply on the next request. Existing HTTP conversations keep their
+original script. Turning off or deleting a lure makes its routes return 404;
+historical events and sessions keep their captured names until retention removes
+them. **Test** runs the draft in memory in the console, even with the decoy
+offline. It creates no events or sessions and does not affect Overview.
+
+The sidebar checks a local decoy heartbeat every five seconds.
 A heartbeat older than 15 seconds shows **Heartbeat late**. If the decoy
 fails to bind or exits, the console stays open and shows **Not listening**.
-Restart AgentPot to bring the decoy back up. No test traffic is generated.
+Restart AgentPot to bring the decoy back up. The original defaults are:
 
 | Decoy                        | Endpoints                                                                      | Behavior                                                                                                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -125,7 +134,7 @@ Restart AgentPot to bring the decoy back up. No test traffic is generated.
 Use **Events** to inspect OpenAI completions and MCP calls. MCP remains stateless;
 its session IDs are visitor-supplied, not authenticated identities.
 After the final answer the agent replies with `completed: true`. Completed
-and expired IDs can't be reused. Deleting the last retained message also
+IDs repeat the closing message; expired IDs can't be reused. Deleting the last retained message also
 removes the session state. Older captures without state show as Unknown.
 Each HTTP turn needs two rows (message and request). New limits require at
 least two events. If you previously chose one, raise it in Retention to allow
@@ -273,7 +282,7 @@ as a starting point and restart AgentPot after changing a setting.
 | `BETTER_AUTH_URL`     | `http://127.0.0.1:5173` in `.env.example` | Must match the console URL, including its port.                      |
 | `AGENTPOT_SIGNUP`     | `on`                                      | Set to `off` to close `/signup`. Existing accounts keep working.     |
 | `AGENTPOT_CAPTURE`    | `content`                                 | Set to `metadata` to omit message and tool content.                  |
-| `AGENTPOT_LURES`      | `agent,openai,mcp`                        | Comma-separated set of enabled decoys.                               |
+| `AGENTPOT_LURES`      | `agent,openai,mcp`                        | Initial SQLite import only. Manage subsequent changes in Lures.      |
 | `AGENTPOT_DB`         | `data/events.sqlite`                      | Captured events.                                                     |
 | `AGENTPOT_AUTH_DB`    | `data/auth.sqlite`                        | Operator accounts and sign-in sessions.                              |
 | `AGENTPOT_DECOY_PORT` | `8081`                                    | Port shared by the decoys.                                           |
