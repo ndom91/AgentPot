@@ -2,7 +2,7 @@ import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, useLocation } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { AppLayout } from '../components/AppLayout'
-import { Workspace } from '../components/Workspace'
+import { Workspace, WorkspaceError } from '../components/Workspace'
 import { safeNextPath } from '../lib/next-path'
 
 const getShell = createServerFn({ method: 'GET' })
@@ -27,6 +27,7 @@ export const Route = createFileRoute('/_operator')({
     await context.queryClient.fetchQuery(shellQuery(location.href))
   },
   component: Operator,
+  errorComponent: WorkspaceError,
 })
 
 function Operator() {

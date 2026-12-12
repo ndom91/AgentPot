@@ -1,7 +1,8 @@
-import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { formatTime } from '../components/Evidence'
+import { refreshOperator } from '../lib/operator-cache'
 import { getRetention, updateRetention } from '../server/retention'
 import type { Change, Review } from '../server/retention-store'
 
@@ -225,42 +226,38 @@ function ReviewDialog({ change, close }: { change: Change; close: (message: stri
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
   const outcome = useRef('')
-  const [reviewed, setReviewed] = useState<Review>()
+  const preview = useQuery({
+    queryKey: ['retention-preview', change],
+    queryFn: ({ signal }) => updateRetention({ data: { change }, signal }),
+    gcTime: 0,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  })
+  const reviewed = typeof preview.data === 'object' ? preview.data : undefined
   const [typed, setTyped] = useState('')
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
+  const { mutateAsync, isPending: pending } = useMutation({
+    gcTime: 0,
+    mutationFn: (expected: Review) => updateRetention({ data: { change, expected } }),
+    onSettled: async (result, _, __, ___, { client }) => {
+      if (result === 'unauthorized') return
+      router.clearCache()
+      await refreshOperator(client, 'retention')
+    },
+  })
   const needsCount = reviewed && reviewed.removed > 100
   const limits = change.kind === 'limits'
   useEffect(() => {
     dialog.current?.showModal()
-    let active = true
-    updateRetention({ data: { change } })
-      .then((result) => {
-        if (!active) return
-        if (typeof result === 'string') setError('Reload the page and sign in again.')
-        else setReviewed(result)
-      })
-      .catch(() => {
-        if (active) setError('Could not preview this change. Check the values and retry.')
-      })
-    return () => {
-      active = false
-    }
-  }, [change])
+  }, [])
 
   async function confirm() {
     if (!reviewed || pending || (needsCount && typed !== String(reviewed.removed))) return
-    setPending(true)
     try {
-      const result = await updateRetention({ data: { change, expected: reviewed } })
+      const result = await mutateAsync(reviewed)
       if (result === 'unauthorized') {
         await router.navigate({ to: '/login', search: { next: '/retention' }, replace: true })
         return
       }
-      router.clearCache()
-      const client = router.options.context.queryClient
-      client.removeQueries({ type: 'inactive' })
-      await client.invalidateQueries()
       outcome.current =
         result === 'changed'
           ? 'Events or limits changed. Review the updated count and confirm again.'
@@ -299,11 +296,19 @@ function ReviewDialog({ change, close }: { change: Change; close: (message: stri
         </p>
       )}
       <p id="delete-description">
-        {error ||
-          (reviewed
-            ? `This removes ${eventCount(reviewed.removed)}, their evidence and ${reviewed.removedRuns} evaluation runs for every account. You cannot undo deletion. Capture continues.`
-            : 'Checking affected events…')}
+        {preview.isError
+          ? 'Could not preview this change. Check the values and retry.'
+          : typeof preview.data === 'string'
+            ? 'Reload the page and sign in again.'
+            : reviewed
+              ? `This removes ${eventCount(reviewed.removed)}, their evidence and ${reviewed.removedRuns} evaluation runs for every account. You cannot undo deletion. Capture continues.`
+              : 'Checking affected events…'}
       </p>
+      {preview.isError && (
+        <button type="button" className="button button-secondary" onClick={() => void preview.refetch()}>
+          Retry preview
+        </button>
+      )}
       {needsCount && (
         <label>
           Type {reviewed.removed} to confirm

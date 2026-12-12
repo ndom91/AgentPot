@@ -2,6 +2,18 @@ import { useIsFetching } from '@tanstack/react-query'
 import { Outlet, useRouterState } from '@tanstack/react-router'
 import { Suspense, useEffect, useState } from 'react'
 
+export function WorkspaceError() {
+  return (
+    <section className="empty-state" role="alert">
+      <h2>Could not load this page</h2>
+      <p>Check your connection and try again.</p>
+      <button className="button button-secondary" type="button" onClick={() => window.location.reload()}>
+        Reload page
+      </button>
+    </section>
+  )
+}
+
 export function useDelayed(active: boolean) {
   const [visible, setVisible] = useState(false)
   useEffect(() => {

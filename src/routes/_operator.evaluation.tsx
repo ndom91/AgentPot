@@ -1,11 +1,12 @@
-import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { queryOptions, useMutation, useSuspenseQuery } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { Comparison } from '../components/Comparison'
 import { formatTime } from '../components/Evidence'
 import { LazyDetails } from '../components/LazyDetails'
 import { reviewSchema, type SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
+import { refreshOperator } from '../lib/operator-cache'
 import { addReview, getEvaluations, runExperiments } from '../server/evaluation'
 
 function evaluationQuery() {
@@ -64,32 +65,21 @@ function Evaluation() {
 }
 
 function Experiment() {
-  const router = useRouter()
-  const [pending, setPending] = useState(false)
-  const [notice, setNotice] = useState('')
-  async function run() {
-    if (pending) return
-    setPending(true)
-    setNotice('')
-    try {
-      const ids = await runExperiments()
-      if (!ids) setNotice('A suite is already running. Try again shortly.')
-      else {
-        await router.options.context.queryClient.invalidateQueries()
-        setNotice(`Saved ${ids.length} runs. Check compatibility in the results below.`)
-      }
-    } catch {
-      setNotice('Could not verify the suite. Check your sign-in and refresh run history.')
-    } finally {
-      setPending(false)
-    }
-  }
+  const suite = useMutation({
+    mutationFn: () => runExperiments(),
+    onSuccess: (ids, _, __, { client }) => (ids ? refreshOperator(client, 'evaluation') : undefined),
+  })
   return (
     <section className="report-section">
       <div>
         <h2>Controlled experiments</h2>
-        <button className="button button-secondary" type="button" disabled={pending} onClick={run}>
-          {pending ? 'Running…' : 'Run local suite'}
+        <button
+          className="button button-secondary"
+          type="button"
+          disabled={suite.isPending}
+          onClick={() => suite.mutate()}
+        >
+          {suite.isPending ? 'Running…' : 'Run local suite'}
         </button>
       </div>
       <div>
@@ -98,15 +88,24 @@ function Experiment() {
           only synthetic test traffic in memory.
         </p>
         <p className="caption">No external model. Only the reports are saved.</p>
-        <p role="status">{notice}</p>
+        <p role="status">
+          {suite.isError && 'Could not verify the suite. Check your sign-in and refresh run history.'}
+          {suite.isSuccess &&
+            (suite.data
+              ? `Saved ${suite.data.length} runs. Check compatibility in the results below.`
+              : 'A suite is already running. Try again shortly.')}
+        </p>
       </div>
     </section>
   )
 }
 
 function ReviewForm({ event }: { event?: number }) {
-  const router = useRouter()
-  const [pending, setPending] = useState(false)
+  const { mutateAsync, isPending: pending } = useMutation({
+    gcTime: 0,
+    mutationFn: (data: ReturnType<typeof reviewSchema.parse>) => addReview({ data }),
+    onSuccess: (id, _, __, { client }) => (id ? refreshOperator(client, 'evaluation') : undefined),
+  })
   const [status, setStatus] = useState('')
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -124,21 +123,17 @@ function ReviewForm({ event }: { event?: number }) {
       setStatus('Complete all labels and enter 1 to 100 numeric event IDs separated by commas.')
       return
     }
-    setPending(true)
     setStatus('')
     try {
-      const id = await addReview({ data: parsed.data })
+      const id = await mutateAsync(parsed.data)
       if (!id) {
         setStatus('Choose retained events from a single configured lure. Unmatched requests cannot be reviewed.')
         return
       }
-      await router.options.context.queryClient.invalidateQueries()
       form.reset()
       setStatus(`Saved run #${id}.`)
     } catch {
       setStatus('Could not verify the review. Reload to check your sign-in and run history.')
-    } finally {
-      setPending(false)
     }
   }
   return (
