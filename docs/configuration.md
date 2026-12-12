@@ -35,7 +35,17 @@ pnpm agentpot reset-password --username demo
 
 Better Auth runs schema migrations on first use. AgentPot stores passwords as Argon2id hashes. Session cookies are `HttpOnly` and `SameSite=Strict`. Selecting **Keep me signed in** extends the session to seven days. Otherwise it ends when you close the browser.
 
-Five failed attempts for a username or ten from one client address pause sign-in for five minutes. These counters reset when the console restarts.
+### Sign-in limits
+
+| Trigger                                     | Result                                                         |
+| ------------------------------------------- | -------------------------------------------------------------- |
+| 10 sign-in attempts from one IP in a minute | Further attempts wait until that minute expires.               |
+| 5 failures for one username in 15 minutes   | Sign-in for that username pauses for 5 minutes across all IPs. |
+| 10 failures from one IP in 15 minutes       | That IP cannot sign in to any account for 1 hour.              |
+
+The login form shows the remaining wait. Blocked requests return `429` with `Retry-After`. They don't extend a ban. Successful sign-in clears the username's failures only. Counters survive restarts in the auth database. These bans affect new sign-ins, not existing sessions or decoy traffic.
+
+Better Auth separately limits its HTTP session and sign-out endpoints to 60 requests per minute per endpoint and IP. For an [HTTPS console](./bare-metal.md), configure the proxy to overwrite `X-Real-IP`. Users behind the same NAT share an IP limit.
 
 ## Troubleshoot a connection
 

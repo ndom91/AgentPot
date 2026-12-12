@@ -104,7 +104,7 @@ function Login() {
               <>
                 <p className="auth-alert-title">Username or password is incorrect.</p>
                 {Number.isFinite(failure.remaining) && (
-                  <p>{plural(failure.remaining, 'more attempt')}, then sign-in pauses for 5 minutes.</p>
+                  <p>{plural(failure.remaining, 'more attempt')} before sign-in pauses.</p>
                 )}
               </>
             )}
@@ -112,8 +112,11 @@ function Login() {
               <>
                 <p className="auth-alert-title">Sign-in is paused.</p>
                 <p>
-                  Too many failed attempts. Try again in{' '}
-                  {plural(Math.max(1, Math.ceil((failure.until - now) / 60_000)), 'minute')}.
+                  Try again in{' '}
+                  {failure.until - now < 60_000
+                    ? plural(Math.max(1, Math.ceil((failure.until - now) / 1000)), 'second')
+                    : plural(Math.ceil((failure.until - now) / 60_000), 'minute')}
+                  .
                 </p>
               </>
             )}

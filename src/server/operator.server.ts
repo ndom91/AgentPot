@@ -2,7 +2,6 @@ import { APIError } from 'better-auth/api'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USERNAME_PATTERN } from '../lib/credentials'
 import { countOperators, getAuth } from './auth'
 import { hashPassword } from './password.ts'
-import { SignInLimiter } from './sign-in-limit'
 import { signupEnabled } from './signup'
 
 export type SignInResult =
@@ -16,8 +15,6 @@ export type AccountResult =
   | { ok: true }
   | { ok: false; error: 'exists' | 'setup-required' | 'disabled' | 'taken' | 'username' | 'password' }
 
-export const limiter = new SignInLimiter()
-
 function rejectedCredentials(error: unknown) {
   return error instanceof APIError && (error.status === 'UNAUTHORIZED' || error.status === 'UNPROCESSABLE_ENTITY')
 }
@@ -30,7 +27,8 @@ export async function signInOperator(input: {
   headers: Headers
 }): Promise<SignInResult> {
   const { username, password, remember, address, headers } = input
-  const before = limiter.check(username, address)
+  const { api, limiter } = await getAuth()
+  const before = limiter.begin(username, address)
   if (before.paused) return { ok: false, error: 'paused', retryAfterMs: before.retryAfterMs }
 
   try {
@@ -39,13 +37,15 @@ export async function signInOperator(input: {
       await hashPassword(password.slice(0, PASSWORD_MAX_LENGTH))
       throw new APIError('UNAUTHORIZED')
     }
-    await (await getAuth()).api.signInUsername({ body: { username, password, rememberMe: remember }, headers })
+    await api.signInUsername({ body: { username, password, rememberMe: remember }, headers })
   } catch (error) {
     if (!rejectedCredentials(error)) throw error
     const after = limiter.fail(username, address)
     return after.paused
       ? { ok: false, error: 'paused', retryAfterMs: after.retryAfterMs }
       : { ok: false, error: 'invalid', remaining: after.remaining }
+  } finally {
+    limiter.finish(username, address)
   }
   limiter.succeed(username)
   return { ok: true }

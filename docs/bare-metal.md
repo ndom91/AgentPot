@@ -2,6 +2,8 @@
 
 Run the production build as an unprivileged user on a dedicated Linux host. The console listens on `127.0.0.1:3000` and the decoy on `[::1]:8081`. The reverse proxy runs on the same host. Only the proxy listens publicly.
 
+**Port 3000 already in use?** Set `PORT=3001` in `.env`, replace `3000` with `3001` in the loopback URLs, SSH tunnel and console upstream below, then restart. Keep the public `BETTER_AUTH_URL` unchanged if HTTPS still uses port 443.
+
 ## 1. Create your account privately
 
 If you already created an operator account, skip to step 2. Otherwise, follow the [local setup](../README.md#quickstart) through secret generation. Set these values in `.env`, keeping your generated `BETTER_AUTH_SECRET`:

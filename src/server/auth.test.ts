@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ResetError, resetPassword } from '../cli/reset-password.ts'
-import { PAUSE_MS } from './sign-in-limit'
+import { IP_BAN_MS, PAUSE_MS } from './sign-in-limit'
 import { signupEnabled } from './signup'
 
 const origin = 'http://localhost:3333'
@@ -75,6 +75,16 @@ describe('operator setup', () => {
     expect((await auth.handler(request('/sign-up/email', body))).status).toBe(404)
     expect((await auth.handler(request('/sign-in/username', { username: 'operator', password }))).status).toBe(404)
   })
+
+  it('rate limits the Better Auth HTTP handler even if the caller changes forwarding headers', async () => {
+    for (let i = 0; i <= 60; i++) {
+      const req = request('/get-session')
+      req.headers.set('x-forwarded-for', `192.0.2.${i}`)
+      req.headers.set('x-real-ip', `192.0.2.${i}`)
+      const res = await auth.handler(req)
+      expect(res.status).toBe(i < 60 ? 200 : 429)
+    }
+  })
 })
 
 describe('sign-up', () => {
@@ -115,7 +125,7 @@ describe('operator sign-in', () => {
   })
 
   it('pauses sign-in after five failures for a username, even with the right password', async () => {
-    operator.limiter.succeed('operator')
+    auth.limiter.succeed('operator')
     const results = []
     for (let i = 0; i < 5; i += 1) results.push(await signIn('operator', 'wrong-password-123', `10.1.0.${i}`))
     expect(results.slice(0, 4).map((result) => !result.ok && result.error === 'invalid' && result.remaining)).toEqual([
@@ -125,13 +135,13 @@ describe('operator sign-in', () => {
     const paused = await signIn('operator', password, '10.1.0.9')
     expect(paused).toMatchObject({ ok: false, error: 'paused' })
     expect(!paused.ok && paused.error === 'paused' && paused.retryAfterMs).toBeLessThanOrEqual(PAUSE_MS)
-    operator.limiter.succeed('operator')
+    auth.limiter.succeed('operator')
   })
 
-  it('pauses an address that tries many usernames', async () => {
+  it('bans sign-in for an hour across usernames but allows other peers', async () => {
     let last: Awaited<ReturnType<typeof signIn>> | undefined
     for (let i = 0; i < 10; i += 1) last = await signIn(`guess${i}`, 'wrong-password-123', '10.2.0.1')
-    expect(last).toMatchObject({ ok: false, error: 'paused' })
+    expect(last).toEqual({ ok: false, error: 'paused', retryAfterMs: IP_BAN_MS })
     expect(await signIn('operator', password, '10.2.0.1')).toMatchObject({ ok: false, error: 'paused' })
     expect(await signIn('operator', password, '10.2.0.2')).toEqual({ ok: true })
   })
@@ -171,7 +181,7 @@ describe('reset-password command', () => {
     await expect(resetPassword({ databasePath, password: newPassword, username: 'operator' })).resolves.toBe('operator')
 
     expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).toBeNull()
-    operator.limiter.succeed('operator')
+    auth.limiter.succeed('operator')
     expect(await signIn('operator', password, '10.3.0.1')).toMatchObject({ ok: false, error: 'invalid' })
     expect(await signIn('operator', newPassword, '10.3.0.1')).toEqual({ ok: true })
   })

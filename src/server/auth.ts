@@ -6,6 +6,7 @@ import { username } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword } from './password.ts'
 import { preparePrivateDatabase } from './private-db.ts'
+import { SignInLimiter } from './sign-in-limit.ts'
 
 export const SESSION_DAYS = 7
 
@@ -22,7 +23,7 @@ function createAuth() {
   const database = new DatabaseSync(path)
   database.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;')
 
-  return betterAuth({
+  const auth = betterAuth({
     secret,
     baseURL: process.env.BETTER_AUTH_URL,
     database,
@@ -33,13 +34,18 @@ function createAuth() {
       password: { hash: hashPassword, verify: verifyPassword },
     },
     session: { expiresIn: SESSION_DAYS * 24 * 60 * 60 },
-    // Secure is added automatically when BETTER_AUTH_URL is https.
-    advanced: { defaultCookieAttributes: { sameSite: 'strict' } },
+    rateLimit: { enabled: true, storage: 'database', window: 60, max: 60 },
+    advanced: {
+      defaultCookieAttributes: { sameSite: 'strict' },
+      ipAddress: { ipAddressHeaders: process.env.BETTER_AUTH_URL?.startsWith('https://') ? ['x-real-ip'] : [] },
+    },
     // Sign-in and account creation go through server functions that add rate limiting and the single-operator
     // check, so the equivalent public endpoints are switched off.
     disabledPaths: ['/sign-in/email', '/sign-up/email', '/sign-in/username'],
     plugins: [username(), tanstackStartCookies()],
   })
+  // Direct auth.api calls skip Better Auth's HTTP rate limiter.
+  return Object.assign(auth, { limiter: new SignInLimiter(database) })
 }
 
 type Auth = ReturnType<typeof createAuth>

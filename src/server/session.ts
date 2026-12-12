@@ -54,12 +54,19 @@ export const signIn = createServerFn({ method: 'POST' })
   })
   .handler(async ({ data }) => {
     await assertSameOrigin()
-    const { getRequestHeaders, getRequestIP } = await import('@tanstack/react-start/server')
+    const { getRequestHeaders, getRequestIP, setResponseHeader, setResponseStatus } = await import(
+      '@tanstack/react-start/server'
+    )
     const { signInOperator } = await import('./operator.server')
     const { clientAddress, consoleOrigin } = await import('./deployment')
     const headers = getRequestHeaders()
     const address = consoleOrigin() ? clientAddress(headers.get('x-real-ip') ?? undefined) : getRequestIP()
-    return signInOperator({ ...data, address: address ?? 'unknown', headers })
+    const result = await signInOperator({ ...data, address: address ?? 'unknown', headers })
+    if (!result.ok && result.error === 'paused') {
+      setResponseStatus(429)
+      setResponseHeader('Retry-After', String(Math.ceil(result.retryAfterMs / 1000)))
+    }
+    return result
   })
 
 export const createAccount = createServerFn({ method: 'POST' })
