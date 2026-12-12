@@ -1,4 +1,4 @@
-import { useRouter } from '@tanstack/react-router'
+import { useHydrated, useRouter } from '@tanstack/react-router'
 import { type FormEvent, useRef, useState } from 'react'
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USERNAME_RULE } from '../lib/credentials'
 import type { AccountMode } from '../server/operator.server'
@@ -35,6 +35,7 @@ const copy = {
 export function AccountForm({ mode }: Props) {
   const text = copy[mode]
   const router = useRouter()
+  const hydrated = useHydrated()
   const confirmRef = useRef<HTMLInputElement>(null)
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -87,7 +88,7 @@ export function AccountForm({ mode }: Props) {
         <h1>{text.title}</h1>
         <p>{text.description}</p>
       </header>
-      <form className="auth-form" onSubmit={submit}>
+      <form className="auth-form" method="post" onSubmit={submit}>
         {error && (
           <div className="auth-alert" role="alert">
             <p className="auth-alert-title">{messages[error]}</p>
@@ -97,6 +98,7 @@ export function AccountForm({ mode }: Props) {
           <label htmlFor="username">Username</label>
           <input
             id="username"
+            disabled={!hydrated}
             name="username"
             className="auth-input"
             autoComplete="username"
@@ -115,6 +117,7 @@ export function AccountForm({ mode }: Props) {
           <label htmlFor="password">Password</label>
           <PasswordInput
             id="password"
+            disabled={!hydrated}
             name="password"
             autoComplete="new-password"
             required
@@ -140,6 +143,7 @@ export function AccountForm({ mode }: Props) {
           <label htmlFor="confirm-password">Confirm password</label>
           <PasswordInput
             id="confirm-password"
+            disabled={!hydrated}
             name="confirm-password"
             inputRef={confirmRef}
             toggle={false}
@@ -158,14 +162,14 @@ export function AccountForm({ mode }: Props) {
             </p>
           )}
         </div>
-        <button className="auth-submit" type="submit" disabled={pending}>
+        <button className="auth-submit" type="submit" disabled={!hydrated || pending}>
           {pending ? 'Signing in…' : 'Create account and sign in'}
         </button>
       </form>
       <footer className="auth-footer">
         <dl className="auth-facts">
           <dt>Stored</dt>
-          <dd>As an Argon2id hash in the local SQLite database. The password never leaves this machine.</dd>
+          <dd>As an Argon2id hash in the console server’s SQLite database.</dd>
           <dt>Lost it?</dt>
           <dd>
             Run <code>pnpm agentpot reset-password</code> on this machine.

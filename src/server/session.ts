@@ -1,14 +1,9 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 
-export type AuthState = {
-  user: { id: string; name: string; username?: string | null } | null
-  hasOperator: boolean
-  signupEnabled: boolean
-}
-
-export const getAuthState = createServerFn({ method: 'GET' }).handler(async (): Promise<AuthState> => {
+export const getAuthState = createServerFn({ method: 'GET' }).handler(async () => {
   const { readAuthState } = await import('./auth-guard.server')
-  return readAuthState()
+  const { user, hasOperator, signupEnabled } = await readAuthState()
+  return { signedIn: !!user, hasOperator, signupEnabled }
 })
 
 export const assertSameOrigin = createServerOnlyFn(async () => {
@@ -17,7 +12,7 @@ export const assertSameOrigin = createServerOnlyFn(async () => {
   const site = getRequestHeader('sec-fetch-site')
   const { consoleOrigin } = await import('./deployment')
   const expected = consoleOrigin() ?? new URL(getRequestUrl()).origin
-  if (origin ? origin !== expected : site !== undefined && site !== 'same-origin') {
+  if (origin !== expected || (site !== undefined && site !== 'same-origin')) {
     throw new Error('Cross-origin request rejected')
   }
 })

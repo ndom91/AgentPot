@@ -1,4 +1,4 @@
-import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useHydrated, useRouter } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { AuthLayout, PasswordInput } from '../components/AuthLayout'
 import { authClient, usePasskeySupport } from '../lib/auth-client'
@@ -12,7 +12,7 @@ export const Route = createFileRoute('/login')({
   validateSearch: (search: Record<string, unknown>): LoginSearch => ({ next: safeNextPath(search.next) }),
   beforeLoad: async ({ search }) => {
     const state = await getAuthState()
-    if (state.user) throw redirect({ href: search.next ?? '/' })
+    if (state.signedIn) throw redirect({ href: search.next ?? '/' })
     if (!state.hasOperator) throw redirect({ to: '/setup' })
     return { signupEnabled: state.signupEnabled }
   },
@@ -30,6 +30,7 @@ function Login() {
   const { next } = Route.useSearch()
   const { signupEnabled } = Route.useRouteContext()
   const router = useRouter()
+  const hydrated = useHydrated()
   const passkeys = usePasskeySupport()
   const [challenge, setChallenge] = useState<'totp' | 'backup' | null>(null)
   const [message, setMessage] = useState('')
@@ -143,7 +144,7 @@ function Login() {
               : 'Enter the six-digit code from your authenticator app.'}
           </p>
         </header>
-        <form className="auth-form" onSubmit={verify}>
+        <form className="auth-form" method="post" onSubmit={verify}>
           {message && (
             <p className="auth-alert" role="alert">
               {message}
@@ -199,7 +200,7 @@ function Login() {
         <h1>Sign in</h1>
         <p>Operator console for this AgentPot instance.</p>
       </header>
-      <form className="auth-form" onSubmit={submit}>
+      <form className="auth-form" method="post" onSubmit={submit}>
         {message && (
           <p className="auth-alert" role="alert">
             {message}
@@ -234,6 +235,7 @@ function Login() {
           <label htmlFor="username">Username</label>
           <input
             id="username"
+            disabled={!hydrated}
             name="username"
             className="auth-input"
             autoComplete="username"
@@ -248,6 +250,7 @@ function Login() {
           <label htmlFor="password">Password</label>
           <PasswordInput
             id="password"
+            disabled={!hydrated}
             name="password"
             inputRef={password}
             autoComplete="current-password"
@@ -267,7 +270,7 @@ function Login() {
             Keep me signed in<span className="auth-wide-only"> on this device</span> for 7 days
           </span>
         </label>
-        <button className="auth-submit" type="submit" disabled={pending || paused}>
+        <button className="auth-submit" type="submit" disabled={!hydrated || pending || paused}>
           {pending ? 'Signing in…' : 'Sign in'}
         </button>
         {passkeys && (

@@ -1,6 +1,15 @@
 import { isNotFound, isRedirect } from '@tanstack/react-router'
 import { createCsrfMiddleware, createMiddleware, createServerOnlyFn, createStart } from '@tanstack/react-start'
 
+const consoleHeaders = createMiddleware({ type: 'request' }).server(async ({ next }) => {
+  const { setResponseHeader } = await import('@tanstack/react-start/server')
+  setResponseHeader('Cache-Control', 'private, no-store')
+  setResponseHeader('Referrer-Policy', 'same-origin')
+  setResponseHeader('X-Content-Type-Options', 'nosniff')
+  setResponseHeader('X-Frame-Options', 'DENY')
+  return next()
+})
+
 // Behind a TLS-terminating proxy, the request URL can use HTTP even though the browser uses HTTPS.
 const matchesOrigin = createServerOnlyFn(async (origin: string, request: Request) => {
   const { consoleOrigin } = await import('./server/deployment')
@@ -25,6 +34,6 @@ const errorIds = createMiddleware({ type: 'function' }).server(async ({ next }) 
 })
 
 export const startInstance = createStart(() => ({
-  requestMiddleware: [csrf],
+  requestMiddleware: [consoleHeaders, csrf],
   functionMiddleware: [errorIds],
 }))

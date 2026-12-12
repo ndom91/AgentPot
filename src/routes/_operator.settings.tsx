@@ -100,7 +100,7 @@ function Authenticator({ enabled }: { enabled: boolean }) {
       </h2>
       <p>Require a six-digit code from your authenticator app after signing in with a password.</p>
       {action ? (
-        <form onSubmit={submit}>
+        <form method="post" onSubmit={submit}>
           {uri ? (
             <>
               <p>Scan this QR code in your authenticator app, then enter the code it shows.</p>
@@ -235,7 +235,7 @@ function Passkeys() {
         </div>
       ))}
       {supported ? (
-        <form onSubmit={update}>
+        <form method="post" onSubmit={update}>
           <label>
             Passkey name
             <input name="name" required maxLength={64} pattern=".*\S.*" placeholder="Work laptop" />
