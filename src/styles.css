@@ -397,6 +397,30 @@ button:disabled {
   padding: 0 16px;
   color: var(--danger);
 }
+.account-menu {
+  min-width: 180px;
+  padding: 4px;
+  background: var(--bg-300);
+  border: 1px solid var(--line-300);
+  border-radius: var(--radius-2);
+  box-shadow: var(--shadow-dialog);
+}
+.account-menu [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control-h);
+  padding: 0 10px;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--fg-200);
+  text-decoration: none;
+}
+.account-menu [data-highlighted] {
+  background: var(--bg-400);
+  color: var(--accent-text);
+  outline: none;
+}
 .app-main {
   display: flex;
   flex-direction: column;

@@ -147,7 +147,12 @@ function Events() {
     function handle(e: KeyboardEvent) {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return
       const target = e.target as HTMLElement
-      if (target.closest('input,select,textarea,[contenteditable],.multi-popup,.multi-trigger')) return
+      if (
+        target.closest(
+          'input,select,textarea,[contenteditable],.multi-popup,.multi-trigger,.account-menu,[aria-haspopup="menu"]',
+        )
+      )
+        return
       if (e.key === 'Enter' && target.closest('button,a,summary')) return
       const focused = target.closest<HTMLTableRowElement>('.request-row')
       const index = focused

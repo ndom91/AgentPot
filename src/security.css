@@ -1,0 +1,58 @@
+.security {
+  width: 100%;
+  min-width: 0;
+  overflow: auto;
+  font: 13px / 1.5 var(--font-sans);
+  color: var(--fg-400);
+  overflow-wrap: anywhere;
+}
+.security section {
+  padding: 20px;
+  border-bottom: 1px solid var(--line-200);
+}
+.security :is(section, form, label, section > div:not(.security-actions)) {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.security :is(h2, h3, strong, code, pre) {
+  font-weight: 500;
+  color: var(--fg-200);
+}
+.security h2 {
+  font-size: 15px;
+}
+.security h2 span {
+  margin-left: 8px;
+  font: 12px var(--font-mono);
+  color: var(--accent-text);
+}
+.security p {
+  max-width: 64ch;
+}
+.security :is(form, label, input) {
+  width: min(100%, 360px);
+  min-width: 0;
+}
+.security label {
+  gap: 4px;
+}
+.security summary {
+  cursor: pointer;
+  color: var(--accent-text);
+}
+.security pre {
+  background: var(--bg-300);
+  padding: 12px 20px;
+  user-select: all;
+}
+.security [role="alert"] {
+  color: var(--danger);
+}
+.security-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

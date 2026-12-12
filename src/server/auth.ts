@@ -1,8 +1,9 @@
 import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { passkey } from '@better-auth/passkey'
 import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
-import { username } from 'better-auth/plugins'
+import { twoFactor, username } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword } from './password.ts'
 import { preparePrivateDatabase } from './private-db.ts'
@@ -33,7 +34,7 @@ function createAuth() {
       maxPasswordLength: PASSWORD_MAX_LENGTH,
       password: { hash: hashPassword, verify: verifyPassword },
     },
-    session: { expiresIn: SESSION_DAYS * 24 * 60 * 60 },
+    session: { expiresIn: SESSION_DAYS * 24 * 60 * 60, freshAge: 10 * 60 },
     rateLimit: { enabled: true, storage: 'database', window: 60, max: 60 },
     advanced: {
       defaultCookieAttributes: { sameSite: 'strict' },
@@ -42,7 +43,15 @@ function createAuth() {
     // Sign-in and account creation go through server functions that add rate limiting and the single-operator
     // check, so the equivalent public endpoints are switched off.
     disabledPaths: ['/sign-in/email', '/sign-up/email', '/sign-in/username'],
-    plugins: [username(), tanstackStartCookies()],
+    plugins: [
+      username(),
+      twoFactor({ issuer: 'AgentPot' }),
+      passkey({
+        rpName: 'AgentPot',
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      }),
+      tanstackStartCookies(),
+    ],
   })
   // Direct auth.api calls skip Better Auth's HTTP rate limiter.
   return Object.assign(auth, { limiter: new SignInLimiter(database) })

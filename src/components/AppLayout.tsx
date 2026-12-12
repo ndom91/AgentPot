@@ -1,6 +1,7 @@
+import { Menu } from '@base-ui/react/menu'
 import { Link, useRouter } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { version } from '../../package.json'
+import { Ellipsis, LogOut, Settings } from 'lucide-react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { authClient } from '../lib/auth-client'
 import type { listenerSnapshot } from '../server/page.server'
 import { Capture, DecoySection, ListenerProvider, MobileStatus } from './SidebarStatus'
@@ -21,7 +22,7 @@ function Brand({ onNavigate, compact }: { onNavigate?: () => void; compact?: boo
     <Link className="sidebar-brand" to="/" search={{}} onClick={onNavigate}>
       <img src="/logo-mark.svg" width="16" height="16" alt="" />
       <span>AgentPot</span>
-      {!compact && <span className="sidebar-version">v{version}</span>}
+      {!compact && <span className="sidebar-version">{import.meta.env.AGENTPOT_COMMIT}</span>}
     </Link>
   )
 }
@@ -33,8 +34,13 @@ function SidebarContent({
   stats,
   policy,
   signOut,
+  container,
   onNavigate,
-}: Omit<Props, 'children'> & { signOut: SignOut; onNavigate?: () => void }) {
+}: Omit<Props, 'children'> & {
+  signOut: SignOut
+  container?: RefObject<HTMLDialogElement | null>
+  onNavigate?: () => void
+}) {
   return (
     <>
       <nav className="sidebar-nav" aria-label="Primary">
@@ -78,9 +84,23 @@ function SidebarContent({
         <span className="sidebar-username" title={username}>
           {username}
         </span>
-        <button className="button button-secondary" type="button" disabled={signOut.pending} onClick={signOut.submit}>
-          {signOut.pending ? 'Signing out…' : 'Sign out'}
-        </button>
+        <Menu.Root modal={false}>
+          <Menu.Trigger className="button button-ghost" aria-label="Account menu" disabled={signOut.pending}>
+            <Ellipsis size={20} aria-hidden="true" />
+          </Menu.Trigger>
+          <Menu.Portal container={container}>
+            <Menu.Positioner side="top" align="end" sideOffset={6} className="z-50">
+              <Menu.Popup className="account-menu">
+                <Menu.LinkItem closeOnClick render={<Link to="/settings" preload={false} onClick={onNavigate} />}>
+                  <Settings size={15} aria-hidden="true" /> Settings
+                </Menu.LinkItem>
+                <Menu.Item onClick={signOut.submit}>
+                  <LogOut size={15} aria-hidden="true" /> Sign out
+                </Menu.Item>
+              </Menu.Popup>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
       </div>
     </>
   )
@@ -192,7 +212,7 @@ export function AppLayout({
                 </svg>
               </button>
             </div>
-            {open && <SidebarContent {...content} onNavigate={() => dialog.current?.close()} />}
+            {open && <SidebarContent {...content} container={dialog} onNavigate={() => dialog.current?.close()} />}
           </div>
         </dialog>
       </div>

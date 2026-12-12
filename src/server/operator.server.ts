@@ -6,6 +6,7 @@ import { signupEnabled } from './signup'
 
 export type SignInResult =
   | { ok: true }
+  | { ok: false; error: 'two-factor' }
   | { ok: false; error: 'invalid'; remaining: number }
   | { ok: false; error: 'paused'; retryAfterMs: number }
 
@@ -37,7 +38,10 @@ export async function signInOperator(input: {
       await hashPassword(password.slice(0, PASSWORD_MAX_LENGTH))
       throw new APIError('UNAUTHORIZED')
     }
-    await api.signInUsername({ body: { username, password, rememberMe: remember }, headers })
+    const result = await api.signInUsername({ body: { username, password, rememberMe: remember }, headers })
+    // This limiter tracks password failures. Better Auth limits the separate code challenge.
+    limiter.succeed(username)
+    if ('twoFactorRedirect' in result && result.twoFactorRedirect) return { ok: false, error: 'two-factor' }
   } catch (error) {
     if (!rejectedCredentials(error)) throw error
     const after = limiter.fail(username, address)
@@ -47,7 +51,6 @@ export async function signInOperator(input: {
   } finally {
     limiter.finish(username, address)
   }
-  limiter.succeed(username)
   return { ok: true }
 }
 

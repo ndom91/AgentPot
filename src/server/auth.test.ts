@@ -1,6 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { symmetricDecrypt } from 'better-auth/crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ResetError, resetPassword } from '../cli/reset-password.ts'
 import { IP_BAN_MS, PAUSE_MS } from './sign-in-limit'
@@ -168,6 +169,50 @@ describe('operator sign-in', () => {
     expect(sessionCookie).toBeDefined()
     expect(sessionCookie).not.toContain('Max-Age')
     expect(remembered.response.token).not.toBe(forgotten.response.token)
+  })
+})
+
+describe('operator authentication methods', () => {
+  it('requires a verified second factor after password sign-in and consumes recovery codes once', async () => {
+    const body = { username: 'analyst', password }
+    const login = await auth.api.signInUsername({ body, returnHeaders: true })
+    const headers = new Headers({ cookie: login.headers.get('set-cookie')?.split(';')[0] ?? '' })
+    const setup = await auth.api.enableTwoFactor({ headers, body: { password } })
+    if (setup.method !== 'totp') throw new Error('Expected TOTP enrollment')
+    const context = await auth.$context
+    const record = await context.adapter.findOne<{ secret: string }>({
+      model: 'twoFactor',
+      where: [{ field: 'userId', value: login.response.user.id }],
+    })
+    if (!record) throw new Error('Expected pending authenticator')
+    const secret = await symmetricDecrypt({ key: context.secret, data: record.secret })
+    const { code } = await auth.api.generateTOTP({ body: { secret } })
+    await auth.api.verifyTOTP({ headers, body: { code } })
+    expect(await signIn('analyst', password, '10.5.0.1')).toEqual({ ok: false, error: 'two-factor' })
+
+    async function challenge() {
+      const result = await auth.api.signInUsername({ body, returnHeaders: true })
+      expect(result.response).toMatchObject({ twoFactorRedirect: true })
+      const cookie = result.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ')
+      const headers = new Headers({ cookie })
+      expect(await auth.api.getSession({ headers })).toBeNull()
+      return headers
+    }
+    const recovery = { code: setup.backupCodes[0] }
+    const session = await auth.api.verifyBackupCode({ headers: await challenge(), body: recovery })
+    expect(session.user.id).toBe(login.response.user.id)
+    await expect(auth.api.verifyBackupCode({ headers: await challenge(), body: recovery })).rejects.toMatchObject({
+      body: { code: 'INVALID_BACKUP_CODE' },
+    })
+  })
+
+  it('binds passkey authentication to the console and requires device verification', async () => {
+    const response = await auth.handler(request('/passkey/generate-authenticate-options'))
+    expect(await response.json()).toMatchObject({ rpId: 'localhost', userVerification: 'required' })
+    expect((await auth.handler(request('/passkey/generate-register-options'))).status).toBe(401)
   })
 })
 

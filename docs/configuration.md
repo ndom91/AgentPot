@@ -35,6 +35,15 @@ pnpm agentpot reset-password --username demo
 
 Better Auth runs schema migrations on first use. AgentPot stores passwords as Argon2id hashes. Session cookies are `HttpOnly` and `SameSite=Strict`. Selecting **Keep me signed in** extends the session to seven days. Otherwise it ends when you close the browser.
 
+### Two-factor authentication and passkeys
+
+Open **⋯ → Settings** next to your username. These settings apply only to your account.
+
+- **Authenticator app:** Select **Set up authenticator**, enter your password, scan the QR code and verify the six-digit code. Save the single-use recovery codes somewhere safe. If you lose your phone, select **Use a recovery code** after entering your password. Replacing the codes invalidates the previous set.
+- **Passkeys:** Sign in on the hostname you plan to use, then name and add a passkey within ten minutes of signing in. **Sign in with a passkey** uses device verification instead of a password and TOTP. You can register more than one device and remove individual passkeys. Use an HTTPS hostname or `localhost` in a supported browser. IP addresses such as `127.0.0.1` support TOTP but not passkeys.
+
+Keep `BETTER_AUTH_SECRET` stable and back it up securely with the auth database. Better Auth uses it to protect authenticator secrets and recovery codes. Resetting a password does not disable two-factor authentication or remove registered passkeys.
+
 ### Sign-in limits
 
 | Trigger                                     | Result                                                         |
@@ -43,9 +52,9 @@ Better Auth runs schema migrations on first use. AgentPot stores passwords as Ar
 | 5 failures for one username in 15 minutes   | Sign-in for that username pauses for 5 minutes across all IPs. |
 | 10 failures from one IP in 15 minutes       | That IP cannot sign in to any account for 1 hour.              |
 
-The login form shows the remaining wait. Blocked requests return `429` with `Retry-After`. They don't extend a ban. Successful sign-in clears the username's failures only. Counters survive restarts in the auth database. These bans affect new sign-ins, not existing sessions or decoy traffic.
+The login form shows the remaining wait. Blocked requests return `429` with `Retry-After`. They don't extend a ban. A correct password clears the username's failures only. Counters survive restarts in the auth database. These limits apply to password sign-ins, not existing sessions or decoy traffic.
 
-Better Auth separately limits its HTTP session and sign-out endpoints to 60 requests per minute per endpoint and IP. For an [HTTPS console](./bare-metal.md), configure the proxy to overwrite `X-Real-IP`. Users behind the same NAT share an IP limit.
+Better Auth separately rate-limits its HTTP endpoints, including code verification and passkey requests. For an [HTTPS console](./bare-metal.md), configure the proxy to overwrite `X-Real-IP`. Users behind the same NAT share an IP limit.
 
 ## Troubleshoot a connection
 

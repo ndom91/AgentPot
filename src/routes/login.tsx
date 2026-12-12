@@ -1,6 +1,7 @@
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { AuthLayout, PasswordInput } from '../components/AuthLayout'
+import { authClient, usePasskeySupport } from '../lib/auth-client'
 import { PASSWORD_MAX_LENGTH } from '../lib/credentials'
 import { safeNextPath } from '../lib/next-path'
 import { getAuthState, signIn } from '../server/session'
@@ -29,6 +30,9 @@ function Login() {
   const { next } = Route.useSearch()
   const { signupEnabled } = Route.useRouteContext()
   const router = useRouter()
+  const passkeys = usePasskeySupport()
+  const [challenge, setChallenge] = useState<'totp' | 'backup' | null>(null)
+  const [message, setMessage] = useState('')
   const password = useRef<HTMLInputElement>(null)
   const [passwordValue, setPasswordValue] = useState('')
   const [failure, setFailure] = useState<Failure | null>(null)
@@ -53,9 +57,48 @@ function Login() {
     if (attempt > 0) password.current?.focus()
   }, [attempt])
 
+  async function complete() {
+    router.options.context.queryClient.clear()
+    await router.invalidate()
+    router.history.push(next ?? '/')
+  }
+
+  async function verify(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault()
+    if (pending) return
+    const code = event ? String(new FormData(event.currentTarget).get('code')).trim() : ''
+    setPending(true)
+    setMessage('')
+    setFailure(null)
+    try {
+      const result =
+        challenge === 'totp'
+          ? await authClient.twoFactor.verifyTotp({ code })
+          : challenge === 'backup'
+            ? await authClient.twoFactor.verifyBackupCode({ code })
+            : await authClient.signIn.passkey()
+      if (result.error || !result.data) {
+        setMessage(
+          result.error?.status === 429
+            ? 'Too many attempts. Wait and try again.'
+            : challenge
+              ? 'Code invalid or expired. Try again or restart sign-in.'
+              : 'Passkey sign-in was cancelled or failed. Try again or use your password.',
+        )
+        return
+      }
+      await complete()
+    } catch {
+      setMessage('Could not sign in. Please try again.')
+    } finally {
+      setPending(false)
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (paused) return
+    if (paused || pending) return
+    setMessage('')
     const form = new FormData(event.currentTarget)
     setPending(true)
     try {
@@ -66,13 +109,13 @@ function Login() {
           remember: form.get('remember') === 'on',
         },
       })
-      if (result.ok) {
-        router.options.context.queryClient.clear()
-        await router.invalidate()
-        router.history.push(next ?? '/')
+      if (result.ok) return await complete()
+      setPasswordValue('')
+      if (result.error === 'two-factor') {
+        setFailure(null)
+        setChallenge('totp')
         return
       }
-      setPasswordValue('')
       setNow(Date.now())
       setFailure(
         result.error === 'paused'
@@ -88,6 +131,67 @@ function Login() {
   }
 
   const invalid = failure?.kind === 'invalid'
+  if (challenge) {
+    const backup = challenge === 'backup'
+    return (
+      <AuthLayout top={0.22} label="Two-factor authentication">
+        <header className="auth-heading">
+          <h1>Two-factor authentication</h1>
+          <p>
+            {backup
+              ? 'Enter one of your unused recovery codes.'
+              : 'Enter the six-digit code from your authenticator app.'}
+          </p>
+        </header>
+        <form className="auth-form" onSubmit={verify}>
+          {message && (
+            <p className="auth-alert" role="alert">
+              {message}
+            </p>
+          )}
+          <div className="auth-field-row">
+            <label htmlFor="code">{backup ? 'Recovery code' : 'Authenticator code'}</label>
+            <input
+              key={challenge}
+              className="auth-input"
+              id="code"
+              name="code"
+              required
+              autoComplete="one-time-code"
+              inputMode={backup ? 'text' : 'numeric'}
+              pattern={backup ? undefined : '[0-9]{6}'}
+              maxLength={backup ? 64 : 6}
+            />
+          </div>
+          <button type="submit" className="auth-submit" disabled={pending}>
+            {pending ? 'Verifying…' : 'Verify'}
+          </button>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={pending}
+            onClick={() => {
+              setMessage('')
+              setChallenge(backup ? 'totp' : 'backup')
+            }}
+          >
+            {backup ? 'Use authenticator app' : 'Use a recovery code'}
+          </button>
+          <button
+            type="button"
+            className="button button-ghost"
+            disabled={pending}
+            onClick={() => {
+              setMessage('')
+              setChallenge(null)
+            }}
+          >
+            Back to sign in
+          </button>
+        </form>
+      </AuthLayout>
+    )
+  }
 
   return (
     <AuthLayout top={0.22} label="Sign in">
@@ -96,6 +200,11 @@ function Login() {
         <p>Operator console for this AgentPot instance.</p>
       </header>
       <form className="auth-form" onSubmit={submit}>
+        {message && (
+          <p className="auth-alert" role="alert">
+            {message}
+          </p>
+        )}
         {failure && (
           <div className="auth-alert" role="alert">
             {failure.kind === 'invalid' && (
@@ -161,6 +270,16 @@ function Login() {
         <button className="auth-submit" type="submit" disabled={pending || paused}>
           {pending ? 'Signing in…' : 'Sign in'}
         </button>
+        {passkeys && (
+          <button
+            className="button button-secondary"
+            type="button"
+            disabled={pending || paused}
+            onClick={() => void verify()}
+          >
+            Sign in with a passkey
+          </button>
+        )}
       </form>
       {signupEnabled && (
         <p className="auth-alt">
