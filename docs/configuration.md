@@ -1,0 +1,65 @@
+# Configuration and accounts
+
+[Back to AgentPot](../README.md) · [Quickstart](../README.md#quickstart)
+
+The launcher reads `.env` in the repository root. Start with [`.env.example`](../.env.example), keep it private, and restart AgentPot after changing environment variables. Edits in the **Lures** and **Retention** screens take effect without a restart.
+
+## Settings
+
+| Variable              | Default                                | Purpose                                                                               |
+| --------------------- | -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`  | Required                               | Random secret of at least 32 characters. Generate one with `openssl rand -base64 32`. |
+| `BETTER_AUTH_URL`     | `http://127.0.0.1:5173` in the example | Match the console URL, including its port.                                            |
+| `AGENTPOT_SIGNUP`     | `on`                                   | Set to `off` to close `/signup`. First-run setup still works.                         |
+| `AGENTPOT_CAPTURE`    | `content`                              | Set to `metadata` to omit message and tool content from new captures.                 |
+| `AGENTPOT_LURES`      | `agent,openai,mcp`                     | Initial SQLite import only. See [Lure defaults](./lures.md#first-run-defaults).       |
+| `AGENTPOT_DB`         | `data/events.sqlite`                   | Captures, conversations, evaluations, lure configuration and custom personas.         |
+| `AGENTPOT_AUTH_DB`    | `data/auth.sqlite`                     | Operator accounts and sign-in sessions.                                               |
+| `AGENTPOT_DECOY_PORT` | `8081`                                 | Port shared by the decoys.                                                            |
+| `PORT`                | `3000`                                 | Console port for `pnpm start`. Development uses `5173`.                               |
+
+## Accounts and password recovery
+
+The first operator creates an account at `/setup`. After that, `/setup` closes and signed-out visitors go to `/login`. **Every account can read and delete shared captures.** For a private instance, set `AGENTPOT_SIGNUP=off` before starting. This does not disable existing accounts.
+
+To reset a password, run the following on the machine hosting AgentPot. The command prompts for a new password and signs that account out of all sessions.
+
+```sh
+pnpm agentpot reset-password
+
+# If there are multiple accounts, specify the username:
+pnpm agentpot reset-password --username demo
+```
+
+Better Auth runs schema migrations on first use. AgentPot stores passwords as Argon2id hashes. Session cookies are `HttpOnly` and `SameSite=Strict`. Selecting **Keep me signed in** extends the session to seven days. Otherwise it ends when you close the browser.
+
+Five failed attempts for a username or ten from one client address pause sign-in for five minutes. These counters reset when the console restarts.
+
+## Troubleshoot a connection
+
+| Symptom                                  | What to check                                                                                                                         |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Console login fails after changing ports | `BETTER_AUTH_URL` must match the browser URL exactly. Restart after editing `.env`.                                                   |
+| **Heartbeat late**                       | The sidebar checks every 5 seconds. The last heartbeat is more than 15 seconds old. Check the decoy process and its terminal output.  |
+| **Not listening** or connection refused  | Check that IPv6 loopback is available and the decoy port is free. Restart AgentPot. If you changed the port, update your clients too. |
+| A request returns `404`                  | Check the method, path and enabled state in **Lures**. Editing `AGENTPOT_LURES` after setup has no effect.                            |
+
+## How the processes share data
+
+- **Hosts:** Keep the console on `127.0.0.1` and the decoys on `[::1]`. Browser cookies are scoped by host, not port.
+- **Processes:** The launcher passes only decoy settings to the child process. The console stays open if the decoy exits.
+- **Storage:** Both processes run as the same OS user and share the events database. Use a private data directory. At startup, AgentPot restricts database files and existing SQLite sidecars to their owner.
+
+## Development and local builds
+
+Use Node.js 26 and pnpm 12. Run commands from the repository root.
+
+```sh
+pnpm dev         # Start the console and decoys
+pnpm check       # Lint and check formatting with Biome
+pnpm typecheck   # Check TypeScript
+pnpm test        # Run Vitest
+pnpm build       # Build the console into dist/
+```
+
+To run the built console, stop the development server, set `BETTER_AUTH_URL=http://127.0.0.1:3000` in `.env` (adjust for a custom `PORT`), then run `pnpm start`. The decoys use the same port as in development.

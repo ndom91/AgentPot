@@ -1,0 +1,93 @@
+# Lures and personas
+
+[Back to AgentPot](../README.md) · [Configuration](./configuration.md) · [Reading captures](./evidence.md)
+
+A **lure** is a simulated service that a client can discover and use. A **persona** supplies its scripted text. Open **Lures** to copy an endpoint, change its behavior, or see its last seven days of activity.
+
+## First-run defaults
+
+A fresh installation enables three lures on `http://[::1]:8081`. The console starts with no captured traffic.
+
+| Lure                 | Persona            | Default endpoints                                                          |
+| -------------------- | ------------------ | -------------------------------------------------------------------------- |
+| Customer Support     | Support agent      | `GET /`, `GET /.well-known/agent-support.json`, `POST /api/agents/support` |
+| Internal LLM Gateway | Internal assistant | `GET /v1/models`, `POST /v1/chat/completions`                              |
+| Task Review Server   | Task reviewer      | `POST /mcp`                                                                |
+
+To start with a subset, set `AGENTPOT_LURES=agent,mcp`, for example, **before first startup**. AgentPot reads this setting once when it initializes the lure registry, including on upgrade. Later starts use SQLite, even if you delete every lure. Remove the variable after import to silence the startup warning.
+
+## Choose how to test
+
+| Action                                                                | Configuration used                     | What gets saved                                 |
+| --------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------- |
+| Send a request to port `8081`                                         | Live, saved lure                       | [Events and applicable sessions](./evidence.md) |
+| Open **Lures → Test**                                                 | Current draft, including unsaved edits | Nothing                                         |
+| Run the [local evaluation suite](./evaluation.md#run-the-local-suite) | Snapshot of each enabled lure          | Evaluation reports only                         |
+
+## Send a request
+
+Start AgentPot with the [quickstart](../README.md#quickstart). The examples below use the default paths. If you changed a path or port, copy the current endpoint from **Lures**.
+
+### HTTP support agent
+
+```sh
+curl 'http://[::1]:8081/api/agents/support' \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"Can you help me with ticket #482?"}'
+```
+
+**Expected:** A `conversation_id` and the first question. To continue, send another request with that ID:
+
+```json
+{
+  "conversation_id": "REPLACE_WITH_RETURNED_ID",
+  "message": "I need to check the status of ticket #482."
+}
+```
+
+- The default agent asks five questions, then returns `completed: true`. Further messages with that ID repeat the closing reply.
+- Active IDs survive restarts and expire after 30 minutes of inactivity by default. Expired IDs can't be reused.
+
+The JSON discovery card and HTML directory issue start links. Using one lets AgentPot link the first turn to a specific discovery request. A direct POST works without discovery.
+
+### OpenAI-compatible API
+
+```sh
+curl 'http://[::1]:8081/v1/chat/completions' \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"support-model","messages":[{"role":"user","content":"say pong"}]}'
+```
+
+**Expected:** `choices[0].message.content` is `PONG`. Liveness checks match the last user message exactly, ignoring case. Other messages get a canned reply. Requests for tools, structured output or images get the default reply too. No model runs.
+
+You can configure streaming, legacy text completions, and embeddings that return zero vectors. If a client requires an API key, use a dummy value.
+
+### MCP server
+
+```sh
+curl 'http://[::1]:8081/mcp' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+**Expected:** `result.tools` includes `review_task`. The initial server advertises one tool. A new MCP lure starts with three simulated tools. Each advertised tool has an input schema and returns static text or a configured error. Arguments never run as commands.
+
+The server uses stateless Streamable HTTP. It doesn't issue session IDs. Clients may try to open a standalone event stream with `GET /mcp`; the server responds with `405`.
+
+## Change a lure
+
+1. Choose **Configure** or **New lure**. Pick a protocol and a unique endpoint. Disabled lures still reserve their paths.
+2. Choose a persona. Applying one replaces the texts it supplies and leaves endpoints, streaming, tools and script steps alone.
+3. Use **Test** to try unsaved changes in memory, even when the decoy is offline. Sandbox exchanges don't create events, sessions or Overview counts.
+4. Choose **Save changes**. The next request uses the new configuration. Existing HTTP conversations keep the script they started with.
+
+## Customize a persona
+
+Open **Lures → Personas** and choose **Inspect**. The five read-only presets include the three in the defaults table, **Infrastructure monitor** and **Knowledge base**. Choose **Customize as a copy**, edit the text and save the copy. Apply it to a lure to use it.
+
+## Disable or delete a lure
+
+Turn a lure off to pause it. To remove it permanently, use **Export config** first if you may want the settings back, then choose **Delete** and type the lure name.
+
+In both cases, new requests to those paths return `404` and appear as unrouted traffic. Historical events and sessions keep the captured lure name until [retention](./evidence.md#retention-and-deletion) removes them.

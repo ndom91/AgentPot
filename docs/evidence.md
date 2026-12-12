@@ -1,0 +1,62 @@
+# Events, sessions and retention
+
+[Back to AgentPot](../README.md) · [Lures](./lures.md) · [Evaluation](./evaluation.md)
+
+## Follow a request
+
+1. Send a [sample request](./lures.md#send-a-request) to a live lure. **Test** mode doesn't record traffic.
+2. In **Events**, select the request and expand **Underlying events**.
+3. For a conversation, choose **View full session** to read the retained turns.
+
+**Why are there two events for one request?** A support agent turn normally creates an HTTP record and a message record with the decoy's reply. Events groups records by request ID. Records without an ID stand alone.
+
+## Find a session
+
+**Sessions** groups HTTP turns by conversation ID and MCP requests by the session ID the client supplied to that lure. A reported ID doesn't verify a visitor's identity.
+
+- Search by part of an ID or peer address. If several peers used the same ID, matching any one brings up the whole retained conversation. Use `[` and `]` to move through filtered sessions.
+- Highlighted patterns in HTTP transcripts are unverified claims. Nearby requests from the same address are context only. A discovery link appears only when the client used a start URL issued by the decoy.
+- Session counts and activity times reflect only retained messages. Deleting the last retained message also removes the session state. Older captures without state show as **Unknown**.
+
+## What gets stored
+
+By default, AgentPot writes visitor messages, selected model prompts, MCP tool arguments and synthetic replies to local SQLite. Set `AGENTPOT_CAPTURE=metadata` in [`.env`](./configuration.md#settings) and restart to omit content from new captures. Earlier captures stay intact.
+
+| Data                         | Handling in both capture modes                                                                                                                                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Selected metadata            | Retains accept, language and encoding preferences, user agent, content and transport headers, cache directives, browser hints, fetch metadata and MCP protocol or session IDs. Values are limited to 256 characters. |
+| Other headers                | Discards authorization, cookies, forwarding headers and custom API keys.                                                                                                                                             |
+| URLs                         | Discards query strings and unrecognized paths.                                                                                                                                                                       |
+| Credential-named JSON fields | Redacts values before storage.                                                                                                                                                                                       |
+
+**Free text is never scanned for secrets or personal information.** A password pasted into a message can still end up in a content capture. Even metadata can contain sensitive visitor-supplied values. Redaction changes apply only to new captures.
+
+## Interpret the evidence
+
+- The peer address comes from the connection. AgentPot ignores forwarded headers.
+- AgentPot records a request when the response finishes or the connection closes. A finished response means the operating system accepted it, not that the client received it. Parser errors that never reach the request handler don't appear in Events.
+- The decoy accepts 120 requests per source per minute. It records only the first `429` rejection per source per window. Later retries and requests rejected because the source table is full do not add events.
+- Body sizes measure payload bytes. A size may be missing if the body wasn't fully read or the response didn't finish. Unknown historical measurements stay null.
+- AgentPot marks truncation at 4,096 characters per string and 8,192 characters per serialized evidence record. New captures identify the visitor field and distinguish stored bytes, bytes dropped from long strings and bytes cut from the serialized JSON.
+
+## Export captures
+
+JSON and JSONL downloads cover the whole filtered result, not just the first 50 requests. Include raw events to download captured content, including truncation markers. You can also download individual sessions. Treat exports as sensitive.
+
+Downloads exclude new arrivals. Rows deleted while a download streams may be missing. Each console process allows two active downloads. If both slots are busy, retry after five seconds.
+
+## Retention and deletion
+
+The defaults are **7 days, 10,000 events and 512 MiB of stored evidence**. Change them in **Retention**. The first limit reached wins. Cleanup runs at startup, hourly and on every insert.
+
+Each request and interaction counts separately. An HTTP turn needs two rows. If you previously set a limit of one event, raise it to allow follow-ups. Other traffic can still evict an active conversation at low limits.
+
+The byte limit counts UTF-8 evidence after redaction and truncation, plus stored request metadata even in metadata-only mode. On upgrade, existing metadata counts at the next cleanup. The cap excludes SQLite overhead, indexes, evaluation reports and logs.
+
+### Delete captures
+
+1. Open **Retention → Delete now**. Choose all events or events before a date (midnight UTC).
+2. Check the preview. Deletion affects every account and can remove [linked evaluations](./evaluation.md#compare-results).
+3. Confirm the deletion. Above 100 events, type the count. If the event set changes, review the updated count and confirm again. Capture continues after deletion.
+
+Retention shows the latest 20 purges, the database size and its write-ahead log size. Deleting rows may leave the SQLite file the same size. SQLite secure deletion overwrites deleted content in database pages, but older copies may remain in the write-ahead log, filesystem snapshots, backups and exports.
