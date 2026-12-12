@@ -1,6 +1,8 @@
 import { QueryClient } from '@tanstack/react-query'
 import { createRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
+import { ConsoleError } from './components/ConsoleError'
+import { NotFound } from './components/NotFound'
 import { routeTree } from './routeTree.gen'
 
 export function getRouter() {
@@ -12,6 +14,9 @@ export function getRouter() {
     context: { queryClient },
     scrollRestoration: true,
     defaultPreload: 'intent',
+    // Server render shows a failing route's own error component in place, so every route needs one.
+    defaultErrorComponent: ConsoleError,
+    defaultNotFoundComponent: NotFound,
   })
   setupRouterSsrQueryIntegration({ router, queryClient })
   return router

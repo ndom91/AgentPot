@@ -3,12 +3,12 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
   type Ref,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react'
 import { type FieldCell, type GridRect, layoutField, PITCH } from '../lib/field'
+import { GridField } from './GridField'
 
 export type PublicInfo = { listener: string | null; loopback: boolean; version: string }
 
@@ -64,7 +64,9 @@ function measureField(page: HTMLElement, card: HTMLElement, body: HTMLElement): 
     cols: FORM_COLS,
     rows: Math.round(card.offsetHeight / PITCH),
   }
-  const panels: GridRect[] = [{ col: 1, row: 1, cols: 5, rows: 1 }, form]
+  // The card keeps one clear cell around it (see .auth-card's box-shadow), so nothing is drawn there.
+  const clear: GridRect = { col: form.col - 1, row: form.row - 1, cols: form.cols + 2, rows: form.rows + 2 }
+  const panels: GridRect[] = [{ col: 1, row: 1, cols: 5, rows: 1 }, clear]
   if (window.matchMedia(DECOR_QUERY).matches) {
     panels.push({ col: 1, row: rows - 5, cols: Math.min(12, form.col - 1), rows: 4 })
     panels.push({ col: cols - 5, row: rows - 2, cols: 4, rows: 1 })
@@ -72,15 +74,14 @@ function measureField(page: HTMLElement, card: HTMLElement, body: HTMLElement): 
   return layoutField({
     cols,
     rows,
-    lit: { col: form.col - 1, row: form.row + 2 },
-    trailLength: form.col - 1,
+    lit: { col: form.col - 2, row: form.row + 2 },
+    trailLength: form.col - 2,
     visitorCount: 7,
     panels,
   })
 }
 
 export function AuthLayout({ children, info, top, label }: Props) {
-  const patternId = `auth-grid${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const page = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -104,24 +105,7 @@ export function AuthLayout({ children, info, top, label }: Props) {
 
   return (
     <div className="auth-page" ref={page} style={{ '--form-top': `${top * 100}vh` } as CSSProperties}>
-      <svg className="auth-field" aria-hidden="true" focusable="false">
-        <defs>
-          <pattern id={patternId} width={PITCH} height={PITCH} patternUnits="userSpaceOnUse">
-            <rect x="5" y="5" width="30" height="30" fill="#141619" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill={`url(#${patternId})`} />
-        {cells.map((cell) => (
-          <rect
-            key={`${cell.col}:${cell.row}`}
-            x={cell.col * PITCH + 5}
-            y={cell.row * PITCH + 5}
-            width="30"
-            height="30"
-            fill={cell.fill}
-          />
-        ))}
-      </svg>
+      <GridField className="auth-field" cells={cells} />
       <div className="auth-panel auth-brand">
         <img src="/logo-mark.svg" width="20" height="20" alt="" />
         <span>AgentPot</span>

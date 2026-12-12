@@ -1452,6 +1452,8 @@ input {
   position: relative;
   box-sizing: border-box;
   width: 400px;
+  /* One clear grid cell around the card. Its edges sit on grid lines, so this covers whole cells. */
+  box-shadow: 0 0 0 var(--pitch) var(--bg-000);
   margin-left: max(var(--pitch), round(nearest, 50% - 200px, var(--pitch)));
   padding: 32px;
   border: 1px solid var(--line-200);
@@ -1650,6 +1652,7 @@ input {
     flex: 1;
     width: auto;
     margin: 0;
+    box-shadow: none;
     padding: 24px 20px;
     border-width: 1px 0 0;
   }

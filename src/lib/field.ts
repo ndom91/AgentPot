@@ -7,6 +7,7 @@ const TRAIL_FROM = [0x1e, 0x20, 0x24]
 const TRAIL_TO = [0x4a, 0x4d, 0x53]
 export const LIT = '#ffd23f'
 export const VISITOR = '#25282c'
+export const DIGIT = '#4a4d53'
 
 function mix(t: number) {
   return `#${TRAIL_FROM.map((from, i) =>
@@ -44,6 +45,8 @@ export function layoutField(options: {
   visitorCount: number
   visitorRows?: number
   panels: GridRect[]
+  /** Leave the lit cell empty, e.g. when something else is drawn in its place. */
+  hideLit?: boolean
 }): FieldCell[] {
   const { cols, rows, lit, trailLength, visitorCount, panels } = options
   const visitorRows = Math.min(rows, options.visitorRows ?? rows)
@@ -58,7 +61,7 @@ export function layoutField(options: {
     const t = length === 1 ? 1 : (length - distance) / (length - 1)
     if (free(col, row)) cells.push({ col, row, fill: mix(t) })
   }
-  if (free(lit.col, lit.row)) cells.push({ col: lit.col, row: lit.row, fill: LIT })
+  if (!options.hideLit && free(lit.col, lit.row)) cells.push({ col: lit.col, row: lit.row, fill: LIT })
 
   const taken = (col: number, row: number) =>
     cells.some((cell) => Math.abs(cell.col - col) + Math.abs(cell.row - row) < 2)
@@ -73,4 +76,25 @@ export function layoutField(options: {
     visitors.push({ col, row, fill: VISITOR })
   }
   return [...visitors, ...cells]
+}
+
+// 3 × 5 pixel glyphs, one string per row, "1" = lit cell.
+const GLYPHS: Record<string, string[]> = {
+  '0': ['111', '101', '101', '101', '111'],
+  '4': ['101', '101', '111', '001', '001'],
+}
+
+/** Draws `text` in the 3 × 5 cell font, one empty column between glyphs, starting at `col`/`row`. */
+export function pixelText(text: string, col: number, row: number, fill = DIGIT): FieldCell[] {
+  const cells: FieldCell[] = []
+  Array.from(text).forEach((char, index) => {
+    const glyph = GLYPHS[char]
+    if (!glyph) throw new Error(`No pixel glyph for "${char}"`)
+    glyph.forEach((line, y) => {
+      Array.from(line).forEach((bit, x) => {
+        if (bit === '1') cells.push({ col: col + index * 4 + x, row: row + y, fill })
+      })
+    })
+  })
+  return cells
 }
