@@ -1,0 +1,129 @@
+import { statSync } from 'node:fs'
+import type { DatabaseSync } from 'node:sqlite'
+
+export type Limits = { days: number; maxEvents: number; maxMiB: number }
+export type Change = { kind: 'limits'; limits: Limits } | { kind: 'before'; date: string } | { kind: 'all' }
+export type Review = { count: number; lastIssuedId: number; revision: number; removed: number }
+export class EventsChangedError extends Error {}
+
+const MiB = 1024 * 1024
+
+export function migrateRetention(db: DatabaseSync) {
+  if (db.prepare('SELECT 1 FROM event_schema_migrations WHERE version=3').get()) return
+  db.exec(`
+    CREATE TABLE retention (
+      singleton INTEGER PRIMARY KEY CHECK(singleton=1), days INTEGER, maxEvents INTEGER, maxMiB INTEGER,
+      revision INTEGER, evidenceBytes INTEGER, checked TEXT
+    );
+    INSERT INTO retention SELECT 1, 7, 10000, 512, 0,
+      coalesce(sum(length(CAST(evidence AS BLOB))),0), NULL FROM events;
+    CREATE TRIGGER evidence_added AFTER INSERT ON events WHEN NEW.evidence IS NOT NULL BEGIN
+      UPDATE retention SET evidenceBytes=evidenceBytes+length(CAST(NEW.evidence AS BLOB));
+    END;
+    CREATE TRIGGER evidence_removed AFTER DELETE ON events WHEN OLD.evidence IS NOT NULL BEGIN
+      UPDATE retention SET evidenceBytes=evidenceBytes-length(CAST(OLD.evidence AS BLOB));
+    END;
+    CREATE TABLE purges (id INTEGER PRIMARY KEY, timestamp TEXT, reason TEXT, removed INTEGER);
+    INSERT INTO event_schema_migrations VALUES (3);
+  `)
+}
+
+export function readLimits(db: DatabaseSync) {
+  return db.prepare('SELECT days, maxEvents, maxMiB FROM retention').get() as Limits
+}
+
+export function storageReport(db: DatabaseSync) {
+  const path = db.location()
+  const size = (suffix: string) => (path ? (statSync(path + suffix, { throwIfNoEntry: false })?.size ?? 0) : null)
+  const usage = db.prepare('SELECT checked, evidenceBytes FROM retention').get() as {
+    checked: string | null
+    evidenceBytes: number
+  }
+  const history = db.prepare('SELECT * FROM purges ORDER BY id DESC LIMIT 20').all() as {
+    id: number
+    timestamp: string
+    reason: string
+    removed: number
+  }[]
+  return { ...usage, databaseBytes: size(''), walBytes: size('-wal'), history }
+}
+
+export function snapshot(db: DatabaseSync) {
+  return db
+    .prepare(`SELECT count(*) AS count,
+    coalesce((SELECT seq FROM sqlite_sequence WHERE name='events'),0) AS lastIssuedId,
+    (SELECT revision FROM retention) AS revision FROM events`)
+    .get() as Omit<Review, 'removed'>
+}
+
+function logPurge(db: DatabaseSync, reason: string, removed: number) {
+  if (!removed) return
+  db.prepare('INSERT INTO purges(timestamp,reason,removed) VALUES (?,?,?)').run(
+    new Date().toISOString(),
+    reason,
+    removed,
+  )
+  db.exec('DELETE FROM purges WHERE id <= (SELECT max(id)-100 FROM purges)')
+}
+
+export function enforceLimits(db: DatabaseSync, reason = 'Automatic') {
+  const { days, maxEvents, maxMiB } = readLimits(db)
+  const cutoff = new Date(Date.now() - days * 86400000).toISOString()
+  let removed = Number(db.prepare('DELETE FROM events WHERE timestamp < ?').run(cutoff).changes)
+  removed += Number(
+    db
+      .prepare('DELETE FROM events WHERE id <= (SELECT id FROM events ORDER BY id DESC LIMIT 1 OFFSET ?)')
+      .run(maxEvents).changes,
+  )
+  const bytes = Number(db.prepare('SELECT evidenceBytes FROM retention').get()?.evidenceBytes)
+  if (bytes > maxMiB * MiB) {
+    removed += Number(
+      db
+        .prepare(`DELETE FROM events WHERE id <= (
+      SELECT id FROM (SELECT id, sum(length(CAST(evidence AS BLOB))) OVER (ORDER BY id) AS freed
+        FROM events WHERE evidence IS NOT NULL) WHERE freed >= ? ORDER BY id LIMIT 1
+    )`)
+        .run(bytes - maxMiB * MiB).changes,
+    )
+  }
+  db.prepare('UPDATE retention SET checked=?').run(new Date().toISOString())
+  logPurge(db, reason, removed)
+  return removed
+}
+
+function apply(db: DatabaseSync, change: Change) {
+  if (change.kind === 'limits') {
+    const { days, maxEvents, maxMiB } = change.limits
+    db.prepare('UPDATE retention SET days=?,maxEvents=?,maxMiB=?,revision=revision+1').run(days, maxEvents, maxMiB)
+    return enforceLimits(db, 'Limits changed')
+  }
+  const removed = Number(
+    change.kind === 'before'
+      ? db.prepare('DELETE FROM events WHERE timestamp < ?').run(`${change.date}T00:00:00.000Z`).changes
+      : db.prepare('DELETE FROM events').run().changes,
+  )
+  logPurge(db, change.kind === 'all' ? 'Delete everything' : `Before ${change.date} UTC`, removed)
+  return removed
+}
+
+// Preview and commit use the same SQLite operations. A preview never commits.
+export function reviewChange(db: DatabaseSync, change: Change, expected?: Review) {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const current = snapshot(db)
+    if (
+      expected &&
+      (expected.count !== current.count ||
+        expected.lastIssuedId !== current.lastIssuedId ||
+        expected.revision !== current.revision)
+    )
+      throw new EventsChangedError('Events changed; review again')
+    const removed = apply(db, change)
+    if (expected && removed !== expected.removed) throw new EventsChangedError('Events changed; review again')
+    db.exec(expected ? 'COMMIT' : 'ROLLBACK')
+    return { ...current, removed }
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}

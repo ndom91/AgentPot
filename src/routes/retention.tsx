@@ -1,8 +1,9 @@
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AppLayout } from '../components/AppLayout'
-import type { DeletionSnapshot } from '../server/events.mjs'
-import { deleteEverything, getRetention } from '../server/retention'
+import { formatTime } from '../components/Evidence'
+import { getRetention, updateRetention } from '../server/retention'
+import type { Change, Review } from '../server/retention-store'
 
 export const Route = createFileRoute('/retention')({
   head: () => ({ meta: [{ title: 'Retention · AgentPot' }] }),
@@ -24,7 +25,13 @@ function eventCount(count: number) {
 }
 
 function Retention() {
-  const { username, policy, snapshot } = Route.useLoaderData()
+  const { username, policy, snapshot, storage } = Route.useLoaderData()
+  const [change, setChange] = useState<Change>()
+  const [notice, setNotice] = useState('')
+  function open(next: Change) {
+    setNotice('')
+    setChange(next)
+  }
   return (
     <AppLayout username={username} policy={policy} eventCount={snapshot.count}>
       <div className="retention">
@@ -38,23 +45,56 @@ function Retention() {
           <div>
             <section>
               <h2>Keep</h2>
-              <div className="retention-limits">
-                <label>
-                  Retention window
-                  <span>
-                    <input readOnly value={policy.days} /> days
-                  </span>
-                </label>
-                <label>
-                  Event cap
-                  <span>
-                    <input readOnly value={policy.maxEvents.toLocaleString('en-US')} /> events
-                  </span>
-                </label>
-              </div>
+              <form
+                key={snapshot.revision}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const data = new FormData(event.currentTarget)
+                  open({
+                    kind: 'limits',
+                    limits: {
+                      days: Number(data.get('days')),
+                      maxEvents: Number(data.get('maxEvents')),
+                      maxMiB: Number(data.get('maxMiB')),
+                    },
+                  })
+                }}
+              >
+                <div className="retention-limits">
+                  <label>
+                    Retention window
+                    <span>
+                      <input type="number" name="days" required min={1} max={365} defaultValue={policy.days} /> days
+                    </span>
+                  </label>
+                  <label>
+                    Event cap
+                    <span>
+                      <input
+                        type="number"
+                        name="maxEvents"
+                        required
+                        min={1}
+                        max={100000}
+                        defaultValue={policy.maxEvents}
+                      />{' '}
+                      events
+                    </span>
+                  </label>
+                  <label>
+                    Evidence cap
+                    <span>
+                      <input type="number" name="maxMiB" required min={1} max={512} defaultValue={policy.maxMiB} /> MiB
+                    </span>
+                  </label>
+                </div>
+                <button className="button button-secondary" type="submit">
+                  Review limits…
+                </button>
+              </form>
               <p>
-                AgentPot removes the oldest events when either limit is reached. Cleanup runs at startup, hourly and on
-                each new event.
+                Older events are removed to meet all three limits. Cleanup runs when limits change, at startup, hourly
+                and on each new event.
               </p>
             </section>
             <section>
@@ -69,7 +109,47 @@ function Retention() {
               </p>
               <p className="capture-warning">Free text is not scanned for credentials or personal information.</p>
             </section>
-            <DeleteNow snapshot={snapshot} />
+            <section>
+              <h2>Delete now</h2>
+              <p>
+                {snapshot.count ? `${eventCount(snapshot.count)} stored across all lures.` : 'No events to delete.'}
+              </p>
+              <form
+                className="retention-limits"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  open({ kind: 'before', date: String(new FormData(event.currentTarget).get('date')) })
+                }}
+              >
+                <label>
+                  Before midnight (UTC)
+                  <span>
+                    <input type="date" name="date" required disabled={!snapshot.count} />
+                  </span>
+                </label>
+                <button className="button button-danger" type="submit" disabled={!snapshot.count}>
+                  Delete before…
+                </button>
+              </form>
+              <button
+                type="button"
+                className="button button-danger"
+                disabled={!snapshot.count}
+                onClick={() => open({ kind: 'all' })}
+              >
+                Delete everything…
+              </button>
+            </section>
+            <p role="status">{notice}</p>
+            {change && (
+              <ReviewDialog
+                change={change}
+                close={(message) => {
+                  setChange(undefined)
+                  setNotice(message)
+                }}
+              />
+            )}
           </div>
           <div>
             <section>
@@ -97,11 +177,40 @@ function Retention() {
             </section>
             <section>
               <h2>Storage</h2>
-              <p>Events are stored locally in SQLite. The event cap limits rows, not disk space.</p>
+              <dl className="capture-details">
+                <div>
+                  <dt>Stored evidence</dt>
+                  <dd>{storage.evidenceBytes.toLocaleString('en-US')} bytes</dd>
+                </div>
+                <div>
+                  <dt>SQLite database</dt>
+                  <dd>{storage.databaseBytes?.toLocaleString('en-US') ?? 'Unknown'} bytes</dd>
+                </div>
+                <div>
+                  <dt>Write-ahead log</dt>
+                  <dd>{storage.walBytes?.toLocaleString('en-US') ?? 'Unknown'} bytes</dd>
+                </div>
+              </dl>
+              <p>The evidence cap covers UTF-8 capture content, not metadata or physical disk space.</p>
               <p>
                 Deleting events may not shrink the database. Copies can remain in the database, its write-ahead log or
                 backups.
               </p>
+            </section>
+            <section>
+              <h2>Purge history</h2>
+              <p>Last cleanup check: {storage.checked ? formatTime(storage.checked) : 'Unavailable'}</p>
+              {storage.history.length ? (
+                <ol>
+                  {storage.history.map((item) => (
+                    <li key={item.id}>
+                      {formatTime(item.timestamp)} · {item.reason} · {eventCount(item.removed)}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p>No recorded purges.</p>
+              )}
             </section>
           </div>
         </div>
@@ -110,99 +219,114 @@ function Retention() {
   )
 }
 
-function DeleteNow({ snapshot }: { snapshot: DeletionSnapshot }) {
+function ReviewDialog({ change, close }: { change: Change; close: (message: string) => void }) {
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
-  const [reviewed, setReviewed] = useState(snapshot)
+  const [reviewed, setReviewed] = useState<Review>()
   const [typed, setTyped] = useState('')
   const [pending, setPending] = useState(false)
-  const [notice, setNotice] = useState('')
-  const needsCount = reviewed.count > 100
-
-  function open() {
-    setReviewed(snapshot)
-    setTyped('')
-    setNotice('')
+  const [error, setError] = useState('')
+  const needsCount = reviewed && reviewed.removed > 100
+  const limits = change.kind === 'limits'
+  useEffect(() => {
     dialog.current?.showModal()
-  }
+    let active = true
+    updateRetention({ data: { change } })
+      .then((result) => {
+        if (!active) return
+        if (typeof result === 'string') setError('Reload the page and sign in again.')
+        else setReviewed(result)
+      })
+      .catch(() => {
+        if (active) setError('Could not preview this change. Check the values and retry.')
+      })
+    return () => {
+      active = false
+    }
+  }, [change])
 
   async function confirm() {
-    if (pending || (needsCount && typed !== String(reviewed.count))) return
+    if (!reviewed || pending || (needsCount && typed !== String(reviewed.removed))) return
     setPending(true)
     try {
-      const result = await deleteEverything({ data: reviewed })
+      const result = await updateRetention({ data: { change, expected: reviewed } })
       if (result === 'unauthorized') {
         await router.navigate({ to: '/login', search: { next: '/retention' }, replace: true })
         return
       }
       router.clearCache()
       await router.invalidate()
-      setNotice(
-        result === 'deleted'
-          ? `Deleted ${eventCount(reviewed.count)}.`
-          : 'Events changed. Nothing was deleted by this request. Review the current count before confirming again.',
+      close(
+        result === 'changed'
+          ? 'Events or limits changed. Review the updated count and confirm again.'
+          : `${limits ? 'Limits saved. ' : ''}Deleted ${eventCount(result.removed)}.`,
       )
     } catch {
-      setNotice('Could not verify deletion. Reload the page to check the current count.')
-    } finally {
-      dialog.current?.close()
-      setPending(false)
+      close('Could not verify the change. Reload to check the current limits and count.')
     }
   }
 
   return (
-    <section>
-      <h2>Delete now</h2>
-      <p>{snapshot.count ? `${eventCount(snapshot.count)} stored across all lures.` : 'No events to delete.'}</p>
-      <button type="button" className="button button-danger" disabled={!snapshot.count || pending} onClick={open}>
-        Delete everything…
-      </button>
-      <div role="status">{notice && <p>{notice}</p>}</div>
-      <dialog
-        className="confirm-dialog"
-        ref={dialog}
-        aria-labelledby="delete-title"
-        aria-describedby="delete-description"
-        onCancel={(event) => {
-          if (pending) event.preventDefault()
-        }}
-      >
-        <h2 id="delete-title">Delete {eventCount(reviewed.count)}?</h2>
-        <p id="delete-description">
-          This removes all retained events and their evidence for every account. You cannot undo this. New events will
-          still be recorded.
+    <dialog
+      className="confirm-dialog"
+      ref={dialog}
+      aria-labelledby="delete-title"
+      aria-describedby="delete-description"
+      onClose={() => close('')}
+      onCancel={(event) => {
+        if (pending) event.preventDefault()
+      }}
+    >
+      <h2 id="delete-title">
+        {change.kind === 'limits'
+          ? 'Apply retention limits?'
+          : change.kind === 'before'
+            ? `Delete before ${change.date} UTC?`
+            : 'Delete everything?'}
+      </h2>
+      {change.kind === 'limits' && (
+        <p>
+          {change.limits.days} days · {eventCount(change.limits.maxEvents)} · {change.limits.maxMiB} MiB
         </p>
-        {needsCount && (
-          <label>
-            Type {reviewed.count} to confirm
-            <input
-              inputMode="numeric"
-              autoComplete="off"
-              disabled={pending}
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-            />
-          </label>
-        )}
-        <div className="dialog-actions">
-          <button
-            type="button"
-            className="button button-secondary"
+      )}
+      <p id="delete-description">
+        {error ||
+          (reviewed
+            ? `This removes ${eventCount(reviewed.removed)} and the associated evidence for every account. You cannot undo deletion. Capture continues.`
+            : 'Checking affected events…')}
+      </p>
+      {needsCount && (
+        <label>
+          Type {reviewed.removed} to confirm
+          <input
+            inputMode="numeric"
+            autoComplete="off"
             disabled={pending}
-            onClick={() => dialog.current?.close()}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="button button-danger"
-            disabled={pending || (needsCount && typed !== String(reviewed.count))}
-            onClick={confirm}
-          >
-            {pending ? 'Deleting…' : 'Delete everything'}
-          </button>
-        </div>
-      </dialog>
-    </section>
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+        </label>
+      )}
+      <div className="dialog-actions">
+        <button
+          type="button"
+          className="button button-secondary"
+          disabled={pending}
+          onClick={() => dialog.current?.close()}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="button button-danger"
+          disabled={
+            !reviewed || pending || (!limits && !reviewed.removed) || (needsCount && typed !== String(reviewed.removed))
+          }
+          onClick={confirm}
+        >
+          {pending ? 'Applying…' : limits ? 'Apply limits' : 'Delete events'}
+        </button>
+      </div>
+    </dialog>
   )
 }

@@ -82,6 +82,10 @@ whole retained conversation.
 ## Decoy endpoints
 
 All three decoys share the base URL `http://127.0.0.1:8081` by default.
+In **Lures**, inspect the configured endpoints, scripted replies and retained
+activity. To run a subset, set `AGENTPOT_LURES=agent,mcp` for example, then
+restart. The sidebar checks a local decoy heartbeat every five seconds.
+A heartbeat older than 15 seconds is stale. No test traffic is generated.
 
 | Decoy                        | Endpoints                                       | Behavior                                                                                                                                    |
 | ---------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,7 +108,9 @@ redacts values in credential-named JSON fields. **Free text is never scanned
 for secrets or personal information.** A password pasted into a message can
 still end up in the database.
 
-The default limits are **7 days or 10,000 events**, whichever comes first.
+The default limits are **7 days, 10,000 events and 512 MiB of stored evidence**.
+Change them in **Retention**. The first limit reached wins. The byte limit
+counts UTF-8 evidence after redaction and truncation, excluding metadata.
 Each request and interaction counts separately. Cleanup runs at startup,
 hourly, and on every insert.
 
@@ -130,12 +136,14 @@ hourly, and on every insert.
 <details>
 <summary>Deleting events and disk usage</summary>
 
-Open **Retention → Delete now → Delete everything…** to clear the shared
-event store. Above 100 events, you'll need to type the count. If the event
+Open **Retention → Delete now** to clear the shared event store or delete
+events before a date (midnight UTC). Changes preview how many events will
+be removed. Above 100 events, you'll need to type the count. If the event
 set changes before you confirm, review the updated count and confirm again.
 Capture continues after deletion.
 
-The row limit doesn't cap disk usage. Deleting rows may leave the SQLite
+The page shows the latest 20 purges, the database size and its write-ahead
+log size. The limits don't cap physical disk usage. Deleting rows may leave the SQLite
 file the same size, and copies can remain in the database, write-ahead log,
 filesystem, or backups.
 

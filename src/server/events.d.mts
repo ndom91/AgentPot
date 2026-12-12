@@ -20,7 +20,7 @@ export type Event = {
 
 export type EventSummary = Omit<Event, 'evidence'> & { sessionId: string | null }
 export type EventEvidence = Pick<Event, 'id' | 'timestamp' | 'lure' | 'capture_status' | 'evidence'>
-export type DeletionSnapshot = { count: number; lastIssuedId: number }
+export type DeletionSnapshot = Omit<Review, 'removed'>
 
 export function listEvents(): Event[]
 export type HttpSession = {
@@ -70,8 +70,12 @@ export function lureActivity(): {
   interactions: number
   latest: string
 }[]
-export function getRetentionPolicy(): { days: number; maxEvents: number; content: boolean }
+export function getRetentionPolicy(): Limits & { content: boolean }
+export function getStorage(): ReturnType<typeof storageReport>
+export function changeRetention(change: Change, expected?: Review): ReturnType<typeof reviewChange>
 export class EventsChangedError extends Error {}
 export function getDeletionSnapshot(): DeletionSnapshot
 export function deleteEvents(id: number): void
 export function deleteEvents(id: null, expectedSnapshot: DeletionSnapshot): void
+
+import type { Change, Limits, Review, reviewChange, storageReport } from './retention-store'

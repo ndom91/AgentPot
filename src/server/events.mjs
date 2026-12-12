@@ -2,9 +2,16 @@ import { closeSync, mkdirSync, openSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { sanitizeEvidence } from './capture.mjs'
+import {
+  EventsChangedError,
+  enforceLimits,
+  migrateRetention,
+  readLimits,
+  reviewChange,
+  snapshot,
+  storageReport,
+} from './retention-store.ts'
 
-const retentionMs = 7 * 24 * 60 * 60 * 1000
-const maxEvents = 10000
 const summaryColumns = `id, timestamp, lure, operation, source, correlation, detail, capture_status,
   http_method, http_path, http_status, request_bytes, response_bytes, duration_ms, http_outcome, request_id`
 let db
@@ -21,6 +28,7 @@ function database() {
   try {
     store.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')
     migrate(store)
+    migrateRetention(store)
     store.exec(`CREATE TABLE IF NOT EXISTS listener (
       id INTEGER PRIMARY KEY CHECK(id=1), instance TEXT, address TEXT, started INTEGER, seen INTEGER, last_error TEXT
     )`)
@@ -81,31 +89,46 @@ function migrate(store) {
   `)
 }
 
-export function cleanupEvents() {
+function writeTransaction(fn) {
   const store = database()
-  store.prepare('DELETE FROM events WHERE timestamp < ?').run(new Date(Date.now() - retentionMs).toISOString())
-  store
-    .prepare('DELETE FROM events WHERE id <= (SELECT id FROM events ORDER BY id DESC LIMIT 1 OFFSET ?)')
-    .run(maxEvents)
+  store.exec('BEGIN IMMEDIATE')
+  try {
+    const result = fn(store)
+    store.exec('COMMIT')
+    return result
+  } catch (error) {
+    store.exec('ROLLBACK')
+    throw error
+  }
 }
 
-export function recordEvent({
-  lure,
-  operation,
-  source,
-  correlation = null,
-  detail = '',
-  evidence,
-  httpMethod = null,
-  httpPath = null,
-  httpStatus = null,
-  requestBytes = null,
-  responseBytes = null,
-  durationMs = null,
-  httpOutcome = null,
-  requestId = null,
-}) {
-  const store = database()
+export function cleanupEvents() {
+  return writeTransaction(enforceLimits)
+}
+
+export function recordEvent(event) {
+  return writeTransaction((store) => insertEvent(store, event))
+}
+
+function insertEvent(
+  store,
+  {
+    lure,
+    operation,
+    source,
+    correlation = null,
+    detail = '',
+    evidence,
+    httpMethod = null,
+    httpPath = null,
+    httpStatus = null,
+    requestBytes = null,
+    responseBytes = null,
+    durationMs = null,
+    httpOutcome = null,
+    requestId = null,
+  },
+) {
   let text = null
   let status = 'metadata-only'
   if (evidence !== undefined && capturesContent()) {
@@ -143,7 +166,7 @@ export function recordEvent({
       httpOutcome,
       requestId,
     )
-  cleanupEvents()
+  enforceLimits(store)
 }
 
 export function listEvents() {
@@ -271,34 +294,29 @@ function capturesContent() {
 }
 
 export function getRetentionPolicy() {
-  return { days: retentionMs / (24 * 60 * 60 * 1000), maxEvents, content: capturesContent() }
+  return { ...readLimits(database()), content: capturesContent() }
+}
+
+export function getStorage() {
+  return storageReport(database())
+}
+
+export function changeRetention(change, expected) {
+  return reviewChange(database(), change, expected)
 }
 
 export function getDeletionSnapshot() {
   // The sequence changes even when a new event replaces an older one at the cap.
-  return database()
-    .prepare(`SELECT count(*) AS count,
-     coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'events'), 0) AS lastIssuedId FROM events`)
-    .get()
+  return snapshot(database())
 }
 
-export class EventsChangedError extends Error {}
+export { EventsChangedError }
 
 export function deleteEvents(id, expectedSnapshot) {
   const store = database()
   if (id === null) {
-    store.exec('BEGIN IMMEDIATE')
-    try {
-      const { count, lastIssuedId } = getDeletionSnapshot()
-      if (!expectedSnapshot || expectedSnapshot.count !== count || expectedSnapshot.lastIssuedId !== lastIssuedId) {
-        throw new EventsChangedError('Events changed; refresh before deleting')
-      }
-      store.prepare('DELETE FROM events').run()
-      store.exec('COMMIT')
-    } catch (error) {
-      store.exec('ROLLBACK')
-      throw error
-    }
+    if (!expectedSnapshot) throw new EventsChangedError('Events changed; review again')
+    changeRetention({ kind: 'all' }, { ...expectedSnapshot, removed: expectedSnapshot.count })
     return
   }
   store

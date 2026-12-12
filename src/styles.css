@@ -761,6 +761,8 @@ input {
 }
 .retention-limits {
   display: flex;
+  align-items: flex-end;
+  margin-top: 12px;
   gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 12px;
@@ -777,10 +779,16 @@ input {
   width: 100%;
   font-family: var(--font-mono);
 }
-.retention input:where(:read-only) {
-  width: 80px;
-  background: var(--bg-000);
-  border-color: var(--line-200);
+.retention input:where([type="number"]) {
+  width: 100px;
+}
+.retention form + :where(p),
+.retention :where([role="status"]),
+.retention li {
+  margin-top: 12px;
+}
+.retention .capture-details :where(div) {
+  align-items: baseline;
 }
 @media (max-width: 960px) {
   .retention-columns {

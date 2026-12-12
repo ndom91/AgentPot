@@ -250,7 +250,7 @@ describe('decoy protocols', () => {
   it('can disable content capture and delete correlated events', () => {
     process.env.AGENTPOT_CAPTURE = 'metadata'
     try {
-      expect(getRetentionPolicy()).toEqual({ days: 7, maxEvents: 10000, content: false })
+      expect(getRetentionPolicy()).toEqual({ days: 7, maxEvents: 10000, maxMiB: 512, content: false })
       for (let i = 0; i < 2; i++) {
         recordEvent({
           lure: 'agent',
