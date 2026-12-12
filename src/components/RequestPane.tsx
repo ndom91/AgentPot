@@ -5,6 +5,7 @@ import type { RequestDetail } from '../server/requests'
 import { Evidence } from './Evidence'
 import { LazyDetails } from './LazyDetails'
 import { bytes, duration } from './RequestTable'
+import { TextLink } from './TextLink'
 
 const date = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 function Section({ title, note, children }: { title: string; note: ReactNode; children: ReactNode }) {
@@ -87,9 +88,9 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           <Field label="Stream chunks">{f.chunks}</Field>
           {turn?.correlation && (
             <Field label="Conversation">
-              <Link to="/sessions" search={{ conversation: turn.correlation }}>
+              <TextLink to="/sessions" search={{ conversation: turn.correlation }}>
                 View full session
-              </Link>
+              </TextLink>
             </Field>
           )}
         </dl>
@@ -132,7 +133,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
                 'policy unknown')}
           </Field>
         </dl>
-        <Link to="/retention">Change capture policy</Link>
+        <TextLink to="/retention">Change capture policy</TextLink>
       </Section>
       <Section title="Response" note="static, from the decoy">
         {f.tools ? (

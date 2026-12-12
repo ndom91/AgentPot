@@ -2,6 +2,7 @@ import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import type { ReactNode } from 'react'
+import { TextLink } from '../components/TextLink'
 import { lureName, normalizeEventSearch } from '../lib/event-search'
 import type { queryOverview } from '../server/overview'
 
@@ -110,15 +111,9 @@ function Overview() {
           {data.latest.map((s) => (
             <tr key={s.correlation}>
               <th scope="row">
-                <Link
-                  className="overview-link"
-                  to="/sessions"
-                  search={{ conversation: s.correlation }}
-                  title={s.correlation}
-                  preload={false}
-                >
+                <TextLink to="/sessions" search={{ conversation: s.correlation }} title={s.correlation} preload={false}>
                   {s.correlation.slice(0, 8)}
-                </Link>
+                </TextLink>
               </th>
               <td className="overview-lure">{lureName('agent')}</td>
               <td>{s.started.slice(5, 16).replace('T', ' ')}</td>
@@ -219,9 +214,9 @@ function SummaryTable({
     <div>
       <div className="overview-heading">
         <h2>{title}</h2>
-        <Link className="overview-link" to={to} search={{}} preload={false}>
+        <TextLink to={to} search={{}} preload={false}>
           {to === '/sessions' ? 'All sessions' : 'All events'}
-        </Link>
+        </TextLink>
       </div>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard scrolling on narrow screens */}
       <section className="overview-scroll" aria-label={title} tabIndex={0}>

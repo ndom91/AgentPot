@@ -1,7 +1,8 @@
 import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { formatTime } from '../components/Evidence'
+import { TextLink } from '../components/TextLink'
 import { enabledLures, endpoints, type LureId, lureIds, lures } from '../lib/lures'
 
 const getLures = createServerFn({ method: 'GET' }).handler(async () => {
@@ -53,9 +54,9 @@ function Lures() {
                     {route.method} {route.path}
                   </code>
                 ))}
-              <Link to="/events" preload={false} search={{ lure: id }}>
+              <TextLink to="/events" preload={false} search={{ lure: id }}>
                 View events ({stats?.events ?? 0})
-              </Link>
+              </TextLink>
             </div>
             <div>
               <p>

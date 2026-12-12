@@ -514,7 +514,7 @@ button:disabled {
   color: var(--fg-300);
 }
 .overview-heading span,
-.overview-heading a,
+.overview-heading :where(a),
 .metrics dd:where(:last-child),
 .daily-bars {
   color: var(--fg-400);
@@ -739,29 +739,25 @@ input {
   font-weight: 400;
   white-space: nowrap;
 }
-.event-table tbody a {
+.overview-request a {
   color: var(--fg-200);
   text-decoration: none;
 }
-.event-table tbody .session-link,
-.session-table tbody th a {
-  color: var(--accent-text);
-}
-.event-table tbody a:hover {
+.overview-request a:hover {
   color: var(--accent-text);
   text-decoration: underline;
 }
 .event-table tr:hover {
   background: var(--bg-400);
 }
-.overview .overview-link,
-.event-table tbody .overview-link {
+.text-link {
   color: var(--accent-text);
-  text-decoration: underline;
+  text-decoration: none;
   text-underline-offset: 2px;
 }
-.overview .overview-link:hover {
+.text-link:is(:hover, :focus-visible) {
   color: var(--accent-hover);
+  text-decoration: underline;
 }
 .event-table tr.selected {
   background: var(--accent-subtle);

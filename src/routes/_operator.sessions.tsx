@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { z } from 'zod'
 import { Evidence, formatTime } from '../components/Evidence'
 import { ExportLinks } from '../components/ExportLinks'
+import { TextLink } from '../components/TextLink'
 import { SkeletonRows, useDelayed } from '../components/Workspace'
 
 type SessionSearch = { page?: number; conversation?: string; historyPage?: number; q?: string }
@@ -161,9 +162,9 @@ function Conversation({ conversation }: { conversation: string }) {
             <h2>{historyPage > 1 ? 'No messages on this page' : 'Session unavailable'}</h2>
             <p>Messages may have expired or been deleted.</p>
             {historyPage > 1 && (
-              <Link to="/sessions" search={{ ...search, historyPage: undefined }}>
+              <TextLink to="/sessions" search={{ ...search, historyPage: undefined }}>
                 Start at the beginning
-              </Link>
+              </TextLink>
             )}
           </div>
         ) : (
@@ -245,9 +246,9 @@ function SessionList() {
           {page > 1 ? (
             <>
               <h2>No sessions on this page</h2>
-              <Link to="/sessions" search={{ q }}>
+              <TextLink to="/sessions" search={{ q }}>
                 Return to latest sessions
-              </Link>
+              </TextLink>
             </>
           ) : q ? (
             <>
@@ -277,9 +278,9 @@ function SessionList() {
             {sessions.map((row) => (
               <tr key={row.correlation}>
                 <th scope="row">
-                  <Link to="/sessions" preload={false} search={{ ...search, conversation: row.correlation }}>
+                  <TextLink to="/sessions" preload={false} search={{ ...search, conversation: row.correlation }}>
                     {row.correlation}
-                  </Link>
+                  </TextLink>
                 </th>
                 <td data-label="Peer">
                   {row.matchedPeer ?? row.source}

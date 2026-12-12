@@ -1,9 +1,10 @@
 import { queryOptions, useMutation, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { Comparison } from '../components/Comparison'
 import { formatTime } from '../components/Evidence'
 import { LazyDetails } from '../components/LazyDetails'
+import { TextLink } from '../components/TextLink'
 import { reviewSchema, type SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
 import { refreshOperator } from '../lib/operator-cache'
@@ -279,9 +280,9 @@ function RunData({ run }: { run: SavedRun }) {
           <dt>Linked events</dt>
           <dd>
             {run.eventIds.map((id) => (
-              <Link key={id} to="/events" preload={false} search={{ before: id + 1, event: id }}>
+              <TextLink key={id} to="/events" preload={false} search={{ before: id + 1, event: id }}>
                 #{id}{' '}
-              </Link>
+              </TextLink>
             ))}
           </dd>
         </>
