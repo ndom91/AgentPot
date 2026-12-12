@@ -281,9 +281,42 @@
   display: block;
   margin-top: 3px;
 }
-.lu-endpoint small {
+.lu-endpoint {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 24px;
+  gap: 2px 8px;
+  align-items: center;
   font: 11px / 17px var(--font-mono);
   color: var(--fg-400);
+}
+.lu-endpoint code {
+  display: flex;
+  min-width: 0;
+  color: var(--fg-200);
+}
+.lu-endpoint code > :last-child {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.lu-endpoint .lu-copy {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  width: 24px;
+  height: 24px;
+  justify-content: center;
+}
+@media (pointer: coarse) {
+  .lu-endpoint .lu-copy::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+}
+.lu-endpoint small {
+  grid-column: 2 / -1;
+  font: inherit;
+  color: var(--fg-500);
 }
 .lu-count a {
   font: 13px var(--font-mono);

@@ -97,10 +97,6 @@
   max-height: 15dvh;
   overflow: auto;
 }
-.request-strip b {
-  font-weight: 400;
-  color: var(--fg-200);
-}
 .request-body {
   display: flex;
   flex: 1;
@@ -112,6 +108,7 @@
   flex: 1 1 0;
   min-width: 0;
   overflow: auto;
+  container-type: inline-size;
 }
 .request-table {
   width: 100%;
@@ -125,6 +122,11 @@
   padding: 7px 10px;
   border-bottom: 1px solid var(--line-200);
   font-weight: 400;
+}
+@container (max-width: 1120px) {
+  .request-table :is(th, td) {
+    padding-inline: 6px;
+  }
 }
 .request-table :is(.request-columns, .request-row) > :nth-last-child(-n + 4) {
   text-align: right;
@@ -195,20 +197,6 @@
 }
 .request-row[aria-current="true"] th {
   color: var(--fg-100);
-}
-.request-pause td {
-  padding: 0 12px;
-  height: 26px;
-  background: var(--bg-000);
-  color: var(--fg-400);
-  font-size: 11px;
-}
-.request-pause span {
-  display: inline-block;
-  width: 24px;
-  border-top: 1px solid var(--line-300);
-  margin-right: 10px;
-  vertical-align: middle;
 }
 .load-older {
   margin: 16px 20px;

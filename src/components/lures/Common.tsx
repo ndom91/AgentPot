@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
+import { Check, X } from 'lucide-react'
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { family, freePath, type Lure } from '../../lib/lure-config'
 import { getRegistry } from '../../server/lure-actions'
@@ -79,11 +80,13 @@ export function Tag({ children, dashed = false }: { children: ReactNode; dashed?
 }
 export function Copy({ text, label = '', iconOnly }: { text: string; label?: string; iconOnly?: boolean }) {
   const [state, set] = useState('')
+  const Feedback = state === 'Copied' ? Check : X
   return (
     <button
       className="lu-copy"
       type="button"
-      aria-label={state || `Copy ${label || 'endpoint'}`}
+      aria-label={`Copy ${label || 'endpoint'}`}
+      title={iconOnly ? `Copy ${text}` : undefined}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
@@ -94,7 +97,16 @@ export function Copy({ text, label = '', iconOnly }: { text: string; label?: str
         setTimeout(() => set(''), 1800)
       }}
     >
-      {state || (
+      <span className="lu-sr" role="status">
+        {state}
+      </span>
+      {state ? (
+        iconOnly ? (
+          <Feedback size={14} aria-hidden="true" />
+        ) : (
+          state
+        )
+      ) : (
         <>
           <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor">
             <path d="M5 10H2V2h8v3" />

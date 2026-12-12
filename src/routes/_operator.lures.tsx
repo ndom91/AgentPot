@@ -12,9 +12,9 @@ import {
   Tag,
   Toggle,
 } from '../components/lures/Common'
-import { endpointNote, relative, stamp } from '../components/lures/format'
+import { relative, stamp } from '../components/lures/format'
 import { Personas } from '../components/lures/Personas'
-import { type Kind, kinds, type Lure } from '../lib/lure-config'
+import { type Kind, kinds, type Lure, routes } from '../lib/lure-config'
 
 export const Route = createFileRoute('/_operator/lures')({
   head: () => ({ meta: [{ title: 'Lures · AgentPot' }] }),
@@ -89,10 +89,38 @@ function Inventory({ data }: { data: Registry }) {
     </>
   )
 }
+function Endpoint({ lure, base }: { lure: Lure; base: string | null }) {
+  const [primary, ...secondary] = routes(lure).filter((route) => route.on)
+  if (!primary)
+    return (
+      <div className="lu-endpoint">
+        <small>No routes enabled</small>
+      </div>
+    )
+  const { method, path } = primary
+  const split = path.lastIndexOf('/', path.length - 2)
+  const url = base && `${base}${path}`
+  const note = [
+    base ? new URL(base).host : 'Unpublished',
+    ...(lure.kind === 'mcp' ? ['Streamable HTTP · stateless'] : secondary.map((r) => `+ ${r.method} ${r.path}`)),
+  ].join(' · ')
+  return (
+    <div className="lu-endpoint">
+      <span>{method}</span>
+      <code title={`${method} ${url || path}`}>
+        <span className="lu-ellipsis">{path.slice(0, split)}</span>
+        <span className="lu-ellipsis">{path.slice(split)}</span>
+      </code>
+      {url && <Copy text={url} label={url} iconOnly />}
+      <small className="lu-ellipsis" title={note}>
+        {note}
+      </small>
+    </div>
+  )
+}
+
 function Row({ l, data }: { l: Lure; data: Registry }) {
   const a = data.stats[l.id]
-  const base = data.base[l.kind]
-  const endpoint = (base ?? '') + l.path
   const params = { id: l.id }
   return (
     <article className="lu-row">
@@ -120,13 +148,7 @@ function Row({ l, data }: { l: Lure; data: Registry }) {
         )}
       </div>
       <Toggle l={l} data={data} />
-      <div className="lu-endpoint">
-        <div className="lu-flex">
-          <code title={endpoint}>POST {base?.startsWith('https://') ? endpoint : l.path}</code>
-          {base && <Copy text={endpoint} />}
-        </div>
-        <small className="lu-ellipsis lu-wide">{endpointNote(l)}</small>
-      </div>
+      <Endpoint lure={l} base={data.base[l.kind]} />
       <span className="lu-persona">{data.personas.find((p) => p.id === l.personaId)?.name}</span>
       <div className="lu-flex lu-count">
         <EventsLink l={l}>{a.requests}</EventsLink>

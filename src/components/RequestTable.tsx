@@ -62,21 +62,17 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
       current.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
   }, [selected, index, visible, virtual])
-  const columns: [string, number][] = [['Time (UTC)', 12]]
-  if (!lure) columns.push(['Lure', 10])
-  columns.push([lure === 'mcp' ? 'JSON-RPC method' : 'Method', 17], ['Result', lure ? 27 : 17])
-  if (same.peer === undefined) columns.push(['Peer', 16])
-  columns.push(['Route', 8], ['Path', 20])
-  if (same.session === undefined) columns.push(['MCP session', 16])
-  columns.push(['Status', 7], ['In', 7], ['Out', 8], ['Took', 7])
+  // Minimum widths in pixels. Share extra space proportionally as columns or the detail pane disappear.
+  const columns: [string, number][] = [['Time (UTC)', 100]]
+  if (!lure) columns.push(['Lure', 140])
+  columns.push([lure === 'mcp' ? 'JSON-RPC method' : 'Method', 112], ['Result', lure ? 180 : 106])
+  if (same.peer === undefined) columns.push(['Peer', 110])
+  columns.push(['Route', 48], ['Path', 94])
+  if (same.session === undefined) columns.push(['MCP session', 88])
+  columns.push(['Status', 52], ['In', 58], ['Out', 58], ['Took', 60])
   const total = columns.reduce((sum, [, width]) => sum + width, 0)
   return (
-    <table
-      ref={table}
-      className="request-table"
-      aria-label="Requests by UTC day"
-      style={{ minWidth: `${total * 9.5}px` }}
-    >
+    <table ref={table} className="request-table" aria-label="Requests by UTC day" style={{ minWidth: total }}>
       <colgroup>
         {columns.map(([label, width]) => (
           <col key={label} style={{ width: `${(width * 100) / total}%` }} />
@@ -95,18 +91,8 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
               const previous = rows[from + i - 1]
               const day = row.timestamp.slice(0, 10)
               const heading = previous?.timestamp.slice(0, 10) !== day
-              const gap = previous?.pause ?? null
               return (
                 <Fragment key={row.key}>
-                  {gap !== null && (
-                    // biome-ignore lint/a11y/noAriaHiddenOnFocusable: This decorative row has no focusable descendants.
-                    <tr aria-hidden="true" className="request-pause">
-                      <td colSpan={columns.length}>
-                        <span />
-                        {(gap / 1000).toFixed(1)} s earlier
-                      </td>
-                    </tr>
-                  )}
                   {heading && (
                     <>
                       <tr className="request-day">

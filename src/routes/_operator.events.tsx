@@ -19,7 +19,7 @@ import { TrafficEmpty } from '../components/TrafficEmpty'
 import { useDelayed } from '../components/useDelayed'
 import { SkeletonRows } from '../components/Workspace'
 import { lureName, lureNames } from '../lib/event-search'
-import { ALL_SET_FILTER, isSetFilterActive, type SetFilter, setFilterIncludes } from '../lib/request-filters'
+import { ALL_SET_FILTER, isSetFilterActive, type SetFilter } from '../lib/request-filters'
 import {
   allRequests,
   eventListFilters,
@@ -195,8 +195,6 @@ function Events() {
     statuses.values.length !== 1 ||
     statuses.values[0] !== '404' ||
     (period && period !== '24h')
-  const showSession = setFilterIncludes(lures, 'mcp')
-  const sharedSession = showSession && same.session && same.session !== '—' ? same.session : null
   if (list.error && !list.isFetchNextPageError)
     return <ListError things="events" error={list.error} retry={() => void list.refetch()} />
   if (inspecting && detail.error)
@@ -274,31 +272,6 @@ function Events() {
         <div className="request-strip">
           Peer {filters.peer}
           {(filters.from || filters.until) && ` · ${filters.from ?? ''} – ${filters.until ?? ''}`}
-        </div>
-      )}
-      {!!count && (
-        <div className="request-strip">
-          <div>
-            {(same.peer || sharedSession) && 'Same for every row: '}
-            {same.peer && (
-              <>
-                peer <b>{same.peer}</b>
-              </>
-            )}
-            {sharedSession && (
-              <>
-                {same.peer && ' · '}
-                {sharedSession === 'none sent' ? (
-                  'no MCP session id'
-                ) : (
-                  <>
-                    MCP session <b>{sharedSession}</b>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-          <span>One row per request. Raw events are inside each request.</span>
         </div>
       )}
       <div className="request-body">
