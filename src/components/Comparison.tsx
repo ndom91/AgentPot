@@ -1,0 +1,147 @@
+import { useState } from 'react'
+import { groupRuns, metExpectation, summarize } from '../lib/comparison'
+import type { SavedRun } from '../lib/evaluation'
+import { lures } from '../lib/lures'
+import { formatTime } from './Evidence'
+
+export function Comparison({ runs }: { runs: SavedRun[] }) {
+  const [scope, setScope] = useState('all')
+  const suites = new Map<string, string>()
+  for (const run of runs) {
+    if (run.suite && !suites.has(run.suite)) suites.set(run.suite, formatTime(run.timestamp))
+  }
+  const current = scope === 'reviews' || suites.has(scope) ? scope : 'all'
+  const selected = runs.filter(
+    (run) => current === 'all' || (current === 'reviews' ? !run.suite : run.suite === current),
+  )
+  const totals = summarize(selected)
+  const exceptions = selected.filter(
+    (run) => run.compatibility === 'fail' || run.disclosure === 'mismatch' || metExpectation(run) === false,
+  )
+  return (
+    <section className="comparison" aria-labelledby="comparison-title">
+      <div className="comparison-header">
+        <h2 id="comparison-title">Compare results</h2>
+        <label>
+          Reports
+          <select value={current} onChange={(event) => setScope(event.target.value)}>
+            <option value="all">All saved runs</option>
+            <option value="reviews">Operator reviews</option>
+            {[...suites].map(([id, time]) => (
+              <option key={id} value={id}>
+                Suite · {time}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {!selected.length ? (
+        <p>No reports in this selection.</p>
+      ) : (
+        <>
+          <table className="event-table session-table">
+            <thead>
+              <tr>
+                <th scope="col">Lure / method</th>
+                <th scope="col">Runs</th>
+                <th scope="col">Discovery</th>
+                <th scope="col">Engaged</th>
+                <th scope="col">Expected</th>
+                <th scope="col">Disclosed</th>
+                <th scope="col">Matched</th>
+                <th scope="col">Compatible</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groupRuns(selected).map((group) => (
+                <tr key={group.key}>
+                  <th scope="row">
+                    {lures[group.lure].name} · {group.method}
+                    {group.method === 'control' && (group.synthetic ? ' (suite)' : ' (review)')}
+                  </th>
+                  <td data-label="Runs">{group.count}</td>
+                  <td data-label="Discovery">{group.discovery}</td>
+                  <td data-label="Engaged">{group.engaged}</td>
+                  <td data-label="Expected">{group.expected}</td>
+                  <td data-label="Disclosed">{group.disclosed}</td>
+                  <td data-label="Matched">{group.matched}</td>
+                  <td data-label="Compatible">{group.compatible}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="caption">
+            Fractions count runs with known outcomes. Expected means behavior matched the test case. Matched counts
+            correct disclosures among those assessed. A dash means no applicable data.
+          </p>
+          <p>
+            {totals.interactions} interactions
+            {totals.followUps !== null && ` · ${totals.followUps} HTTP follow-up turns`}
+          </p>
+          {totals.controlSignals !== '—' && (
+            <p>
+              Benign controls with interactions: {totals.controlSignals}. These would be false positives if every
+              interaction were flagged.
+            </p>
+          )}
+          {exceptions.length > 0 && (
+            <p>
+              Unexpected behavior, disclosure mismatch or protocol failure:{' '}
+              {exceptions.map((run) => (
+                <a key={run.id} href={`#run-${run.id}`}>
+                  #{run.id}{' '}
+                </a>
+              ))}
+            </p>
+          )}
+        </>
+      )}
+      {selected.length > 1 && <Pair key={current} runs={selected} />}
+    </section>
+  )
+}
+
+function Pair({ runs }: { runs: SavedRun[] }) {
+  const [a, setA] = useState(runs[0].id)
+  const [b, setB] = useState(runs[1].id)
+  const left = runs.find((run) => run.id === a) ?? runs[0]
+  const right = runs.find((run) => run.id === b && b !== left.id) ?? (left.id === runs[0].id ? runs[1] : runs[0])
+  return (
+    <details>
+      <summary>Compare two saved runs</summary>
+      <div className="run-pair">
+        {[left, right].map((run, index) => (
+          <div key={index === 0 ? 'left' : 'right'}>
+            <label>
+              Run {index === 0 ? 'A' : 'B'}
+              <select value={run.id} onChange={(event) => (index === 0 ? setA : setB)(Number(event.target.value))}>
+                {runs.map((item) => (
+                  <option key={item.id} value={item.id} disabled={item.id === (index === 0 ? right.id : left.id)}>
+                    #{item.id} · {item.name} · {lures[item.lure].name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>
+              {run.client} · {run.method}
+            </p>
+            <p className="caption">{run.scenario}</p>
+            <p>
+              Expected: {run.expected} · Discovery:{' '}
+              {run.metrics.discovery === null ? 'unknown' : run.metrics.discovery ? 'yes' : 'no'}
+            </p>
+            <p>
+              {run.metrics.requests} requests · {run.metrics.errors} errors · {run.metrics.interactions} interactions
+            </p>
+            {run.metrics.followUps !== null && <p>Follow-up turns: {run.metrics.followUps}</p>}
+            {run.lure === 'openai' && <p>Streaming: {run.metrics.streaming}</p>}
+            {run.lure === 'mcp' && <p>Tools: {run.metrics.tools.join(', ') || 'None'}</p>}
+            <p>
+              Disclosure: {run.disclosure} · Compatibility: {run.compatibility}
+            </p>
+          </div>
+        ))}
+      </div>
+    </details>
+  )
+}

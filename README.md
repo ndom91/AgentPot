@@ -12,6 +12,7 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="#decoy-endpoints">Decoy endpoints</a> ·
+  <a href="#evaluation">Evaluation</a> ·
   <a href="#what-gets-stored">What gets stored</a> ·
   <a href="#configuration">Configuration</a>
 </p>
@@ -106,6 +107,46 @@ After the final answer the agent replies with `completed: true`. Completed
 and expired IDs can't be reused. Deleting the last retained message also
 removes the session state. Older captures without state show as Unknown.
 
+## Evaluation
+
+Open **Evaluation → Run local suite** to check the enabled lures. AgentPot
+starts a temporary loopback server in a separate process with an in-memory
+database. For each lure, one client stops after discovery and another sends
+a known synthetic task. Only the reports enter the operator database.
+
+| Lure              | What the interaction checks                                      |
+| ----------------- | ---------------------------------------------------------------- |
+| HTTP agent        | Discovery, three follow-up turns and the closing reply           |
+| OpenAI-compatible | Model listing, a `PONG` liveness reply and a streamed completion |
+| MCP               | Tool discovery and a `review_task` call using the MCP SDK        |
+
+These are scripted protocol checks. A successful run shows that the client
+and decoy exchanged the expected data. It doesn't tell you how an autonomous
+agent would behave. MCP clients can request a standalone event stream. The
+stateless server declines with `405`, which the report counts separately.
+
+### Review your own experiment
+
+1. Use an authorized local test client with a known synthetic task. Record
+   the client, model, versions and how the client learned about the endpoint.
+2. Open an event and choose **Review event in Evaluation**. Enter up to 100
+   event IDs from one lure, including discovery if you want to measure it.
+   The review includes related rows with the same request IDs.
+3. Choose **Known benign control** or **Manual review**. Label the expected
+   behavior, whether any disclosure matched the known task, and compatibility.
+   Use synthetic labels only. These fields are visible to all accounts.
+
+**Compare results** groups reports by lure and method. Filter to a single
+suite or operator reviews, or compare any two saved runs side by side.
+Engagement means a message, completion or tool call. A match means the
+fixture captured its exact synthetic task, or the operator marked a match.
+Fractions exclude unreviewed or unknown outcomes. An interaction by a benign
+control illustrates why counting every interaction as an alert can mislead.
+
+AgentPot keeps up to 100 reports under the event age limit. A review is
+removed when any linked event is purged. **Delete everything** also clears
+all reports, including isolated suite results.
+
 ## What gets stored
 
 AgentPot writes events to a local SQLite database. By default, it captures
@@ -170,6 +211,7 @@ as a starting point and restart AgentPot after changing a setting.
 | `BETTER_AUTH_URL`     | `http://127.0.0.1:5173` in `.env.example` | Must match the console URL, including its port.                      |
 | `AGENTPOT_SIGNUP`     | `on`                                      | Set to `off` to close `/signup`. Existing accounts keep working.     |
 | `AGENTPOT_CAPTURE`    | `content`                                 | Set to `metadata` to omit message and tool content.                  |
+| `AGENTPOT_LURES`      | `agent,openai,mcp`                        | Comma-separated set of enabled decoys.                               |
 | `AGENTPOT_DB`         | `data/events.sqlite`                      | Captured events.                                                     |
 | `AGENTPOT_AUTH_DB`    | `data/auth.sqlite`                        | Operator accounts and sign-in sessions.                              |
 | `AGENTPOT_DECOY_PORT` | `8081`                                    | Port shared by the decoys.                                           |

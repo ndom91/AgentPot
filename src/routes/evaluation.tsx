@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { AppLayout } from '../components/AppLayout'
+import { Comparison } from '../components/Comparison'
 import { formatTime } from '../components/Evidence'
 import { reviewSchema, type SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
@@ -33,6 +34,7 @@ function Evaluation() {
           <summary>Review captured events</summary>
           <ReviewForm event={event} />
         </details>
+        {runs.length > 0 && <Comparison runs={runs} />}
         <section className="run-list" aria-labelledby="run-history">
           <h2 id="run-history">Run history</h2>
           <p className="caption">
@@ -194,7 +196,7 @@ function ReviewForm({ event }: { event?: number }) {
 function RunDetails({ run }: { run: SavedRun }) {
   const { metrics } = run
   return (
-    <details>
+    <details id={`run-${run.id}`}>
       <summary>
         #{run.id} · {run.name} · {lures[run.lure].name} · {run.method} · {formatTime(run.timestamp)}
       </summary>

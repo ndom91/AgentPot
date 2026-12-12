@@ -53,7 +53,8 @@ function Lures() {
               </div>
               <div>
                 <p>
-                  {stats?.requests ?? 0} HTTP requests · {stats?.interactions ?? 0} interactions
+                  {stats?.requests ?? 0} HTTP {stats?.requests === 1 ? 'request' : 'requests'} ·{' '}
+                  {stats?.interactions ?? 0} {stats?.interactions === 1 ? 'interaction' : 'interactions'}
                 </p>
                 <p className="caption">{stats ? `Last recorded ${formatTime(stats.latest)}` : 'No retained events'}</p>
                 <Behavior id={id} />
