@@ -653,6 +653,54 @@ input {
   font: 400 11px / 15px var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+.report {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.report-section {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) 3fr;
+  gap: 24px;
+  max-width: 1050px;
+  padding: 24px var(--space-5);
+  border-bottom: 1px solid var(--line-200);
+}
+.report-section > div {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  justify-items: start;
+  min-width: 0;
+}
+.report h2 {
+  font-weight: 600;
+  font-size: 15px;
+}
+.report h3 {
+  font-weight: 600;
+  margin-top: 10px;
+}
+.report ol {
+  list-style: decimal;
+  padding-left: 18px;
+}
+.report code {
+  font: 400 12px / 18px var(--font-mono);
+  color: var(--fg-300);
+}
+.report-note {
+  max-width: 80ch;
+  padding: 16px var(--space-5);
+  color: var(--fg-400);
+}
+@media (max-width: 880px) {
+  .report-section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
 .retention {
   flex: 1;
   min-width: 0;

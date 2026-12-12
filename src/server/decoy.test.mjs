@@ -15,6 +15,7 @@ import {
   getDeletionSnapshot,
   getRetentionPolicy,
   listEvents,
+  lureActivity,
   queryEvents,
   recordEvent,
 } from './events.mjs'
@@ -192,6 +193,10 @@ describe('decoy protocols', () => {
     expect(result.content[0].text).toContain('task')
     await client.close()
     expect(JSON.stringify(listEvents())).toContain('private-test-token')
+    const stats = lureActivity().find((row) => row.lure === 'mcp')
+    expect(stats.interactions).toBe(1)
+    expect(stats.requests).toBeGreaterThan(1)
+    expect(stats.events).toBe(queryEvents({ lure: 'mcp' }).matching)
   })
 
   it('redacts sensitive keys in nested structured content without scanning free text', async () => {

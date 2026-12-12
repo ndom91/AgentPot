@@ -55,6 +55,13 @@ export function queryEvents(options?: {
   related: EventEvidence[]
 }
 export function countEvents(): number
+export function lureActivity(): {
+  lure: string
+  events: number
+  requests: number
+  interactions: number
+  latest: string
+}[]
 export function getRetentionPolicy(): { days: number; maxEvents: number; content: boolean }
 export class EventsChangedError extends Error {}
 export function getDeletionSnapshot(): DeletionSnapshot

@@ -239,6 +239,15 @@ export function countEvents() {
   return Number(database().prepare('SELECT count(*) AS count FROM events').get().count)
 }
 
+export function lureActivity() {
+  return database()
+    .prepare(`SELECT lure, count(*) AS events,
+    sum(operation = 'http_request') AS requests,
+    sum(operation IN ('message', 'chat_completion', 'tool_call')) AS interactions,
+    max(timestamp) AS latest FROM events GROUP BY lure`)
+    .all()
+}
+
 function capturesContent() {
   return process.env.AGENTPOT_CAPTURE !== 'metadata'
 }

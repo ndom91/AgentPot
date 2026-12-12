@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as LuresRouteImport } from './routes/lures'
 import { Route as RetentionRouteImport } from './routes/retention'
 import { Route as SessionsRouteImport } from './routes/sessions'
 import { Route as SetupRouteImport } from './routes/setup'
@@ -25,6 +26,11 @@ const IndexRoute = IndexRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LuresRoute = LuresRouteImport.update({
+  id: '/lures',
+  path: '/lures',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RetentionRoute = RetentionRouteImport.update({
@@ -56,6 +62,7 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/lures': typeof LuresRoute
   '/retention': typeof RetentionRoute
   '/sessions': typeof SessionsRoute
   '/setup': typeof SetupRoute
@@ -65,6 +72,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/lures': typeof LuresRoute
   '/retention': typeof RetentionRoute
   '/sessions': typeof SessionsRoute
   '/setup': typeof SetupRoute
@@ -75,6 +83,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/lures': typeof LuresRoute
   '/retention': typeof RetentionRoute
   '/sessions': typeof SessionsRoute
   '/setup': typeof SetupRoute
@@ -86,6 +95,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/lures'
     | '/retention'
     | '/sessions'
     | '/setup'
@@ -95,6 +105,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/lures'
     | '/retention'
     | '/sessions'
     | '/setup'
@@ -104,6 +115,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/login'
+    | '/lures'
     | '/retention'
     | '/sessions'
     | '/setup'
@@ -114,6 +126,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
+  LuresRoute: typeof LuresRoute
   RetentionRoute: typeof RetentionRoute
   SessionsRoute: typeof SessionsRoute
   SetupRoute: typeof SetupRoute
@@ -135,6 +148,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lures': {
+      id: '/lures'
+      path: '/lures'
+      fullPath: '/lures'
+      preLoaderRoute: typeof LuresRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/retention': {
@@ -178,6 +198,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
+  LuresRoute: LuresRoute,
   RetentionRoute: RetentionRoute,
   SessionsRoute: SessionsRoute,
   SetupRoute: SetupRoute,

@@ -44,12 +44,12 @@ function SidebarContent({
         <Link to="/sessions" search={{}} preload={false} onClick={onNavigate}>
           Sessions
         </Link>
-        {['Lures', 'Evaluation'].map((name) => (
-          <span className="nav-unavailable" key={name}>
-            {name}
-            <span className="sr-only"> (not available yet)</span>
-          </span>
-        ))}
+        <Link to="/lures" preload={false} onClick={onNavigate}>
+          Lures
+        </Link>
+        <span className="nav-unavailable">
+          Evaluation<span className="sr-only"> (not available yet)</span>
+        </span>
         <Link to="/retention" preload={false} onClick={onNavigate}>
           Retention
         </Link>
