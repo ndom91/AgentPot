@@ -59,6 +59,7 @@ export function database() {
       store.exec('ALTER TABLE listener ADD COLUMN stopped INTEGER')
     }
     store.exec(`CREATE INDEX IF NOT EXISTS events_session_request ON events(request_id) WHERE ${sessionMessages}`)
+    store.exec(`CREATE INDEX IF NOT EXISTS events_history ON events(correlation,timestamp,id) WHERE ${sessionMessages}`)
     store.exec('COMMIT')
   } catch (error) {
     store.close()

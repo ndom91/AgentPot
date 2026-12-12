@@ -1,9 +1,11 @@
-import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
+import { useLayoutEffect, useRef } from 'react'
+import { z } from 'zod'
 import { Evidence, formatTime } from '../components/Evidence'
 import { ExportLinks } from '../components/ExportLinks'
-import type { queryConversation, querySessions } from '../server/conversations'
+import { SkeletonRows, useDelayed } from '../components/Workspace'
 
 type SessionSearch = { page?: number; conversation?: string; historyPage?: number; q?: string }
 const searchLimit = 128
@@ -30,20 +32,50 @@ const getSessions = createServerFn({ method: 'GET' })
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(data)) if (value !== undefined) params.set(key, String(value))
     await requireOperator(`/sessions?${params}`)
-    const { querySessions, queryConversation } = await import('../server/conversations')
-    return {
-      view: data.conversation
-        ? { conversation: data.conversation, ...queryConversation(data.conversation, data.historyPage) }
-        : querySessions(data),
-    }
+    const { querySessions } = await import('../server/conversations')
+    return querySessions(data)
   })
+
+const boundary = z.object({ timestamp: z.string().max(64), id: z.int().positive(), earlier: z.boolean() })
+const getHistory = createServerFn({ method: 'GET' })
+  .validator(
+    z.object({
+      conversation: z.string().min(1).max(128),
+      historyPage: z.int().min(1).max(10000).optional(),
+      cursor: boundary.nullable(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const { requireOperator } = await import('../server/page.server')
+    await requireOperator(`/sessions?conversation=${encodeURIComponent(data.conversation)}`)
+    const { queryConversation } = await import('../server/conversations')
+    return queryConversation(data.conversation, data.historyPage, data.cursor ?? undefined)
+  })
+
+function historyQuery(conversation: string, historyPage = 1) {
+  return infiniteQueryOptions({
+    queryKey: ['history', conversation, historyPage],
+    staleTime: 10_000,
+    gcTime: typeof window === 'undefined' ? Infinity : 0,
+    refetchOnWindowFocus: false,
+    initialPageParam: null as z.infer<typeof boundary> | null,
+    queryFn: ({ signal, pageParam }) => getHistory({ data: { conversation, historyPage, cursor: pageParam }, signal }),
+    getPreviousPageParam: ({ messages, hasEarlier }) => {
+      const first = messages[0]
+      return hasEarlier && first ? { timestamp: first.timestamp, id: first.id, earlier: true } : undefined
+    },
+    getNextPageParam: ({ messages, hasMore }) => {
+      const last = messages.at(-1)
+      return hasMore && last ? { timestamp: last.timestamp, id: last.id, earlier: false } : undefined
+    },
+  })
+}
 
 function sessionsQuery(search: SessionSearch) {
   return queryOptions({
     queryKey: ['sessions', search],
     queryFn: ({ signal }) => getSessions({ data: search, signal }),
-    staleTime: search.conversation ? 0 : 10_000,
-    gcTime: search.conversation && typeof window !== 'undefined' ? 0 : undefined,
+    staleTime: 10_000,
   })
 }
 
@@ -54,34 +86,43 @@ export const Route = createFileRoute('/_operator/sessions')({
   gcTime: 0,
   loader: async ({ context, deps }) => {
     if (import.meta.env.SSR) return
-    await context.queryClient.fetchQuery(sessionsQuery(deps))
+    if (deps.conversation)
+      await context.queryClient.fetchInfiniteQuery(historyQuery(deps.conversation, deps.historyPage))
+    else await context.queryClient.fetchQuery(sessionsQuery(deps))
   },
   component: Sessions,
 })
 
 function Sessions() {
-  const { view } = useSuspenseQuery(sessionsQuery(Route.useLoaderDeps())).data
+  const { conversation } = Route.useSearch()
   return (
     <section className="events-list sessions" aria-labelledby="sessions-title">
-      {'messages' in view ? <Conversation {...view} /> : <SessionList {...view} />}
+      {conversation ? <Conversation key={conversation} conversation={conversation} /> : <SessionList />}
     </section>
   )
 }
 
-function Conversation({
-  conversation,
-  state,
-  messages,
-  hasMore,
-}: ReturnType<typeof queryConversation> & { conversation: string }) {
+function Conversation({ conversation }: { conversation: string }) {
   const search = Route.useSearch()
   const { historyPage = 1 } = search
+  const history = useSuspenseInfiniteQuery(historyQuery(conversation, historyPage))
+  const messages = history.data.pages.flatMap((page) => page.messages)
+  const state = history.data.pages[0].state
+  const loading = useDelayed(history.isFetchingNextPage || history.isFetchingPreviousPage)
+  const transcript = useRef<HTMLOListElement>(null)
+  const anchor = useRef<{ node: Element; top: number } | null>(null)
+  useLayoutEffect(() => {
+    if (history.isFetchingPreviousPage || !anchor.current) return
+    const { node, top } = anchor.current
+    anchor.current = null
+    if (node.isConnected) window.scrollBy(0, node.getBoundingClientRect().top - top)
+  }, [history.isFetchingPreviousPage])
   return (
     <>
       <header className="toolbar">
         <div>
           <h1 id="sessions-title">HTTP conversation</h1>
-          <span className="toolbar-count">Page {historyPage} · Oldest first</span>
+          <span className="toolbar-count">{messages.length} shown · Oldest first</span>
         </div>
         <Link
           className="button button-secondary"
@@ -97,13 +138,36 @@ function Conversation({
         <p>
           Conversation ID: <code>{conversation}</code> · {state}
         </p>
+        {history.hasPreviousPage && (
+          <button
+            className="button button-secondary"
+            type="button"
+            disabled={history.isFetching}
+            onClick={() => {
+              const node = transcript.current?.firstElementChild
+              if (node) anchor.current = { node, top: node.getBoundingClientRect().top }
+              void history.fetchPreviousPage()
+            }}
+          >
+            {history.isFetchingPreviousPage
+              ? 'Loading…'
+              : history.isFetchPreviousPageError
+                ? 'Retry earlier messages'
+                : 'Earlier messages'}
+          </button>
+        )}
         {messages.length === 0 ? (
           <div className="empty-state">
             <h2>{historyPage > 1 ? 'No messages on this page' : 'Session unavailable'}</h2>
             <p>Messages may have expired or been deleted.</p>
+            {historyPage > 1 && (
+              <Link to="/sessions" search={{ ...search, historyPage: undefined }}>
+                Start at the beginning
+              </Link>
+            )}
           </div>
         ) : (
-          <ol className="transcript" aria-label="Retained messages">
+          <ol ref={transcript} className="transcript" aria-label="Retained messages" aria-busy={history.isFetching}>
             {messages.map((message) => (
               <li key={message.id}>
                 <h2 className="section-title">
@@ -115,35 +179,29 @@ function Conversation({
           </ol>
         )}
       </div>
-      {(historyPage > 1 || hasMore) && (
-        <nav className="pagination" aria-label="Conversation pages">
-          {historyPage > 1 && (
-            <Link
-              className="button button-secondary"
-              to="/sessions"
-              preload={false}
-              search={{ ...search, historyPage: historyPage - 1 }}
-            >
-              Earlier messages
-            </Link>
-          )}
-          {hasMore && (
-            <Link
-              className="button button-secondary"
-              to="/sessions"
-              preload={false}
-              search={{ ...search, historyPage: historyPage + 1 }}
-            >
-              Later messages
-            </Link>
-          )}
-        </nav>
+      {loading && history.isFetchingNextPage && <SkeletonRows count={3} />}
+      {history.hasNextPage && (
+        <div className="pagination">
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={history.isFetching}
+            onClick={() => void history.fetchNextPage()}
+          >
+            {history.isFetchingNextPage
+              ? 'Loading…'
+              : history.isFetchNextPageError
+                ? 'Retry later messages'
+                : 'Later messages'}
+          </button>
+        </div>
       )}
     </>
   )
 }
 
-function SessionList({ sessions, hasMore }: ReturnType<typeof querySessions>) {
+function SessionList() {
+  const { sessions, hasMore } = useSuspenseQuery(sessionsQuery(Route.useLoaderDeps())).data
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const { page = 1, q } = search

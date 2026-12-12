@@ -108,6 +108,9 @@ it('reads chronological history across Events pages without leaking unrelated ev
   message('thread', 'unrelated', { lure: 'openai', operation: 'chat_completion' })
   const first = queryConversation('thread')
   const second = queryConversation('thread', 2)
+  const boundary = first.messages.at(-1)
+  expect(queryConversation('thread', 1, { ...boundary, earlier: false }).messages).toEqual(second.messages)
+  expect(queryConversation('thread', 1, { ...second.messages[0], earlier: true }).messages).toEqual(first.messages)
   expect(first.hasMore).toBe(true)
   expect(second.hasMore).toBe(false)
   const messages = [...first.messages, ...second.messages]

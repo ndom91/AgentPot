@@ -77,21 +77,39 @@ export function querySessions({ page = 1, q = '' } = {}) {
   return { sessions: sessions.slice(0, sessionPageSize), hasMore: sessions.length > sessionPageSize }
 }
 
-export function queryConversation(correlation: string, page = 1) {
+export function queryConversation(
+  correlation: string,
+  page = 1,
+  cursor?: { timestamp: string; id: number; earlier: boolean },
+) {
+  const direction = cursor?.earlier ? 'DESC' : 'ASC'
+  const boundary = cursor ? `AND (timestamp,id) ${cursor.earlier ? '<' : '>'} (?,?)` : ''
   // Sort just the IDs and timestamps before loading the requested page of evidence.
   const messages = database()
     .prepare(
       `WITH history AS (
-        SELECT id FROM events WHERE ${sessionMessages} AND correlation = ?
-        ORDER BY timestamp, id LIMIT ? OFFSET ?
+        SELECT id FROM events WHERE ${sessionMessages} AND correlation = ? ${boundary}
+        ORDER BY timestamp ${direction}, id ${direction} LIMIT ? OFFSET ?
       )
       SELECT id, timestamp, source, lure, capture_status, evidence FROM events
-      WHERE id IN (SELECT id FROM history) ORDER BY timestamp, id`,
+      WHERE id IN (SELECT id FROM history) ORDER BY timestamp ${direction}, id ${direction}`,
     )
-    .all(correlation, sessionPageSize + 1, (page - 1) * sessionPageSize) as (EventEvidence & { source: string })[]
+    .all(
+      correlation,
+      ...(cursor ? [cursor.timestamp, cursor.id] : []),
+      sessionPageSize + 1,
+      cursor ? 0 : (page - 1) * sessionPageSize,
+    ) as (EventEvidence & { source: string })[]
   const state =
     (database()
       .prepare(`SELECT ${lifecycle} AS state FROM conversations WHERE conversation_id=?`)
       .get(Date.now(), correlation)?.state as HttpSession['state'] | undefined) ?? 'Unknown'
-  return { messages: messages.slice(0, sessionPageSize), hasMore: messages.length > sessionPageSize, state }
+  const batch = messages.slice(0, sessionPageSize)
+  const more = messages.length > sessionPageSize
+  return {
+    messages: cursor?.earlier ? batch.reverse() : batch,
+    hasEarlier: cursor ? (cursor.earlier ? more : true) : page > 1,
+    hasMore: cursor?.earlier ? true : more,
+    state,
+  }
 }
