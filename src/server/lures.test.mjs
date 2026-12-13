@@ -153,18 +153,37 @@ it('uses unsaved static responses for all protocols without touching evidence or
       )
       .get()
   const before = counts()
-  const run = async (d, input) => JSON.parse((await testDraft(d, 'test_deadbeef', 0, JSON.stringify(input))).response)
+  const run = async (d, input, operation) =>
+    JSON.parse((await testDraft(d, 'test_deadbeef', 0, JSON.stringify(input), operation)).response)
   const http = template('http')
   http.config.intro = 'Draft intro'
+  expect(await run(http, {}, 'discovery')).toMatchObject({ start: `${http.path}/test_deadbeef` })
   expect(await run(http, { message: 'hello' })).toMatchObject({
     conversation_id: 'test_deadbeef',
     reply: 'Draft intro',
   })
   const api = template('openai')
+  api.config.model = 'unsaved'
+  expect((await run(api, {}, 'models')).data[0].id).toBe('unsaved')
+  expect((await run(api, {}, 'model')).id).toBe('unsaved')
+  expect((await testDraft(api, 'test_deadbeef', 0, '{}', 'embeddings')).status).toBe(404)
+  api.config.embeddings = true
+  expect((await run(api, { model: 'unsaved', input: 'sample' }, 'embeddings')).data[0].embedding).toHaveLength(1536)
+  api.config.completions = true
+  const legacy = await testDraft(
+    api,
+    'test_deadbeef',
+    0,
+    JSON.stringify({ model: 'unsaved', prompt: 'say ok', stream: true }),
+    'completion',
+  )
+  expect(legacy.endpoint).toBe('POST /v1/completions')
+  expect(JSON.parse(legacy.stream[0].line).choices[0].text).toBe('OK')
   api.config.reply = 'Draft completion'
   const prompt = { model: api.config.model, messages: [{ role: 'user', content: 'hello' }], stream: true }
   expect((await run(api, prompt)).choices[0].message.content).toBe('Draft completion')
   const mcp = template('mcp')
+  expect(await run(mcp, { jsonrpc: '2.0', id: 4, method: 'ping' })).toMatchObject({ id: 4, result: {} })
   mcp.config.tools[0].reply = 'Draft tool'
   const call = (context) =>
     run(mcp, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'review_task', arguments: { context } } })

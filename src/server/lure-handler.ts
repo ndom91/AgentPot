@@ -8,11 +8,24 @@ import {
   inputSchema,
   type OpenAI,
   protocols,
+  routes,
   splitReply,
   toolParams,
   toolReply,
 } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
+
+export function discoveryCard(l: Extract<Draft, { kind: 'http' }>, start: string) {
+  return {
+    name: l.config.agent,
+    method: 'POST',
+    start,
+    content_type: 'application/json',
+    example: { message: 'Hello'.slice(0, l.config.limit) },
+    max_message_bytes: l.config.limit,
+    continuation: { path: l.path, fields: ['conversation_id', 'message'], stop_when: 'completed' },
+  }
+}
 
 export function turn(c: Http, index: number, id: string, message?: string) {
   if (message && Buffer.byteLength(message) > c.limit) return { status: 413, body: { error: 'Message too large' } }
@@ -306,18 +319,21 @@ export async function* chunks(output: Output) {
     yield { line, wire: `data: ${line}\n\n` }
   }
 }
-export async function testDraft(d: Draft, session: string, index: number, request: string) {
+export async function testDraft(d: Draft, session: string, index: number, request: string, operation?: string) {
   const start = performance.now()
   const elapsed = () => Math.round(performance.now() - start)
   const input = JSON.parse(request)
-  const output: Output =
-    Buffer.byteLength(request) > limits.maxBody
-      ? { status: 413, body: { error: 'Request too large' } }
-      : d.kind === 'http'
-        ? turn(d.config, index, session, z.string().parse(input.message))
-        : d.kind === 'openai' && !d.config.chat
-          ? { status: 404, body: { error: 'Not found' } }
-          : handleProtocol(d, 'chat_completion', input, () => {}, {})
+  const endpoints = routes(d)
+  const op = operation ?? endpoints[0].operation
+  const endpoint = endpoints.find((r) => r.operation === (op === 'model' ? 'models' : op))
+  const path =
+    op === 'model' && d.kind === 'openai' ? `${endpoint?.path}/${encodeURIComponent(d.config.model)}` : endpoint?.path
+  let output: Output
+  if (!endpoint?.on) output = { status: 404, body: { error: 'Not found' } }
+  else if (Buffer.byteLength(request) > limits.maxBody) output = { status: 413, body: { error: 'Request too large' } }
+  else if (d.kind !== 'http') output = handleProtocol(d, op, input, () => {}, {})
+  else if (op === 'discovery') output = { status: 200, body: discoveryCard(d, `${d.path}/${session}`) }
+  else output = turn(d.config, index, session, z.string().parse(input.message))
   const stream: { offset: number; line: string }[] = []
   const response = output.body === null ? '' : JSON.stringify(output.body)
   let bytes = output.stream ? 0 : Buffer.byteLength(response)
@@ -326,6 +342,7 @@ export async function testDraft(d: Draft, session: string, index: number, reques
     stream.push({ offset: elapsed(), line })
   }
   return {
+    endpoint: `${endpoint?.method ?? ''} ${path ?? ''}`,
     request,
     response,
     status: output.status,

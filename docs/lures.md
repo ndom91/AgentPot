@@ -87,7 +87,7 @@ Initialization negotiates `2025-11-25`, `2025-06-18` or `2025-03-26`. An unsuppo
 
 1. Choose **Configure** or **New lure**. Pick a protocol and a unique endpoint. Disabled lures still reserve their paths.
 2. Choose a persona. Applying one replaces the texts it supplies and leaves endpoints, streaming, tools and script steps alone.
-3. Use **Test** to try unsaved changes in memory, even when the decoy is offline. Sandbox exchanges don't create events, sessions or Overview counts.
+3. Use **Test** to try unsaved changes in memory, even when the decoy is offline. Inspect the HTTP discovery card, ping the MCP server or call a tool. For OpenAI, choose an operation to list or retrieve a model, send chat or legacy text completions, or test embeddings. Disabled endpoints return `404`. Sandbox exchanges don't create events, sessions or Overview counts.
 4. Choose **Save changes**. The next request uses the new configuration. Existing HTTP conversations keep the script they started with.
 
 ## Customize a persona

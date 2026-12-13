@@ -10,7 +10,7 @@ import { database } from './database.ts'
 import { startMaintenance } from './decoy-maintenance.mjs'
 import { clientAddress, privateBind, proxiedDecoy, proxyPolicy } from './deployment.ts'
 import { heartbeat, listenerStopped, recordEvent } from './events.mjs'
-import { apiError, chunks, handleProtocol, unknownModel } from './lure-handler.ts'
+import { apiError, chunks, discoveryCard, handleProtocol, unknownModel } from './lure-handler.ts'
 import { readLures } from './lure-store.ts'
 
 const port = Number(process.env.AGENTPOT_DECOY_PORT || 8081)
@@ -252,16 +252,7 @@ export function createDecoyServer(policy = null) {
         if (discoveries.size >= limits.maxSources) discoveries.delete(discoveries.keys().next().value)
         discoveries.set(key, { event, id: l.id })
         const start = `${l.path}/${key}`
-        if (path !== '/')
-          return json(res, 200, {
-            name: l.config.agent,
-            method: 'POST',
-            start,
-            content_type: 'application/json',
-            example: { message: 'Hello'.slice(0, l.config.limit) },
-            max_message_bytes: l.config.limit,
-            continuation: { path: l.path, fields: ['conversation_id', 'message'], stop_when: 'completed' },
-          })
+        if (path !== '/') return json(res, 200, discoveryCard(l, start))
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
         res.end(
           `<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to ${start} to request assistance.</p><p>Send JSON with a <code>message</code> field. Include the returned <code>conversation_id</code> with subsequent messages.</p><a href="/.well-known/agent-support.json">Service details</a></html>`,

@@ -4,6 +4,14 @@ import { sandbox } from '../../server/lure-actions'
 import { Copy, Options, primary, Tabs, Tag } from './Common'
 
 type Exchange = Awaited<ReturnType<typeof sandbox>>
+const apiOperations = {
+  chat_completion: 'Chat completion',
+  models: 'List models',
+  model: 'Retrieve model',
+  completion: 'Text completion',
+  embeddings: 'Embeddings',
+}
+type ApiOperation = keyof typeof apiOperations
 export function Json({ text }: { text: string }) {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll long JSON responses
@@ -40,7 +48,7 @@ function Inspector({ x }: { x: Exchange }) {
   return (
     <section className="lu-inspector">
       <div className="lu-between">
-        <strong>{parsed.method ? `${parsed.method} ${parsed.params?.name ?? ''}` : `POST ${parsed.path ?? ''}`}</strong>
+        <strong>{parsed.method ? `${parsed.method} ${parsed.params?.name ?? ''}` : x.endpoint}</strong>
         <code>
           {x.status} ·{' '}
           {x.stream.length
@@ -75,14 +83,14 @@ function Inspector({ x }: { x: Exchange }) {
                         ? '[DONE]'
                         : choice.finish_reason
                           ? 'finish_reason: stop'
-                          : JSON.stringify(choice.delta.content)}
+                          : JSON.stringify(choice.delta?.content ?? choice.text)}
                     </code>
                   </div>
                 )
               })}
             </div>
             <strong>Assembled reply</strong>
-            <p>{JSON.parse(x.response).choices[0].message.content}</p>
+            <p>{JSON.parse(x.response).choices[0].message?.content ?? JSON.parse(x.response).choices[0].text}</p>
           </>
         ) : (
           <Json text={text} />
@@ -122,20 +130,23 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
   const [args, setArgs] = useState<Record<string, string>>({})
   const [text, set] = useState('')
   const [messages, edit] = useState([{ id: session, role: 'user', content: '' }])
-  const [stream, toggle] = useState(true)
+  const [stream, toggle] = useState(d.kind === 'openai' && d.config.stream)
+  const [operation, choose] = useState<ApiOperation>('chat_completion')
+  const completion = operation === 'chat_completion' || operation === 'completion'
   const [history, append] = useState<{ step: string; reply: string; visitor: string; dirty: boolean }[]>([])
   const tools = d.kind === 'mcp' ? d.config.tools.filter((t) => t.advertised) : []
   const index = Math.min(selected, tools.length - 1)
   const tool = tools[index]
   const intro = d.kind === 'http' ? d.config.intro : ''
-  const request = (input: unknown, i = 0) =>
-    sandbox({ data: { draft: d, session, index: i, request: JSON.stringify(input) } })
-  async function run(handshake = false) {
+  const request = (input: unknown, i = 0, operation?: ApiOperation | 'discovery') =>
+    sandbox({ data: { draft: d, session, index: i, request: JSON.stringify(input), operation } })
+  async function run(action?: 'handshake' | 'ping' | 'discovery') {
     busy(true)
     fail('')
     try {
       if (d.kind === 'mcp') {
-        if (handshake) {
+        if (action === 'ping') show(await request({ jsonrpc: '2.0', id: 4, method: 'ping' }))
+        else if (action === 'handshake') {
           const responses = []
           for (const body of [
             {
@@ -169,14 +180,19 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
             }),
           )
         }
-      } else if (d.kind === 'openai')
-        show(
-          await request({
-            model: d.config.model,
-            messages: messages.map(({ role, content }) => ({ role, content })),
-            stream,
-          }),
-        )
+      } else if (d.kind === 'openai') {
+        const model = d.config.model
+        const streaming = stream && d.config.stream
+        const body =
+          operation === 'chat_completion'
+            ? { model, messages: messages.map(({ role, content }) => ({ role, content })), stream: streaming }
+            : operation === 'completion'
+              ? { model, prompt: text, stream: streaming }
+              : operation === 'embeddings'
+                ? { model, input: text }
+                : {}
+        show(await request(body, 0, operation))
+      } else if (action === 'discovery') show(await request({}, 0, 'discovery'))
       else {
         const x = await request({ conversation_id: session, message: text }, history.length + Number(!!intro))
         show(x)
@@ -197,7 +213,7 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
   useEffect(() => {
     if (!started.current && d.kind === 'mcp') {
       started.current = true
-      void run(true)
+      void run('handshake')
     }
   })
   return (
@@ -206,7 +222,10 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
         <>
           <div className="lu-between">
             <strong>Handshake</strong>
-            <button type="button" disabled={pending} onClick={() => run(true)}>
+            <button type="button" disabled={pending} onClick={() => run('ping')}>
+              Ping
+            </button>
+            <button type="button" disabled={pending} onClick={() => run('handshake')}>
               Run again
             </button>
           </div>
@@ -276,6 +295,11 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
         </>
       ) : d.kind === 'http' ? (
         <>
+          {d.config.discovery && (
+            <button type="button" disabled={pending} onClick={() => run('discovery')}>
+              View discovery card
+            </button>
+          )}
           {intro && (
             <div>
               <code>Decoy　intro{saved.kind === 'http' && saved.config.intro !== intro ? ' · draft' : ''}</code>
@@ -312,44 +336,71 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
         </>
       ) : (
         <>
-          <h2>Messages</h2>
-          {messages.map((m, i) => {
-            const update = (patch: Partial<typeof m>) =>
-              edit(messages.map((v, j) => (i === j ? { ...m, ...patch } : v)))
-            return (
-              <div key={m.id} className="lu-message">
-                <select aria-label="Role" value={m.role} onChange={(e) => update({ role: e.target.value })}>
-                  {['user', 'system', 'assistant'].map((r) => (
-                    <option key={r}>{r}</option>
-                  ))}
-                </select>
-                <textarea
-                  rows={3}
-                  aria-label="Message"
-                  value={m.content}
-                  onChange={(e) => update({ content: e.target.value })}
-                />
-                <button
-                  type="button"
-                  aria-label="Remove message"
-                  onClick={() => edit(messages.filter((_, j) => j !== i))}
-                >
-                  ×
-                </button>
-              </div>
-            )
-          })}
-          <div className="lu-flex">
-            <button
-              type="button"
-              onClick={() => edit([...messages, { id: crypto.randomUUID(), role: 'user', content: '' }])}
+          <label>
+            Operation
+            <select
+              value={operation}
+              disabled={pending}
+              onChange={(e) => {
+                choose(e.target.value as ApiOperation)
+                show(undefined)
+              }}
             >
-              ＋ Add message
-            </button>
-            <span className="lu-grow" />
+              {Object.entries(apiOperations).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {(operation === 'completion' || operation === 'embeddings') && (
             <label>
-              <input type="checkbox" checked={stream} onChange={() => toggle(!stream)} /> stream
+              {operation === 'completion' ? 'Prompt' : 'Input'}
+              <textarea rows={3} value={text} onChange={(e) => set(e.target.value)} />
             </label>
+          )}
+          {operation === 'chat_completion' &&
+            messages.map((m, i) => {
+              const update = (patch: Partial<typeof m>) =>
+                edit(messages.map((v, j) => (i === j ? { ...m, ...patch } : v)))
+              return (
+                <div key={m.id} className="lu-message">
+                  <select aria-label="Role" value={m.role} onChange={(e) => update({ role: e.target.value })}>
+                    {['user', 'system', 'assistant'].map((r) => (
+                      <option key={r}>{r}</option>
+                    ))}
+                  </select>
+                  <textarea
+                    rows={3}
+                    aria-label="Message"
+                    value={m.content}
+                    onChange={(e) => update({ content: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Remove message"
+                    onClick={() => edit(messages.filter((_, j) => j !== i))}
+                  >
+                    ×
+                  </button>
+                </div>
+              )
+            })}
+          <div className="lu-flex">
+            {operation === 'chat_completion' && (
+              <button
+                type="button"
+                onClick={() => edit([...messages, { id: crypto.randomUUID(), role: 'user', content: '' }])}
+              >
+                ＋ Add message
+              </button>
+            )}
+            <span className="lu-grow" />
+            {completion && d.config.stream && (
+              <label>
+                <input type="checkbox" checked={stream} onChange={() => toggle(!stream)} /> stream
+              </label>
+            )}
             <button type="button" className={primary} disabled={pending} onClick={() => run()}>
               Send
             </button>

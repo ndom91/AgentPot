@@ -53,6 +53,7 @@ export const sandbox = createServerFn({ method: 'POST' })
       session: z.string().regex(/^test_[\da-f-]{8,36}$/),
       index: z.int().nonnegative(),
       request: z.string().max(65536),
+      operation: z.enum(['discovery', 'models', 'model', 'chat_completion', 'completion', 'embeddings']).optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -61,5 +62,5 @@ export const sandbox = createServerFn({ method: 'POST' })
     const error = Object.values(problems(draft, []))[0]
     if (error) throw new Error(error)
     const { testDraft } = await import('./lure-handler')
-    return testDraft(draft, session, index, request)
+    return testDraft(draft, session, index, request, data.operation)
   })
