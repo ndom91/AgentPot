@@ -71,6 +71,15 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
   if (same.session === undefined) columns.push(['MCP session', 88])
   columns.push(['Status', 52], ['In', 58], ['Out', 58], ['Took', 60])
   const total = columns.reduce((sum, [, width]) => sum + width, 0)
+  const headings = (
+    <tr className="request-columns">
+      {columns.map(([title]) => (
+        <th key={title} scope="col">
+          {title}
+        </th>
+      ))}
+    </tr>
+  )
   return (
     <table ref={table} className="request-table" aria-label="Requests by UTC day" style={{ minWidth: total }}>
       <colgroup>
@@ -79,9 +88,13 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
         ))}
       </colgroup>
       {start > 0 && (
-        <tbody aria-hidden="true" style={{ height: start }}>
-          <tr />
-        </tbody>
+        <>
+          {/* Keep a header in the spacer when the start of the day has scrolled out of the virtual range. */}
+          <thead>{headings}</thead>
+          <tbody aria-hidden="true" style={{ height: `calc(${start}px - var(--request-header-height))` }}>
+            <tr />
+          </tbody>
+        </>
       )}
       {chunks.map((chunk) => {
         const from = chunk.index * chunkSize
@@ -105,13 +118,7 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
                           </div>
                         </th>
                       </tr>
-                      <tr className="request-columns">
-                        {columns.map(([title]) => (
-                          <th key={title} scope="col">
-                            {title}
-                          </th>
-                        ))}
-                      </tr>
+                      {headings}
                     </>
                   )}
                   <Row

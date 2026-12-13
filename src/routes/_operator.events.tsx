@@ -60,7 +60,6 @@ function listQuery(filters: RequestSearch, pages = 1) {
       getRequests({ data: { ...filters, ...('pages' in pageParam ? pageParam : { cursor: pageParam }) }, signal }),
     getNextPageParam: ({ offset, rows, count, through, now }) =>
       offset + rows.length < count ? { offset: offset + rows.length, through, now } : undefined,
-    refetchInterval: (query) => (query.state.data?.pages[0]?.count === 0 ? 10000 : false),
   })
 }
 
@@ -105,10 +104,31 @@ function Events() {
   const navigate = Route.useNavigate()
   const search = Route.useSearch()
   const { filters } = Route.useLoaderDeps()
-  const list = useSuspenseInfiniteQuery(listQuery(filters, search.pages))
+  const [scrolled, setScrolled] = useState(false)
+  // Hold the current snapshot while reading older events so new rows don't shift the list.
+  const follow = !filters.until && !scrolled
+  const list = useSuspenseInfiniteQuery({
+    ...listQuery(filters, search.pages),
+    refetchInterval: follow ? 10000 : false,
+    refetchOnWindowFocus: !scrolled,
+  })
+  const live = follow && !list.isPaused
   const data = list.data.pages[0]
   if (!data.days) throw new Error('Missing initial request page')
   const { eventCount, count, rawCount, same } = data
+  useEffect(() => {
+    if (!count) setScrolled(false)
+  }, [count])
+  const indicator = !filters.until && (
+    <span
+      className="request-live"
+      data-live={live}
+      role="status"
+      title={scrolled ? 'Scroll to the top to resume live updates' : live ? 'Updates every 10 seconds' : undefined}
+    >
+      {live ? 'Live' : 'Paused'}
+    </span>
+  )
   const rows = useMemo(() => list.data.pages.flatMap((page) => page.rows), [list.data.pages])
   const [highlight, setHighlight] = useState<string>()
   const inspecting = !!(search.request || search.event) && !search.closed
@@ -204,9 +224,10 @@ function Events() {
     return (
       <div className="requests">
         <header className="toolbar empty-head">
-          <div>
+          <div className="request-heading">
             <h1>Events</h1>
             <span className="toolbar-count">0 recorded</span>
+            {indicator}
           </div>
           <p className="empty-hint">Filters appear once there's something to filter.</p>
         </header>
@@ -218,12 +239,13 @@ function Events() {
   return (
     <div className="requests">
       <header className="toolbar">
-        <div>
+        <div className="request-heading">
           <h1 id="events-title">Events</h1>
           <span className="toolbar-count">
             {count} {lure ? `${lureName(lure)} request${count === 1 ? '' : 's'}` : count === 1 ? 'event' : 'events'} ·{' '}
             {rawCount} raw {rawCount === 1 ? 'event' : 'events'}
           </span>
+          {indicator}
         </div>
         <div className="request-filters">
           <Search value={q ?? ''} onSearch={(value) => change({ q: value || undefined })} />
@@ -275,7 +297,7 @@ function Events() {
         </div>
       )}
       <div className="request-body">
-        <div className="request-list">
+        <div className="request-list" onScroll={(event) => setScrolled(!!count && event.currentTarget.scrollTop > 0)}>
           {!count ? (
             data.relaxed && (
               <FilteredEvents filters={filters} relaxed={data.relaxed} inWindow={eventCount} change={change} />
