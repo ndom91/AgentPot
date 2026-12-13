@@ -2,7 +2,7 @@ import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EmptyState } from '../components/EmptyState'
 import { usePhone } from '../components/GridField'
 import { ListError, ListRouteError } from '../components/ListError'
@@ -166,13 +166,22 @@ function Filters({ phone }: { phone: boolean }) {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const dialog = useRef<HTMLDialogElement>(null)
+  const query = useRef<HTMLInputElement>(null)
+  const [draft, setDraft] = useState<{ state?: string; window?: string }>({})
+  const filters = { state: search.state, window: search.window, ...(phone && draft) }
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  function apply(form: HTMLFormElement) {
+  useEffect(() => {
+    if (query.current && document.activeElement !== query.current) query.current.value = search.q ?? ''
+  }, [search.q])
+  function apply(values = filters) {
     clearTimeout(timer.current)
-    const values = Object.fromEntries(new FormData(form))
-    void navigate({ search: sessionSearch({ ...values, lure: search.lure }), replace: true })
+    void navigate({ search: sessionSearch({ ...values, q: query.current?.value, lure: search.lure }), replace: true })
     dialog.current?.close()
+  }
+  function change(values: typeof filters) {
+    if (phone) setDraft(values)
+    else apply(values)
   }
   const form = (
     <form
@@ -180,30 +189,23 @@ function Filters({ phone }: { phone: boolean }) {
       aria-label="Filter sessions"
       onSubmit={(event) => {
         event.preventDefault()
-        apply(event.currentTarget)
-      }}
-      onChange={(event) => {
-        if (phone) return
-        const el = event.currentTarget
-        if (event.target instanceof HTMLSelectElement) apply(el)
-        else {
-          clearTimeout(timer.current)
-          timer.current = setTimeout(() => apply(el), 250)
-        }
+        apply()
       }}
     >
       <SelectFilter
-        key={search.state ?? 'all'}
         label="State"
-        name="state"
-        defaultValue={search.state ?? 'all'}
+        value={filters.state}
+        defaultValue="all"
+        portalContainer={phone ? dialog : undefined}
+        onChange={(state) => change({ ...filters, state })}
         options={{ all: 'All', open: 'Open', expired: 'Expired' }}
       />
       <SelectFilter
-        key={search.window ?? '7d'}
         label="Window"
-        name="window"
-        defaultValue={search.window ?? '7d'}
+        value={filters.window}
+        defaultValue="7d"
+        portalContainer={phone ? dialog : undefined}
+        onChange={(window) => change({ ...filters, window })}
         options={windows}
       />
       <input
@@ -211,8 +213,11 @@ function Filters({ phone }: { phone: boolean }) {
         type="search"
         defaultValue={search.q}
         maxLength={128}
-        ref={(el) => {
-          if (el && document.activeElement !== el) el.value = search.q ?? ''
+        ref={query}
+        onChange={() => {
+          if (phone) return
+          clearTimeout(timer.current)
+          timer.current = setTimeout(() => apply(), 250)
         }}
         placeholder="Conversation ID or source address"
         aria-label="Conversation ID or source address"
@@ -234,9 +239,12 @@ function Filters({ phone }: { phone: boolean }) {
         className="sl-sheet"
         ref={dialog}
         aria-labelledby="sl-filters-title"
-        onClose={() => dialog.current?.querySelector('form')?.reset()}
+        onClose={() => {
+          setDraft({})
+          dialog.current?.querySelector('form')?.reset()
+        }}
       >
-        <div>
+        <div className="sl-sheet-heading">
           <h2 id="sl-filters-title">Filters</h2>
           <button type="button" aria-label="Close filters" onClick={() => dialog.current?.close()}>
             <X size={18} />

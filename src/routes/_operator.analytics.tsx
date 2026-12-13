@@ -187,12 +187,15 @@ function Controls({ data, phone, search, update }: Props) {
     <>
       <SelectFilter
         label="Protocol"
+        portalContainer={phone ? sheet : undefined}
         value={search.protocol}
         options={{ '': 'All protocols', ...protocols }}
         onChange={(protocol) => update({ ...reset, protocol: protocol as Protocol | undefined, lure: undefined })}
       />
       <SelectFilter
         label="Lure"
+        searchable
+        portalContainer={phone ? sheet : undefined}
         value={search.lure}
         options={{
           '': 'All lures',

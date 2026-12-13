@@ -37,8 +37,11 @@
 .sessions .button-primary:hover:not(:disabled) {
   background: var(--accent-hover, var(--accent));
 }
-.sl-filters select {
-  min-width: 68px;
+.sl-filters .ap-filter {
+  width: 166px;
+}
+.sl-filters .ap-filter:first-of-type {
+  width: 132px;
 }
 .sl-layout {
   display: flex;
@@ -503,13 +506,13 @@
   .sl-sheet::backdrop {
     background: #0009;
   }
-  .sl-sheet > div {
+  .sl-sheet-heading {
     display: flex;
     justify-content: space-between;
     align-items: center;
     font-size: 15px;
   }
-  .sl-sheet > div button {
+  .sl-sheet-heading button {
     padding: 10px;
   }
   .sl-filters {
@@ -523,7 +526,9 @@
     height: 44px;
     font-size: 16px;
   }
-  .sl-filters select {
-    flex: 1;
+  .sl-filters .ap-filter,
+  .sl-filters .ap-filter:first-of-type {
+    width: 100%;
+    min-height: var(--control-h);
   }
 }

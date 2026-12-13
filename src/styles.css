@@ -568,8 +568,9 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 28px 0 10px;
   border: 1px solid var(--line-300);
   border-radius: var(--radius-2);
   background: var(--bg-300);
@@ -578,7 +579,8 @@ button:disabled {
 .ap-filter:hover {
   background: var(--bg-400);
 }
-.ap-filter:focus-within {
+.ap-filter:focus-visible,
+.ap-filter[data-popup-open] {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -596,13 +598,16 @@ input {
   background: var(--bg-300);
   color: var(--fg-200);
 }
-.ap-filter select {
-  min-height: 34px;
-  padding: 0 20px 0 0;
-  border: 0;
-  background: transparent;
-  font-weight: 500;
-  outline: none;
+.filter-popup input {
+  min-height: 28px;
+  padding-left: 24px;
+  background: var(--bg-100);
+}
+.filter-popup button {
+  color: var(--accent-text);
+}
+.filter-popup button:where(:disabled) {
+  color: var(--fg-400);
 }
 body select.ap-select {
   appearance: none;
@@ -611,10 +616,6 @@ body select.ap-select {
   background-size: 12px;
   background-repeat: no-repeat;
   padding-right: 28px;
-}
-.ap-filter select.ap-select {
-  background-position: right center;
-  padding-right: 20px;
 }
 .table-scroll {
   overflow: auto;
@@ -1093,11 +1094,6 @@ body select.ap-select {
   .ap-filter {
     width: 100%;
     min-height: 44px;
-  }
-  .ap-filter select {
-    flex: 1;
-    min-width: 0;
-    min-height: 40px;
   }
   .table-scroll {
     display: none;

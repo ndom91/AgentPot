@@ -57,31 +57,17 @@
   font-size: 12px;
   min-width: 0;
 }
-.request-filters .ap-filter select {
-  min-width: 0;
-  width: 112px;
-  text-overflow: ellipsis;
-}
-.request-filters .multi-trigger {
+.request-filters .ap-filter {
   width: 202px;
   max-width: 100%;
-  padding-right: 28px;
 }
 @media (min-width: 768px) {
-  .request-filters .multi-trigger:first-of-type {
+  .request-filters .ap-filter:first-of-type {
     width: 240px;
   }
-}
-.multi-popup input {
-  min-height: 28px;
-  padding-left: 24px;
-  background: var(--bg-100);
-}
-.multi-popup button {
-  color: var(--accent-text);
-}
-.multi-popup button:where(:disabled) {
-  color: var(--fg-400);
+  .request-filters .ap-filter[data-multiple="false"] {
+    width: 180px;
+  }
 }
 .request-filters .button-ghost:disabled {
   visibility: hidden;
@@ -94,7 +80,6 @@
 .request-filters > input:not(:placeholder-shown) {
   border-color: var(--accent);
 }
-.request-filters [data-active="true"] select,
 .request-filters > input:not(:placeholder-shown) {
   color: var(--fg-100);
 }
@@ -341,11 +326,7 @@
     grid-column: 1 / -1;
     width: 100%;
   }
-  .request-filters .ap-filter select {
-    flex: 1;
-    width: 0;
-  }
-  .request-filters .multi-trigger {
+  .request-filters .ap-filter {
     width: 100%;
     gap: 5px;
     padding-inline: 8px 22px;

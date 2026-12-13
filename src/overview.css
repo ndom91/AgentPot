@@ -34,6 +34,9 @@
 .overview .toolbar {
   padding-block: 10px;
 }
+.overview .ap-filter {
+  width: 178px;
+}
 :where(.overview) .toolbar .ov-line {
   gap: 16px;
   white-space: nowrap;
@@ -727,9 +730,6 @@
   .ov-id small,
   .overview .toolbar .ov-line {
     width: 100%;
-  }
-  .overview .ap-filter {
-    width: auto;
   }
   .ov-section-head {
     gap: 6px 12px;

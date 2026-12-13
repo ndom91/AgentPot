@@ -11,7 +11,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ExportDialog } from '../components/Dialogs'
 import { FilterChips, FilteredEvents } from '../components/FilteredEvents'
 import { ListError, ListRouteError } from '../components/ListError'
-import { MultiSelectFilter } from '../components/MultiSelectFilter'
 import { Removed } from '../components/NotFound'
 import { RequestPane } from '../components/RequestPane'
 import { RequestTable } from '../components/RequestTable'
@@ -197,7 +196,7 @@ function Events() {
       const target = e.target as HTMLElement
       if (
         target.closest(
-          'input,select,textarea,[contenteditable],.multi-popup,.multi-trigger,.account-menu,[aria-haspopup="menu"]',
+          'input,select,textarea,[contenteditable],.filter-popup,.ap-filter,.account-menu,[aria-haspopup="menu"]',
         )
       )
         return
@@ -262,8 +261,9 @@ function Events() {
         </div>
         <div className="request-filters">
           <Search value={q ?? ''} onSearch={(value) => change({ q: value || undefined })} />
-          <MultiSelectFilter
-            aria-label="Lure"
+          <SelectFilter
+            multiple
+            label="Lure"
             noun="lures"
             options={lureOptions}
             value={lures}
@@ -276,15 +276,17 @@ function Events() {
               })
             }
           />
-          <MultiSelectFilter
-            aria-label="Method"
+          <SelectFilter
+            multiple
+            label="Method"
             noun="methods"
             options={options(data.methods, methods)}
             value={methods}
             onChange={(v) => change({ methods: isSetFilterActive(v) ? v : undefined, method: undefined })}
           />
-          <MultiSelectFilter
-            aria-label="Status"
+          <SelectFilter
+            multiple
+            label="Status"
             selectedLabel={status === 'rpc' ? undefined : status}
             noun="statuses"
             options={statusOptions}

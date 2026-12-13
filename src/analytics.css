@@ -34,7 +34,7 @@
 .an :is(a, button, select, input) {
   cursor: pointer;
 }
-.an :where(a, button):where(:hover) {
+.an :where(a, button:not(.ap-filter)):where(:hover) {
   text-decoration: underline;
 }
 .an :disabled {
@@ -42,15 +42,11 @@
   cursor: default;
 }
 .an .ap-filter {
-  flex-wrap: nowrap;
-}
-.an .ap-filter select {
-  max-width: 180px;
-  min-width: 0;
-  text-overflow: ellipsis;
+  width: 230px;
+  max-width: 100%;
 }
 .an input[type="date"],
-.an :where(dialog) button {
+.an :where(dialog) button:where(:not(.ap-filter)) {
   background: var(--bg-200);
   border: var(--edge);
   padding: 6px 10px;
@@ -320,7 +316,7 @@
 .an-scroll :where(td) a,
 .an-selection-actions > *,
 .an-line a,
-.an-line > button,
+.an-line > button:where(:not(.ap-filter)),
 .an-thin :is(a, button) {
   text-decoration: underline;
   text-underline-offset: 3px;

@@ -46,7 +46,7 @@ it.each([
   expect(html).toContain(first)
   expect(html).toContain(second)
   expect(html).toContain('Non-empty hours, UTC')
-  expect(html.match(/tabindex="0"/gi) ?? []).toHaveLength(state === 'quiet' ? 0 : 1)
+  expect(html.match(/<rect\b[^>]*tabindex="0"/gi) ?? []).toHaveLength(state === 'quiet' ? 0 : 1)
   expect(html.match(/width="98" height="32"/g)).toHaveLength(4)
   expect(html).not.toContain('private')
 })
