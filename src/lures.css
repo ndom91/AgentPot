@@ -32,7 +32,7 @@
     color: var(--accent-text);
     text-decoration: none;
   }
-  & :where(a:hover:not(.button), small a, p a) {
+  & :where(small a, p a) {
     text-decoration: underline;
   }
   & :where(button, summary) {
@@ -47,6 +47,9 @@
   }
   & :where(.toolbar a:not(.button)) {
     color: var(--fg-400);
+  }
+  & :where(a:hover:not(.button)) {
+    color: var(--fg-100);
   }
   & :where(input:not([type="checkbox"], [type="radio"]), select, textarea, .lu-select) {
     font: 400 13px / 1.45 var(--font-sans);

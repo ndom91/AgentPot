@@ -120,6 +120,9 @@ button {
 a {
   color: var(--accent-text);
 }
+a:where(:hover) {
+  color: var(--fg-100);
+}
 body > main {
   padding: 32px;
 }
@@ -605,6 +608,10 @@ input {
 }
 .filter-popup button {
   color: var(--accent-text);
+  font-size: 11px;
+}
+.filter-popup button:where(:enabled:hover) {
+  color: var(--fg-100);
 }
 .filter-popup button:where(:disabled) {
   color: var(--fg-400);
@@ -655,11 +662,9 @@ body select.ap-select {
 .text-link {
   color: var(--accent-text);
   text-decoration: none;
-  text-underline-offset: 2px;
 }
 .text-link:is(:hover, :focus-visible) {
-  color: var(--accent-hover);
-  text-decoration: underline;
+  color: var(--fg-100);
 }
 .event-table tr.selected {
   background: var(--accent-subtle);

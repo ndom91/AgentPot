@@ -30,8 +30,7 @@ type Props = (Single | Multiple) & {
   portalContainer?: RefObject<HTMLElement | null>
 }
 
-const linkClass =
-  'cursor-pointer bg-transparent p-0 text-(--accent-text) hover:underline disabled:cursor-default disabled:text-(--fg-400) disabled:no-underline disabled:opacity-50'
+const linkClass = 'cursor-pointer bg-transparent p-0 disabled:cursor-default disabled:opacity-50'
 
 /**
  * Single choices apply and close. In multiple mode, `all` / `none` act on
@@ -188,7 +187,7 @@ export function SelectFilter(props: Props) {
         >
           <Popover.Popup
             initialFocus={searchable ? inputRef : listRef}
-            className={`filter-popup flex ${searchable ? 'w-[max(var(--anchor-width),260px)]' : 'w-(--anchor-width)'} max-w-[var(--available-width)] max-h-[var(--available-height)] flex-col overflow-hidden rounded border border-(--line-300) bg-(--bg-300) font-mono text-[12px]/[16px] shadow-lg outline-none motion-safe:transition-[opacity,transform] duration-100 ease-out data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0`}
+            className={`filter-popup flex ${searchable ? 'w-[max(var(--anchor-width),280px)]' : 'w-(--anchor-width)'} max-w-[var(--available-width)] max-h-[var(--available-height)] flex-col overflow-hidden rounded border border-(--line-300) bg-(--bg-300) font-mono text-[12px]/[16px] shadow-lg outline-none motion-safe:transition-[opacity,transform] duration-100 ease-out data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0`}
           >
             <Popover.Title className="sr-only">{label} filter</Popover.Title>
             {searchable && (
@@ -311,7 +310,7 @@ export function SelectFilter(props: Props) {
                         <button
                           type="button"
                           tabIndex={-1}
-                          className="hidden shrink-0 cursor-pointer bg-transparent p-0 text-[11px] text-(--accent-text) hover:underline group-hover:inline pointer-coarse:inline"
+                          className="hidden shrink-0 cursor-pointer bg-transparent p-0 group-hover:inline pointer-coarse:inline"
                           onClick={(e) => {
                             e.stopPropagation()
                             setActive(index)

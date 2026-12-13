@@ -18,10 +18,6 @@
   font: var(--mono);
   color: var(--fg-400);
 }
-.overview :where(a:not(.button):hover) {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .ov-line {
   display: flex;
   align-items: center;
@@ -111,8 +107,7 @@
 .ov-strip > a:where(:first-child) {
   border: 0;
 }
-.overview :where(.ov-strip, .ov-tail, .ov-earlier) :where(a:hover) {
-  text-decoration: none;
+.overview :where(.ov-strip, .ov-stats, .ov-tail, .ov-earlier) :where(a:hover) {
   background: var(--bg-300);
 }
 .ov-strip a:where(:focus-visible) {
@@ -197,13 +192,6 @@
 }
 .ov-stats > a:where(:nth-child(-n + 2)) {
   border-bottom: 1px solid var(--line-200);
-}
-.ov-stats > a:where(:hover) {
-  text-decoration: none;
-}
-.ov-stats > :where(a:hover) > span {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .ov-stats a > div {
   display: flex;

@@ -282,9 +282,6 @@
 .rt-impact dd {
   font: 12px / 18px var(--font-mono);
 }
-.rt-impact a:hover {
-  text-decoration: underline;
-}
 .rt-impact .button,
 .rt-compact .button,
 .rt-note .button {

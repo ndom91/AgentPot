@@ -34,8 +34,8 @@
 .an :is(a, button, select, input) {
   cursor: pointer;
 }
-.an :where(a, button:not(.ap-filter)):where(:hover) {
-  text-decoration: underline;
+.an :where(button:not(.ap-filter):enabled:hover) {
+  color: var(--fg-100);
 }
 .an :disabled {
   opacity: 0.55;
@@ -122,7 +122,6 @@
 .an-rank:where(:hover),
 .an tr[data-selected="true"] {
   background: var(--bg-200);
-  text-decoration: none;
 }
 .an-metrics strong {
   font: 400 24px / 30px var(--font-mono);
