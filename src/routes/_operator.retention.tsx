@@ -203,7 +203,7 @@ function Settings({ data }: { data: Report }) {
       {blocker.status === 'blocked' && (
         <Modal alert title="Leave without saving?" close={blocker.reset}>
           <footer className="dialog-actions">
-            <button type="button" onClick={blocker.reset}>
+            <button type="button" onClick={(event) => event.currentTarget.closest('dialog')?.close()}>
               Stay
             </button>
             <button type="button" className="button button-secondary" onClick={blocker.proceed}>

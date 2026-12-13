@@ -23,9 +23,9 @@
 .ap-switch:where([aria-checked="true"]) i {
   background: var(--accent);
   border-color: var(--accent);
-  justify-content: flex-end;
 }
 .ap-switch[aria-checked="true"] i::after {
+  translate: 14px 0;
   background: var(--accent-ink);
 }
 @media (max-width: 767px) {

@@ -5,6 +5,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { family, freePath, type Lure } from '../../lib/lure-config'
 import { getRegistry } from '../../server/lure-actions'
 import type { Activity } from '../../server/lure-activity'
+import { afterExit } from '../afterExit'
 import { ListError } from '../ListError'
 import { Switch } from '../Switch'
 import { Tooltip } from '../Tooltip'
@@ -56,7 +57,7 @@ export function Tag({ children, dashed = false }: { children: ReactNode; dashed?
 }
 export function Copy({ text, label = '', iconOnly }: { text: string; label?: string; iconOnly?: boolean }) {
   const [state, set] = useState('')
-  const Feedback = state === 'Copied' ? Check : X
+  const Feedback = state === 'Copy failed' ? X : Check
   return (
     <button
       className="lu-copy"
@@ -76,18 +77,17 @@ export function Copy({ text, label = '', iconOnly }: { text: string; label?: str
       <span className="lu-sr" role="status">
         {state}
       </span>
-      {state ? (
-        iconOnly ? (
-          <Feedback size={14} aria-hidden="true" />
-        ) : (
-          state
-        )
+      {state && !iconOnly ? (
+        state
       ) : (
         <>
-          <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor">
-            <path d="M5 10H2V2h8v3" />
-            <rect x="5" y="5" width="9" height="9" />
-          </svg>
+          <span className="lu-copy-icons" data-feedback={!!state}>
+            <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor">
+              <path d="M5 10H2V2h8v3" />
+              <rect x="5" y="5" width="9" height="9" />
+            </svg>
+            {iconOnly && <Feedback size={14} aria-hidden="true" />}
+          </span>
           {!iconOnly && label}
         </>
       )}
@@ -101,7 +101,7 @@ export function Modal({
   alert = false,
 }: {
   title: string
-  children: ReactNode
+  children: ReactNode | ((dismiss: () => void) => ReactNode)
   close: () => void
   alert?: boolean
 }) {
@@ -118,10 +118,12 @@ export function Modal({
       className="lu-modal"
       role={alert ? 'alertdialog' : undefined}
       aria-labelledby={id}
-      onCancel={close}
+      onClose={(event) => {
+        if (!event.currentTarget.open) afterExit(event.currentTarget, close)
+      }}
     >
       <h2 id={id}>{title}</h2>
-      {children}
+      {typeof children === 'function' ? children(() => ref.current?.close()) : children}
     </dialog>
   )
 }
@@ -181,12 +183,22 @@ export function Tabs({
   active: string
   change: (s: string) => void
 }) {
+  const previous = useRef<HTMLButtonElement>(null)
+  function slideUnderline(to: HTMLButtonElement | null) {
+    if (!to || previous.current === to) return
+    const from = previous.current
+    previous.current = to
+    if (!from?.isConnected || !to.offsetWidth) return
+    to.style.setProperty('--tab-offset', `${from.offsetLeft - to.offsetLeft}px`)
+    to.style.setProperty('--tab-scale', String(from.offsetWidth / to.offsetWidth))
+  }
   return (
     <div role="tablist" aria-label={label} className="lu-tabs">
       {items.map((s, i) => (
         <button
           type="button"
           role="tab"
+          ref={s === active ? slideUnderline : undefined}
           aria-controls={s === active ? panel : undefined}
           key={s}
           tabIndex={s === active ? 0 : -1}
@@ -380,7 +392,11 @@ export function Actions({ l, data }: { l: Lure; data: Registry }) {
               Export config
             </button>
             <span className="lu-grow" />
-            <button type="button" className={secondary} onClick={() => set(false)}>
+            <button
+              type="button"
+              className={secondary}
+              onClick={(event) => event.currentTarget.closest('dialog')?.close()}
+            >
               Cancel
             </button>
             <button

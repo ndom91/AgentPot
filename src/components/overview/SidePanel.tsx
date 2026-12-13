@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { type HourDetail, hourFilter, hourKey, type OverviewData, sessionScope } from '../../lib/overview'
 import { allRequests } from '../../lib/requests'
+import { afterExit } from '../afterExit'
 import { usePhone } from '../GridField'
 import { ListError } from '../ListError'
 import { useDelayed } from '../useDelayed'
@@ -222,7 +223,12 @@ export function SidePanel({ data, index, close }: Omit<Props, 'index'> & { index
   return (
     <>
       <Stats data={data} />
-      <dialog className="ov-hour-sheet" ref={dialog} onClose={close} aria-labelledby="ov-hour-title">
+      <dialog
+        className="ov-hour-sheet"
+        ref={dialog}
+        onClose={(event) => afterExit(event.currentTarget, close)}
+        aria-labelledby="ov-hour-title"
+      >
         <HourPanel data={data} index={index} close={() => dialog.current?.close()} />
       </dialog>
     </>

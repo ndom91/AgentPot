@@ -50,7 +50,11 @@ function Down({ decoy, now }: { decoy: OverviewData['decoy']; now: number }) {
             Stop the AgentPot process with Ctrl+C. Check that the decoy port is free, then restart AgentPot from the
             project directory with <code>pnpm start</code> (or <code>pnpm dev</code> in development).
           </p>
-          <button type="button" className="button button-secondary" onClick={() => setHelp(false)}>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={(event) => event.currentTarget.closest('dialog')?.close()}
+          >
             Close
           </button>
         </Modal>

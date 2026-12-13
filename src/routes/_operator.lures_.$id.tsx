@@ -292,7 +292,7 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
       {blocker.status === 'blocked' && (
         <Modal alert title="Leave without saving?" close={blocker.reset}>
           <footer className="lu-flex">
-            <button type="button" onClick={blocker.reset}>
+            <button type="button" onClick={(event) => event.currentTarget.closest('dialog')?.close()}>
               Stay
             </button>
             <button type="button" className={secondary} onClick={blocker.proceed}>

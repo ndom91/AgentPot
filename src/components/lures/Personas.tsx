@@ -173,12 +173,9 @@ export function Personas({ data }: { data: Registry }) {
       </div>
       {p && (
         <Modal title={p === 'new' ? 'New persona' : 'Inspect personas'} close={() => open(undefined)}>
-          <Picker
-            data={data}
-            initial={p === 'new' ? data.personas[0] : p}
-            custom={p === 'new'}
-            close={() => open(undefined)}
-          />
+          {(dismiss) => (
+            <Picker data={data} initial={p === 'new' ? data.personas[0] : p} custom={p === 'new'} close={dismiss} />
+          )}
         </Modal>
       )}
     </section>

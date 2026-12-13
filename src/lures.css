@@ -174,6 +174,17 @@
   flex-shrink: 0;
   min-height: 24px;
 }
+.lu-copy-icons {
+  display: grid;
+}
+.lu-copy-icons svg {
+  grid-area: 1 / 1;
+}
+.lu-copy-icons[data-feedback="false"] svg + svg,
+.lu-copy-icons[data-feedback="true"] svg:first-child {
+  opacity: 0;
+  scale: 0.85;
+}
 .lu-tag {
   display: inline-block;
   font: 500 10px / 16px var(--font-mono);
@@ -461,8 +472,9 @@
 .lu-picker,
 .lu-tools,
 .lu-fields {
+  --field-gap: 18px;
   display: grid;
-  gap: 18px 20px;
+  gap: var(--field-gap) 20px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .lu-section:has(> .lu-cards) {

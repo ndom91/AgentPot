@@ -5,6 +5,96 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .ap-switch i,
+  .ap-check {
+    transition:
+      background-color var(--motion-fast),
+      border-color var(--motion-fast);
+  }
+  .ap-switch i::after {
+    transition:
+      translate var(--motion-fast) var(--motion-ease),
+      background-color var(--motion-fast);
+  }
+  :where(.ap-check) path {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+    transition: stroke-dashoffset var(--motion-fast) ease-out;
+  }
+  :where(input:checked + .ap-check, [aria-selected="true"] > .ap-check) path {
+    stroke-dashoffset: 0;
+  }
+  .account-menu,
+  .lu-menu > div {
+    transform-origin: var(--transform-origin, top right);
+    transition:
+      opacity var(--motion-fast),
+      scale var(--motion-open) var(--motion-ease);
+  }
+  .account-menu:is([data-starting-style], [data-ending-style]),
+  .lu-menu:where(:not([open])) > div {
+    opacity: 0;
+    scale: 0.97;
+  }
+  .lu-menu::details-content {
+    transition: content-visibility var(--motion-fast) allow-discrete;
+  }
+  @starting-style {
+    .lu-menu:where([open]) > div {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+  .lu-copy-icons svg {
+    transition:
+      opacity var(--motion-fast),
+      scale var(--motion-fast) var(--motion-ease);
+  }
+  .lu-tabs button[aria-selected="true"] {
+    position: relative;
+    border-bottom-color: transparent;
+  }
+  .lu-tabs [aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -2px;
+    height: 2px;
+    background: var(--accent);
+    transform-origin: left;
+    animation: tab-slide var(--motion-open) var(--motion-ease);
+  }
+  .lu-select span {
+    display: inline-block;
+    transition: transform var(--motion-open) var(--motion-ease);
+  }
+  .lu-select:where([aria-expanded="true"]) span {
+    transform: scaleY(-1);
+  }
+  .lu-picker-panel {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows var(--motion-open) var(--motion-ease),
+      margin-bottom var(--motion-open) var(--motion-ease),
+      opacity var(--motion-fast);
+  }
+  .lu-picker-panel > div {
+    min-height: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+  }
+  .lu-picker-panel[data-closing] {
+    grid-template-rows: 0fr;
+    margin-bottom: calc(-1 * var(--field-gap));
+    opacity: 0;
+  }
+  @starting-style {
+    .lu-picker-panel {
+      grid-template-rows: 0fr;
+      margin-bottom: calc(-1 * var(--field-gap));
+      opacity: 0;
+    }
+  }
   .sidebar-limits svg {
     transition: transform var(--motion-open) var(--motion-ease);
   }
@@ -59,41 +149,57 @@
   .skeleton-rows {
     animation: placeholder-pulse 1s ease-in-out 3;
   }
-  .confirm-dialog {
+  :is(.confirm-dialog, .lu-modal, .an dialog, .ov-hour-sheet, .sl-sheet) {
+    --entry-scale: 0.96;
+    --entry-offset: 0px;
     opacity: 0;
-    scale: 0.96;
+    scale: var(--entry-scale);
+    translate: 0 var(--entry-offset);
     transition:
       opacity var(--motion-fast),
       scale var(--motion-fast) var(--motion-ease),
-      overlay var(--motion-fast) allow-discrete,
-      display var(--motion-fast) allow-discrete;
+      translate var(--motion-fast) var(--motion-ease),
+      overlay var(--motion-fast),
+      display var(--motion-fast);
+    transition-behavior: allow-discrete;
+    &[open] {
+      opacity: 1;
+      scale: 1;
+      translate: 0 0;
+      transition-duration: var(--motion-open);
+    }
+    &::backdrop {
+      opacity: 0;
+      transition:
+        opacity var(--motion-fast),
+        overlay var(--motion-fast),
+        display var(--motion-fast);
+      transition-behavior: allow-discrete;
+    }
+    &[open]::backdrop {
+      opacity: 1;
+    }
+    @starting-style {
+      &[open] {
+        opacity: 0;
+        scale: var(--entry-scale);
+        translate: 0 var(--entry-offset);
+      }
+      &[open]::backdrop {
+        opacity: 0;
+      }
+    }
   }
-  .confirm-dialog[open] {
-    opacity: 1;
-    scale: 1;
-    transition-duration: var(--motion-open);
-  }
-  .confirm-dialog::backdrop {
-    opacity: 0;
-    transition:
-      opacity var(--motion-fast),
-      overlay var(--motion-fast) allow-discrete,
-      display var(--motion-fast) allow-discrete;
-  }
-  .confirm-dialog[open]::backdrop {
-    opacity: 1;
+  @media (max-width: 767px) {
+    :is(.an dialog, .ov-hour-sheet, .sl-sheet) {
+      --entry-scale: 1;
+      --entry-offset: 12px;
+    }
   }
   @starting-style {
     .mobile-menu[open] {
       opacity: 0;
       translate: -20px 0;
-    }
-    .confirm-dialog[open] {
-      opacity: 0;
-      scale: 0.96;
-    }
-    .confirm-dialog[open]::backdrop {
-      opacity: 0;
     }
   }
 }
@@ -102,6 +208,11 @@
   margin-right: 4px;
   vertical-align: middle;
   color: var(--accent-text);
+}
+@keyframes tab-slide {
+  from {
+    transform: translateX(var(--tab-offset, 0px)) scaleX(var(--tab-scale, 1));
+  }
 }
 @keyframes check-in {
   from {

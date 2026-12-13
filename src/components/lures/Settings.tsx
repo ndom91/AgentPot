@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   applyPersona,
   type Draft,
@@ -11,6 +11,7 @@ import {
   type Tool,
   toolParams,
 } from '../../lib/lure-config'
+import { afterExit } from '../afterExit'
 import { Checkbox } from '../Checkbox'
 import { Select } from '../Select'
 import { Switch } from '../Switch'
@@ -22,6 +23,14 @@ import { Json } from './Test'
 export function Settings() {
   const { draft: d, set, data } = useForm()
   const [choosing, choose] = useState(false)
+  const picker = useRef<HTMLDivElement>(null)
+  function closePicker() {
+    const panel = picker.current
+    if (!panel || panel.inert) return
+    panel.inert = true
+    panel.dataset.closing = ''
+    afterExit(panel, () => choose(false))
+  }
   const persona = data.personas.find((p) => p.id === d.personaId) ?? data.personas[0]
   return (
     <>
@@ -36,20 +45,22 @@ export function Settings() {
           />
           <div>
             <strong>Persona</strong> <Mark field="personaId" />
-            <button type="button" className="lu-select" aria-expanded={choosing} onClick={() => choose(!choosing)}>
+            <button
+              type="button"
+              className="lu-select"
+              aria-expanded={choosing}
+              onClick={choosing ? closePicker : () => choose(true)}
+            >
               {persona.name}
               <span>⌄</span>
             </button>
             <small>{persona.description}</small>
           </div>
           {choosing && (
-            <div className="lu-full">
-              <Picker
-                initial={persona}
-                data={data}
-                close={() => choose(false)}
-                choose={(p) => set(applyPersona(d, p))}
-              />
+            <div ref={picker} className="lu-full lu-picker-panel">
+              <div>
+                <Picker initial={persona} data={data} close={closePicker} choose={(p) => set(applyPersona(d, p))} />
+              </div>
             </div>
           )}
           <div className="lu-full">
