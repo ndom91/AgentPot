@@ -7,7 +7,7 @@ Run the production build as an unprivileged user on a dedicated Linux host. Only
 | `agentpot.example.com` (console)                 | `http://127.0.0.1:3000` | `http://10.0.22.64:3001`              | Preserve |
 | `llm.example.com` and `mcp.example.com` (decoys) | `http://[::1]:8081`     | `http://10.0.22.64:8081`              | Strip    |
 
-**Port 3000 already in use?** Set `PORT=3001` in `.env`, replace `3000` with `3001` in the loopback URLs, SSH tunnel and console upstream below, then restart. Keep the public `BETTER_AUTH_URL` unchanged if HTTPS still uses port 443.
+**Port 3000 already in use?** Set `PORT=3001` in `.env`, replace `3000` with `3001` in the loopback URLs and console upstream below, then restart. Keep the public `BETTER_AUTH_URL` unchanged if HTTPS still uses port 443.
 
 ## 1. Create your account privately
 
@@ -19,21 +19,15 @@ AGENTPOT_SIGNUP=off
 AGENTPOT_CAPTURE=metadata
 ```
 
-`AGENTPOT_SIGNUP=off` closes `/signup` but still allows the first account at `/setup`. Run `pnpm build` then `pnpm start` on the VPS. Both databases migrate automatically. On your workstation, run:
+On the VPS, run these commands from the checkout as the user that will run AgentPot. The CLI works even if you've already set the HTTPS URL.
 
 ```sh
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:3000:127.0.0.1:3000 user@vps
+pnpm build
+pnpm user:create
+pnpm user:list
 ```
 
-Create your operator at [http://127.0.0.1:3000/setup](http://127.0.0.1:3000/setup). Stop AgentPot before changing the URL. Keep the same working directory, secret and database paths. If you switch to a service user, [transfer ownership of the data directory](#5-run-at-boot-with-systemd).
-
-**Already set the HTTPS URL and can't start?** Stop any running service. From the checkout, start just the console with a temporary loopback URL. This example uses port `3001` and leaves `.env` intact:
-
-```sh
-PORT=3001 BETTER_AUTH_URL=http://127.0.0.1:3001 AGENTPOT_SIGNUP=off node --env-file=.env prod-server.mjs
-```
-
-Use the tunnel and `/setup` above with port `3001`, then stop the temporary process. Make sure `.env` has `AGENTPOT_SIGNUP=off` before starting normally.
+Keep the same working directory, secret and database paths. If you switch to a service user, [transfer ownership of the data directory](#5-run-at-boot-with-systemd). See [account management](configuration.md#accounts-and-password-recovery) for additional operators and password resets.
 
 ## 2. Configure public hostnames
 
@@ -111,7 +105,7 @@ location / {
 
 ### Remote proxy
 
-For example, AgentPot runs in a Proxmox LXC at `10.0.22.64` and Traefik runs on the host. Finish the loopback account setup first. Keep the HTTPS URL and decoy names from step 2. Add or replace these settings in `.env`:
+For example, AgentPot runs in a Proxmox LXC at `10.0.22.64` and Traefik runs on the host. Create the operator first. Keep the HTTPS URL and decoy names from step 2. Add or replace these settings in `.env`:
 
 ```dotenv
 PORT=3001
@@ -144,14 +138,14 @@ Sign in at your HTTPS URL, then refresh `/`. You should still see Overview. Loop
 
 ### Troubleshooting
 
-| Symptom                                                   | What to check                                                                                                                                                                                    |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| HTTPS startup refuses signup or reports no operator       | Set `AGENTPOT_SIGNUP=off`. [Create the first account on loopback](#1-create-your-account-privately). If it exists, check the service's working directory, `AGENTPOT_AUTH_DB` and file ownership. |
-| Console shows `{"error":"Unknown host"}`                  | The console hostname reached the decoy. Point the console service at `PORT` (default `3000`), not `8081`.                                                                                        |
-| Successful sign-in followed by `307` to `/login?next=%2F` | Check that the console preserves both request `Cookie` and response `Set-Cookie`. Remove decoy middleware from the console router. A redirect before signing in is normal.                       |
-| `403`                                                     | Check the console allowlist against your workstation's public IP. For a remote proxy, check `AGENTPOT_PROXY_IP` against the proxy's source IP at the server.                                     |
-| `400` or `421` on the console                             | Preserve `Host`, forward `X-Forwarded-Proto: https` and overwrite `X-Real-IP` with one client IP. Check `BETTER_AUTH_URL` against the browser origin.                                            |
-| `502` or timeout                                          | Check the listener address and port, firewall and systemd `IPAddressAllow`. A remote proxy cannot use the server's loopback address.                                                             |
+| Symptom                                                   | What to check                                                                                                                                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HTTPS startup refuses signup or reports no operator       | Set `AGENTPOT_SIGNUP=off`. [Create the first account](#1-create-your-account-privately). If it exists, check the service's working directory, `AGENTPOT_AUTH_DB` and file ownership. |
+| Console shows `{"error":"Unknown host"}`                  | The console hostname reached the decoy. Point the console service at `PORT` (default `3000`), not `8081`.                                                                            |
+| Successful sign-in followed by `307` to `/login?next=%2F` | Check that the console preserves both request `Cookie` and response `Set-Cookie`. Remove decoy middleware from the console router. A redirect before signing in is normal.           |
+| `403`                                                     | Check the console allowlist against your workstation's public IP. For a remote proxy, check `AGENTPOT_PROXY_IP` against the proxy's source IP at the server.                         |
+| `400` or `421` on the console                             | Preserve `Host`, forward `X-Forwarded-Proto: https` and overwrite `X-Real-IP` with one client IP. Check `BETTER_AUTH_URL` against the browser origin.                                |
+| `502` or timeout                                          | Check the listener address and port, firewall and systemd `IPAddressAllow`. A remote proxy cannot use the server's loopback address.                                                 |
 
 For a login loop, use the browser's Network tab. Check for `Set-Cookie` on the sign-in POST and `Cookie` on the next request to `/`. If both are present, verify the proxy forwards the cookie. Don't share cookie values or session tokens.
 

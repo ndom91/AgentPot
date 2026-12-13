@@ -1,6 +1,6 @@
 import { APIError } from 'better-auth/api'
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USERNAME_PATTERN } from '../lib/credentials'
-import { countOperators, getAuth } from './auth'
+import { PASSWORD_MAX_LENGTH, USERNAME_PATTERN } from '../lib/credentials'
+import { countOperators, getAuth, registerOperator } from './auth'
 import { hashPassword } from './password.ts'
 import { signupEnabled } from './signup'
 
@@ -75,29 +75,8 @@ export function createAccount(input: {
       if (accounts === 0) return { ok: false, error: 'setup-required' }
       if (!signupEnabled()) return { ok: false, error: 'disabled' }
     }
-    if (!USERNAME_PATTERN.test(username)) return { ok: false, error: 'username' }
-    if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
-      return { ok: false, error: 'password' }
-    }
-    const auth = await getAuth()
-    const context = await auth.$context
-    const existing = await context.adapter.findOne({
-      model: 'user',
-      where: [{ field: 'username', value: username.toLowerCase() }],
-    })
-    if (existing) return { ok: false, error: 'taken' }
-    await auth.api.signUpEmail({
-      // Better Auth requires an email. Accounts never use it, so it gets a reserved, undeliverable domain.
-      body: {
-        name: username,
-        username,
-        email: `${username.toLowerCase()}@operator.invalid`,
-        password,
-        rememberMe: true,
-      },
-      headers,
-    })
-    return { ok: true }
+    const error = await registerOperator(await getAuth(), username, password, headers)
+    return error ? { ok: false, error } : { ok: true }
   })
   accountQueue = run.catch(() => undefined)
   return run

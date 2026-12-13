@@ -1,76 +1,77 @@
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
+import { Writable } from 'node:stream'
 import { parseArgs } from 'node:util'
-import { ResetError, resetPassword } from './reset-password.ts'
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../lib/credentials.ts'
+import { authDatabasePath } from '../server/private-db.ts'
+import { listUsers, resetPassword, UserError } from './users.ts'
 
-const usage = `Usage: pnpm agentpot reset-password [--username <name>]
+const usage = `Run on the AgentPot host, using AGENTPOT_AUTH_DB (default ./data/auth.sqlite).
 
-Sets a new operator password and signs out every session.
-Run it on the machine that hosts AgentPot. Reads AGENTPOT_AUTH_DB (default ./data/auth.sqlite).`
+  pnpm user:create [--username <name>]          Create an operator
+  pnpm user:list                              List operator usernames
+  pnpm user:reset-password [--username <name>] Reset a password and revoke that user's sessions
 
-/** Reads one line without echoing it when attached to a terminal; reads plain lines from a pipe. */
-function createPrompt() {
-  const lines: string[] = []
-  const waiting: ((line: string | undefined) => void)[] = []
-  const terminal = Boolean(process.stdin.isTTY)
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal })
-  let muted = false
-  if (terminal) {
-    const output = rl as unknown as { _writeToOutput: (text: string) => void }
-    output._writeToOutput = (text) => {
-      if (!muted || text.includes('\n')) process.stdout.write(muted ? '\n' : text)
-    }
-  }
-  let closed = false
-  rl.on('line', (line) => (waiting.length ? waiting.shift()?.(line) : lines.push(line)))
-  rl.on('close', () => {
-    closed = true
-    for (const resolve of waiting.splice(0)) resolve(undefined)
-  })
-  return {
-    ask(question: string) {
-      process.stdout.write(question)
-      muted = true
-      return new Promise<string | undefined>((resolve) => {
-        if (lines.length) resolve(lines.shift())
-        else if (closed) resolve(undefined)
-        else waiting.push(resolve)
-      }).finally(() => {
-        muted = false
-        if (!terminal) process.stdout.write('\n')
-      })
-    },
-    close: () => rl.close(),
-  }
-}
+Equivalent: pnpm agentpot <create-user|list-users|reset-password>`
 
 async function main() {
-  const [command, ...rest] = process.argv.slice(2)
-  if (command !== 'reset-password') {
-    console.log(usage)
-    process.exitCode = command === undefined || command === '--help' ? 0 : 1
+  const [command, ...args] = process.argv.slice(2)
+  if (!command || command === '--help' || args.includes('--help')) return console.log(usage)
+  if (!['create-user', 'list-users', 'reset-password'].includes(command)) throw new UserError(usage)
+  const { values } = parseArgs({ args, options: { username: { type: 'string' } } })
+  if (existsSync('.env')) process.loadEnvFile('.env')
+  const databasePath = authDatabasePath()
+  if (command === 'list-users') {
+    if (values.username !== undefined) throw new UserError(usage)
+    const names = listUsers(databasePath)
+    console.log(names.join('\n') || 'No operators yet.')
     return
   }
-  const { values } = parseArgs({ args: rest, options: { username: { type: 'string' } } })
 
-  if (existsSync('.env')) process.loadEnvFile('.env')
-  const databasePath = resolve(process.env.AGENTPOT_AUTH_DB || './data/auth.sqlite')
-
-  const prompt = createPrompt()
+  // Keep readline's terminal editing, but never echo password input.
+  let hidden = command !== 'create-user' || values.username !== undefined
+  const output = new Writable({
+    write(chunk, _encoding, done) {
+      if (!hidden) process.stdout.write(chunk)
+      done()
+    },
+  })
+  const rl = createInterface({ input: process.stdin, output, terminal: !!process.stdin.isTTY })
+  const lines = rl[Symbol.asyncIterator]()
+  rl.once('line', () => {
+    hidden = true
+  })
+  async function ask(question: string) {
+    process.stdout.write(question)
+    const line = await lines.next()
+    process.stdout.write('\n')
+    if (line.done) throw new UserError('Input cancelled.')
+    return line.value
+  }
   try {
-    const password = await prompt.ask('New password (at least 12 characters): ')
-    const confirmation = await prompt.ask('Confirm password: ')
-    if (password === undefined || confirmation === undefined) throw new ResetError('No password entered.')
-    if (password !== confirmation) throw new ResetError("Passwords don't match.")
-    const name = await resetPassword({ databasePath, password, username: values.username })
-    console.log(`Password updated for "${name}". All sessions were signed out.`)
+    const username = values.username ?? (command === 'create-user' ? await ask('Username: ') : undefined)
+    const password = await ask(`New password (${PASSWORD_MIN_LENGTH}–${PASSWORD_MAX_LENGTH} characters): `)
+    if (password !== (await ask('Confirm password: '))) throw new UserError("Passwords don't match.")
+    if (command === 'reset-password') {
+      const name = await resetPassword({ databasePath, password, username })
+      console.log(`Password updated for "${name}". All sessions for this operator were signed out.`)
+      return
+    }
+
+    const { initializeAuth, registerOperator } = await import('../server/auth.ts')
+    const auth = await initializeAuth({ autoSignIn: false })
+    const error = await registerOperator(auth, username ?? '', password)
+    if (error === 'taken') throw new UserError('That username is already taken.')
+    if (error === 'username') throw new UserError('Use 3–30 letters, numbers, dots or underscores for the username.')
+    if (error === 'password')
+      throw new UserError(`Use ${PASSWORD_MIN_LENGTH}–${PASSWORD_MAX_LENGTH} characters for the password.`)
+    console.log(`Created operator "${username}".`)
   } finally {
-    prompt.close()
+    rl.close()
   }
 }
 
 main().catch((error) => {
-  console.error(error instanceof ResetError ? error.message : error)
+  console.error(error instanceof Error ? error.message : 'Operator command failed.')
   process.exitCode = 1
 })

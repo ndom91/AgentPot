@@ -22,16 +22,17 @@ The launcher reads `.env` in the repository root. Start with [`.env.example`](..
 
 ## Accounts and password recovery
 
-The first operator creates an account at `/setup`. After that, `/setup` closes and signed-out visitors go to `/login`. **Every account can read and delete shared captures.** For a private instance, set `AGENTPOT_SIGNUP=off` before starting. This does not disable existing accounts.
+Create the first operator at `/setup` or with `pnpm user:create`. After that, `/setup` closes and signed-out visitors go to `/login`. **Every account can read and delete shared captures.** Set `AGENTPOT_SIGNUP=off` to disable web signup. You can still add operators locally.
 
-To reset a password, run the following on the machine hosting AgentPot. The command prompts for a new password and signs that account out of all sessions.
+Run these commands from the checkout as the user running AgentPot. They read `.env` and use `AGENTPOT_AUTH_DB` (default `data/auth.sqlite`). Creation requires the configured `BETTER_AUTH_SECRET`. The console can be running or stopped.
 
 ```sh
-pnpm agentpot reset-password
-
-# If there are multiple accounts, specify the username:
-pnpm agentpot reset-password --username demo
+pnpm user:create
+pnpm user:list
+pnpm user:reset-password --username demo
 ```
+
+Creation prompts for a username unless you pass `--username demo`. Passwords are entered twice without echoing. Resetting a password signs out only that operator's sessions and keeps their passkeys and two-factor settings. You can omit `--username` on reset if there's only one operator. `pnpm agentpot reset-password` still works.
 
 Better Auth runs schema migrations on first use. AgentPot stores passwords as Argon2id hashes. Session cookies are `HttpOnly` and `SameSite=Strict`. Selecting **Keep me signed in** extends the session to seven days. Otherwise it ends when you close the browser.
 

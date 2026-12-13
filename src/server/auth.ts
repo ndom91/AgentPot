@@ -1,21 +1,17 @@
-import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { passkey } from '@better-auth/passkey'
 import { betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
 import { twoFactor, username } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
+import { USERNAME_PATTERN } from '../lib/credentials.ts'
 import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword } from './password.ts'
-import { preparePrivateDatabase } from './private-db.ts'
+import { authDatabasePath, preparePrivateDatabase } from './private-db.ts'
 import { SignInLimiter } from './sign-in-limit.ts'
 
 export const SESSION_DAYS = 7
 
-export function authDatabasePath() {
-  return resolve(process.env.AGENTPOT_AUTH_DB || './data/auth.sqlite')
-}
-
-function createAuth() {
+function createAuth(autoSignIn: boolean) {
   const secret = process.env.BETTER_AUTH_SECRET
   if (!secret || secret.length < 32) throw new Error('BETTER_AUTH_SECRET must be set to at least 32 characters')
 
@@ -30,6 +26,7 @@ function createAuth() {
     database,
     emailAndPassword: {
       enabled: true,
+      autoSignIn,
       minPasswordLength: PASSWORD_MIN_LENGTH,
       maxPasswordLength: PASSWORD_MAX_LENGTH,
       password: { hash: hashPassword, verify: verifyPassword },
@@ -60,14 +57,32 @@ function createAuth() {
 type Auth = ReturnType<typeof createAuth>
 let authPromise: Promise<Auth> | undefined
 
+export async function initializeAuth({ autoSignIn }: { autoSignIn: boolean }): Promise<Auth> {
+  const auth = createAuth(autoSignIn)
+  const { runMigrations } = await getMigrations(auth.options)
+  await runMigrations()
+  return auth
+}
+
 export function getAuth(): Promise<Auth> {
-  authPromise ??= (async () => {
-    const auth = createAuth()
-    const { runMigrations } = await getMigrations(auth.options)
-    await runMigrations()
-    return auth
-  })()
+  authPromise ??= initializeAuth({ autoSignIn: true })
   return authPromise
+}
+
+export async function registerOperator(auth: Auth, username: string, password: string, headers?: Headers) {
+  if (!USERNAME_PATTERN.test(username)) return 'username'
+  if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) return 'password'
+  const context = await auth.$context
+  const existing = await context.adapter.findOne({
+    model: 'user',
+    where: [{ field: 'username', value: username.toLowerCase() }],
+  })
+  if (existing) return 'taken'
+  await auth.api.signUpEmail({
+    // Better Auth requires an email. Operators sign in by username only.
+    body: { name: username, username, email: `${username.toLowerCase()}@operator.invalid`, password, rememberMe: true },
+    headers,
+  })
 }
 
 export async function countOperators(): Promise<number> {

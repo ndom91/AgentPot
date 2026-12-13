@@ -1,5 +1,9 @@
 import { closeSync, constants, fchmodSync, fstatSync, mkdirSync, openSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, resolve } from 'node:path'
+
+export function authDatabasePath() {
+  return resolve(process.env.AGENTPOT_AUTH_DB || './data/auth.sqlite')
+}
 
 export function preparePrivateDatabase(path: string) {
   if (path === ':memory:') return

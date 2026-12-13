@@ -1,9 +1,10 @@
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { symmetricDecrypt } from 'better-auth/crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { ResetError, resetPassword } from '../cli/reset-password.ts'
+import { resetPassword, UserError } from '../cli/users.ts'
 import { IP_BAN_MS, PAUSE_MS } from './sign-in-limit'
 import { signupEnabled } from './signup'
 
@@ -216,7 +217,39 @@ describe('operator authentication methods', () => {
   })
 })
 
-describe('reset-password command', () => {
+describe('operator CLI', () => {
+  function cli(args: string[], input = '') {
+    return spawnSync(process.execPath, ['src/cli/agentpot.ts', ...args], {
+      env: { ...process.env, AGENTPOT_AUTH_DB: databasePath, AGENTPOT_SIGNUP: 'off' },
+      encoding: 'utf8',
+      input,
+    })
+  }
+
+  it('creates a usable operator with web signup closed, without signing in or printing credentials', async () => {
+    const { adapter } = await auth.$context
+    const sessions = await adapter.count({ model: 'session' })
+    const created = cli(['create-user'], `CliUser\n${password}\n${password}\n`)
+    expect(created.status, created.stderr).toBe(0)
+    expect(created.stdout + created.stderr).not.toContain(password)
+    expect(await adapter.count({ model: 'session' })).toBe(sessions)
+    const list = cli(['list-users'])
+    expect(list.status, list.stderr).toBe(0)
+    expect(list.stdout.split('\n')).toContain('cliuser')
+    expect(list.stdout).not.toContain('@operator.invalid')
+    const duplicate = cli(['create-user', '--username', 'CLIUSER'], `${password}\n${password}\n`)
+    expect(duplicate.status).toBe(1)
+    expect(duplicate.stderr).toContain('already taken')
+    expect(await signIn('cliuser', password)).toEqual({ ok: true })
+  })
+
+  it('rejects mismatched confirmation before writing an account', () => {
+    const result = cli(['create-user', '--username', 'mismatch'], `${password}\nwrong\n`)
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain("Passwords don't match")
+    expect(cli(['list-users']).stdout).not.toContain('mismatch')
+  })
+
   it('sets a new password and signs out every session', async () => {
     const session = await auth.api.signInUsername({ body: { username: 'operator', password }, returnHeaders: true })
     const cookie = session.headers.get('set-cookie')?.split(';')[0] ?? ''
@@ -232,7 +265,7 @@ describe('reset-password command', () => {
   })
 
   it('refuses short passwords and unknown usernames', async () => {
-    await expect(resetPassword({ databasePath, password: 'too-short' })).rejects.toThrow(ResetError)
+    await expect(resetPassword({ databasePath, password: 'too-short' })).rejects.toThrow(UserError)
     await expect(resetPassword({ databasePath, password: 'long enough passphrase' })).rejects.toThrow('--username')
     await expect(
       resetPassword({ databasePath, password: 'long enough passphrase', username: 'ghost' }),
