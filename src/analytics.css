@@ -300,10 +300,13 @@
     text-align: left;
   }
 }
+.an-scroll tr {
+  background: var(--bg-100);
+}
 .an-scroll :is(td, th):nth-child(2) {
   position: sticky;
   left: 0;
-  background: var(--bg-100);
+  background: inherit;
   text-align: left;
   font-family: inherit;
 }
