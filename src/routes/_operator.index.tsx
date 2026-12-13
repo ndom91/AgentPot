@@ -62,8 +62,6 @@ function Overview() {
     ...overviewQuery(period),
     enabled: !import.meta.env.SSR,
     retryOnMount: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
   })
   const [now, setNow] = useState(() => listener?.now ?? Date.now())
   useEffect(() => {
