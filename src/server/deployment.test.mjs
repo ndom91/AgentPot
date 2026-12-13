@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { limits } from '../lib/lures'
 import { database } from './database'
 import { createDecoyServer } from './decoy.mjs'
-import { consoleOrigin, privateBind, proxiedDecoy, proxyPolicy } from './deployment'
+import { consoleOrigin, consoleProxy, privateBind, proxiedDecoy, proxyPolicy } from './deployment'
 
 const config = {
   AGENTPOT_PROXY_IP: '127.0.0.1',
@@ -63,6 +63,13 @@ it('requires a single trusted remote proxy for a private listener', () => {
   }
   expect(() => privateBind({ AGENTPOT_BIND_IP: bind.AGENTPOT_BIND_IP })).toThrow()
   expect(() => privateBind({ ...bind, AGENTPOT_PROXY_IP: bind.AGENTPOT_BIND_IP })).toThrow()
+})
+
+it('requires a separate, exact private proxy address on the Compose console bridge', () => {
+  expect(consoleProxy({ ...config, AGENTPOT_CONSOLE_PROXY_IP: '172.30.82.3' })).toBe('172.30.82.3')
+  for (const ip of [undefined, '172.30.82.0/29', '0.0.0.0', '192.0.2.1']) {
+    expect(() => consoleProxy({ ...config, AGENTPOT_CONSOLE_PROXY_IP: ip })).toThrow()
+  }
 })
 
 it('keeps the HTTPS operator origin separate from all decoys', () => {

@@ -25,7 +25,9 @@ Point your client at AgentPot and follow the exchange in your browser. Inspect p
 
 ## Quickstart
 
-For local development, you'll need **Node.js 26** and **pnpm 12**. Deploying to a server? Follow the [Docker Compose](./docs/deployment.md) or [bare-metal](./docs/bare-metal.md) guide. Both let you create the first operator directly on the server.
+For local development, you'll need **Node.js 26** and **pnpm 12**.
+
+**Deploying to a server?** The [Docker Compose guide](./docs/deployment.md) shows how to configure three hostnames, start the containers, run `docker compose exec console npm run user:create` and sign in over HTTPS without an SSH tunnel. For a native install, see [bare metal and systemd](./docs/bare-metal.md).
 
 ### Prepare the checkout
 
@@ -82,7 +84,7 @@ AgentPot starts with three enabled decoys and five preset personas. Open [Lures]
 | Follow a session, export evidence or change retention            | [Events and storage](./docs/evidence.md)                 |
 | Test saved lures or compare how agents behave                    | [Experiments](./docs/evaluation.md)                      |
 | Configure ports, recover an account or run a local build         | [Configuration and development](./docs/configuration.md) |
-| Publish decoys behind nginx, Traefik or Caddy on a VPS           | [Docker Compose deployment](./docs/deployment.md)        |
+| Serve the console and decoys over HTTPS with Docker              | [Docker Compose deployment](./docs/deployment.md)        |
 | Run without Docker and put the console behind HTTPS              | [Bare metal and systemd](./docs/bare-metal.md)           |
 
 ## License

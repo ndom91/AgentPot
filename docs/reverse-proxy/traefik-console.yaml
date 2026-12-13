@@ -1,4 +1,4 @@
-# Optional bare-metal console ONLY. Keep the Compose console behind SSH.
+# HTTPS console only. Omit this file for SSH-only access.
 # Replace the hostname, operator IP, TLS resolver and upstream before loading.
 http:
   routers:
@@ -20,5 +20,5 @@ http:
       loadBalancer:
         passHostHeader: true
         servers:
-          # For a remote proxy, use http://<private AgentPot IP>:<PORT>.
+          # Compose: http://172.30.82.2:3000. Remote bare metal: http://<private AgentPot IP>:<PORT>.
           - url: http://127.0.0.1:3000

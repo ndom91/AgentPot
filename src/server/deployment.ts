@@ -14,6 +14,13 @@ export function privateBind(env = process.env) {
   return ip
 }
 
+export function consoleProxy(env = process.env) {
+  const ip = env.AGENTPOT_CONSOLE_PROXY_IP
+  if (!ip || !privateIPv4(ip))
+    throw new Error('Set AGENTPOT_CONSOLE_PROXY_IP to the private IPv4 address of the console proxy')
+  return ip
+}
+
 export function proxiedDecoy() {
   return process.env.AGENTPOT_CONTAINER === '1' || process.env.AGENTPOT_PROXY_IP !== undefined
 }

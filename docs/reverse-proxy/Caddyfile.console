@@ -1,0 +1,8 @@
+# HTTPS console only. Replace the hostname and operator IP.
+agentpot.example.com {
+    @outside not remote_ip 192.0.2.10
+    respond @outside 403
+    reverse_proxy 172.30.82.2:3000 {
+        header_up X-Real-IP {http.request.remote.host}
+    }
+}

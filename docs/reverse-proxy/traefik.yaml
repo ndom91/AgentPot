@@ -1,4 +1,4 @@
-# Decoys ONLY. For a bare-metal HTTPS console, use traefik-console.yaml separately.
+# Decoys ONLY. For the HTTPS console, use traefik-console.yaml separately.
 # Keep forwardedHeaders.insecure=false; Traefik sets X-Real-IP from the connection.
 http:
   routers:

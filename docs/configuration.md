@@ -24,7 +24,9 @@ The launcher reads `.env` in the repository root. Start with [`.env.example`](..
 
 Use `pnpm user:create` for the first operator and any additional accounts. **Every operator can read and delete shared captures.** Set `AGENTPOT_SIGNUP=off` to disable web signup. The CLI works with signup disabled.
 
-For **Docker Compose**, [run the CLI inside the console container](./deployment.md#2-create-the-operator-account). For **local and bare-metal installs**, run the commands below from the checkout as the OS user running AgentPot. They read `.env` and use `AGENTPOT_AUTH_DB` (default `data/auth.sqlite`). Creation requires `BETTER_AUTH_SECRET`. The console can be running or stopped.
+For **Docker Compose**, set `BETTER_AUTH_URL` to the console's HTTPS origin and [configure its own proxy route](./deployment.md#3-configure-https-and-sign-in). Run `docker compose exec console npm run user:create` in the running stack. The HTTPS console waits for the first operator before serving browser requests.
+
+For **local and bare-metal installs**, run the commands below from the checkout as the OS user running AgentPot. They read `.env` and use `AGENTPOT_AUTH_DB` (default `data/auth.sqlite`). Creation requires `BETTER_AUTH_SECRET`. The console can be running or stopped.
 
 | Command                                    | What it does                                                                                               |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
