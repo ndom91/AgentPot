@@ -17,6 +17,9 @@ export function ListenerProvider({ children, initial }: { children: ReactNode; i
     queryFn: async ({ signal }) => {
       const active = client.getQueryCache().find<OverviewData>({ queryKey: ['overview'], exact: false, type: 'active' })
       const previous = active?.state.data
+      const selected = client
+        .getQueryCache()
+        .find({ queryKey: ['overview-hour', previous?.range.period], exact: false, type: 'active' })
       const result = await getListener({
         signal: AbortSignal.any([signal, AbortSignal.timeout(heartbeatInterval)]),
         data: previous && {
@@ -24,11 +27,13 @@ export function ListenerProvider({ children, initial }: { children: ReactNode; i
           until: previous.range.until,
           through: previous.through,
           version: previous.version,
+          h: typeof selected?.queryKey[2] === 'string' ? selected.queryKey[2] : undefined,
         },
       })
       if (result && 'update' in result && result.update) {
         const { update, ...snapshot } = result
         if (previous && active?.state.data === previous && active.isActive()) {
+          if (selected?.isActive() && update.selectedHour) client.setQueryData(selected.queryKey, update.selectedHour)
           client.setQueryData(active.queryKey, { ...update, newEvents: previous.newEvents + update.newEvents })
         }
         return snapshot

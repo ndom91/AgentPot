@@ -1,4 +1,5 @@
 import type { lureFilters, RequestSearch } from '../lib/requests'
+import { visitorInput } from './capture-schema'
 import { database } from './database'
 import type { RequestRecord } from './requests'
 
@@ -61,6 +62,15 @@ export function legacyFacts() {
 // Empty-state alternatives all inspect the same retained evidence.
 export function evidenceContext(filters: RequestSearch) {
   return {
+    inputs:
+      filters.measure === 'inputs'
+        ? new Set(
+            database()
+              .prepare(`SELECT id FROM events WHERE ${visitorInput('visitor_field', 'evidence')}`)
+              .all()
+              .map((row) => Number(row.id)),
+          )
+        : undefined,
     runs: filters.experiments ? annotations() : undefined,
     legacy: filters.measure === 'interactions' ? legacyFacts() : undefined,
   }
@@ -68,7 +78,7 @@ export function evidenceContext(filters: RequestSearch) {
 export function evidenceFilter(
   filters: RequestSearch,
   matchesLure: ReturnType<typeof lureFilters>['matches'],
-  { runs, legacy }: ReturnType<typeof evidenceContext>,
+  { runs, legacy, inputs }: ReturnType<typeof evidenceContext>,
 ) {
   if (filters.experiments !== 'exclude' && !filters.measure && !filters.linked && !filters.group) return
   const earlier = new Set<string>()
@@ -88,6 +98,7 @@ export function evidenceFilter(
       return false
     if (filters.measure === 'returning' && (r.peer === 'unknown' || !earlier.has(r.peer))) return false
     if (filters.measure === 'errors' && (r.status ?? 0) < 400) return false
+    if (filters.measure === 'inputs' && !r.events.some((e) => inputs?.has(e.id))) return false
     if (filters.measure === 'interactions') {
       legacy?.(r)
       if (!success(r)) return false

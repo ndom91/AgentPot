@@ -86,7 +86,7 @@ const linkedSessions = createServerFn({ method: 'GET' })
     const { retained } = await import('../server/analytics')
     const { journeys, dropOff } = await import('../server/journeys')
     const { current, prior } = retained(data)
-    const matches = dropOff(journeys(current, prior).sessions, data).reverse()
+    const matches = dropOff(journeys(current, prior, data.source).sessions, data).reverse()
     const offset = ((data.page ?? 1) - 1) * 50
     return { total: matches.length, rows: matches.slice(offset, offset + 50) }
   })
@@ -117,7 +117,11 @@ function LinkedSessions({ scope }: { scope: Drill }) {
         <EmptyState
           kind="filtered"
           title="No linked sessions in this interval"
-          lead="Only HTTP conversations, returned MCP session IDs and A2A contexts can link requests."
+          lead={
+            scope.source === 'overview'
+              ? 'No session identifiers were recorded in this interval.'
+              : 'Only HTTP conversations, returned MCP session IDs and A2A contexts can link requests.'
+          }
           primaryAction={
             <Link to="/events" search={evidence(scope)}>
               View requests →

@@ -27,6 +27,7 @@ function render(data: ReturnType<typeof queryOverview>) {
           period={data.range.period}
           now={fixtureTime.getTime()}
           checked={fixtureTime.getTime()}
+          select={vi.fn()}
           change={vi.fn()}
           retry={vi.fn()}
         />
@@ -45,7 +46,8 @@ it.each([
   expect(html).toContain(first)
   expect(html).toContain(second)
   expect(html).toContain('Non-empty hours, UTC')
-  expect(html.match(/tabindex="0"/gi)).toHaveLength(1)
+  expect(html.match(/tabindex="0"/gi) ?? []).toHaveLength(state === 'quiet' ? 0 : 1)
+  expect(html.match(/width="98" height="32"/g)).toHaveLength(4)
   expect(html).not.toContain('private')
 })
 

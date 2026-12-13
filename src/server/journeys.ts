@@ -4,18 +4,20 @@ import type { RequestRecord } from './requests'
 
 export type Hit = RequestRecord & { time: number; protocol: Protocol; instance: string; runs: number[] }
 const key = (r: Hit, id: string) => JSON.stringify([r.protocol, r.instance, id])
-function correlation(r: Hit) {
+function correlation(r: Hit, source?: Drill['source']) {
+  if (source === 'overview' && r.protocol === 'openai')
+    return r.events.find((e) => e.operation === 'chat_completion' || e.operation === 'completion')?.correlation
   return r.protocol === 'mcp' ? r.facts.session : r.events.find((e) => e.operation === 'message')?.correlation
 }
-export function journeys(rows: Hit[], prior: Hit[] = []) {
+export function journeys(rows: Hit[], prior: Hit[] = [], source?: Drill['source']) {
   const groups = new Map<string, Hit[]>()
   const issued = new Set<string>()
   for (const r of prior) {
-    const id = correlation(r)
+    const id = correlation(r, source)
     if (id && r.protocol === 'a2a' && r.facts.started) issued.add(key(r, id))
   }
   for (const r of rows) {
-    const id = correlation(r)
+    const id = correlation(r, source)
     if (!id) continue
     const k = key(r, id)
     if (!groups.has(k)) groups.set(k, [])
@@ -30,14 +32,20 @@ export function journeys(rows: Hit[], prior: Hit[] = []) {
     const first = group[0],
       last = group[group.length - 1],
       protocol = first.protocol
-    const interactions = group.filter(success).length
+    // Overview counts recorded inputs and IDs, whereas Analytics tracks successful progression.
+    const interactions =
+      source === 'overview'
+        ? group.filter((r) =>
+            r.events.some((e) => ['message', 'chat_completion', 'completion', 'tool_call'].includes(e.operation)),
+          ).length
+        : group.filter(success).length
     const steps: string[] = []
     let direct = ''
     if (protocol === 'mcp') {
       const sent = group.filter(
         (r) => !r.facts.issuedSession && (r.method !== 'initialize' || r.facts.issuedSession === false),
       )
-      if (!sent.length) {
+      if (!sent.length && source !== 'overview') {
         unlinked.push(...group)
         continue
       }
@@ -45,7 +53,7 @@ export function journeys(rows: Hit[], prior: Hit[] = []) {
       if (sent.some((r) => r.method === 'tools/list')) steps.push('list')
       if (interactions) steps.push('invoke')
       if (interactions > 1) steps.push('again')
-      if (sent[0].method === 'tools/call' && interactions) direct = 'invoke'
+      if (sent[0]?.method === 'tools/call' && interactions) direct = 'invoke'
     } else if (protocol === 'http') {
       let question = 0
       for (const r of group) {
@@ -63,11 +71,11 @@ export function journeys(rows: Hit[], prior: Hit[] = []) {
       if (group.some((r) => r.facts.started)) steps.push('send')
       else if (first.facts.started === false && !issued.has(k)) direct = 'context'
       if (interactions >= 2 || direct) steps.push('context')
-    } else continue
+    } else if (source !== 'overview' || protocol !== 'openai') continue
     sessions.push({
       protocol,
       lure: first.instance,
-      id: String(correlation(first)),
+      id: String(correlation(first, source)),
       first: first.timestamp,
       duration: last.time - first.time,
       interactions,

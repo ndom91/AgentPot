@@ -1,10 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
-import { overviewWindow } from '../lib/overview'
+import { overviewHour, overviewWindow } from '../lib/overview'
 
 const cursor = z
   .object({
     period: overviewWindow,
+    h: overviewHour.optional(),
     through: z.int().nonnegative(),
     version: z.string(),
     until: z.iso.datetime(),
@@ -30,7 +31,7 @@ export const getListener = createServerFn({ method: 'GET' })
         version !== data.version ||
         !data.until.startsWith(now.toISOString().slice(0, prefix))
       ) {
-        return { ...snapshot, update: queryOverview(data.period, now, data.through) }
+        return { ...snapshot, update: queryOverview(data.period, now, data.through, data.h) }
       }
     }
     return snapshot

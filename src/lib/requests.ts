@@ -12,7 +12,7 @@ import {
 export const windows = { '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days', all: 'All retained' }
 export const requestFilters = z.object({
   experiments: z.enum(['include', 'exclude']).optional(),
-  measure: z.enum(['returning', 'errors', 'interactions']).optional(),
+  measure: z.enum(['returning', 'errors', 'interactions', 'inputs']).optional(),
   group: z.enum(['tool', 'client', 'endpoint', 'status', 'rpc']).optional(),
   value: z.string().max(1024).optional(),
   linked: z.string().max(512).optional(),
@@ -73,7 +73,12 @@ export function activeFilters(f: RequestSearch) {
   if (f.measure)
     add(
       'measure',
-      { returning: 'Returning sources', interactions: 'Successful interactions', errors: 'HTTP errors' }[f.measure],
+      {
+        returning: 'Returning sources',
+        interactions: 'Successful interactions',
+        errors: 'HTTP errors',
+        inputs: 'Visitor inputs',
+      }[f.measure],
       { measure: undefined },
     )
   if (f.group) add('group', `${f.group}: ${f.value}`, { group: undefined, value: undefined })

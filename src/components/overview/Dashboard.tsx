@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
-import { Component, type ReactNode, useState } from 'react'
-import { type Hour, type OverviewData, type Period, rangeFor, rankedStatuses, relative } from '../../lib/overview'
+import { Component, type ReactNode, useCallback, useEffect, useState } from 'react'
+import { hourKey, type OverviewData, type Period, rangeFor, relative } from '../../lib/overview'
+import { allRequests } from '../../lib/requests'
 import { ListError } from '../ListError'
 import { Modal, Tag } from '../lures/Common'
 import { unpublishedHint } from '../lures/format'
@@ -9,6 +10,7 @@ import { Tooltip } from '../Tooltip'
 import { CaptureField, EmptyGrid } from './CaptureField'
 import { Latest } from './Latest'
 import { LiveTail } from './LiveTail'
+import { Bars, SidePanel } from './SidePanel'
 
 const dates = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const days = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -59,8 +61,6 @@ function Down({ decoy, now }: { decoy: OverviewData['decoy']; now: number }) {
 
 function Counts({ item, unrouted = false }: { item: OverviewData['unrouted']; unrouted?: boolean }) {
   const { requests, rejected, interactions, buckets } = item
-  const peak = Math.max(1, ...buckets)
-  const pitch = 112 / buckets.length
   return (
     <div className="ov-line ov-count">
       <small>
@@ -71,28 +71,13 @@ function Counts({ item, unrouted = false }: { item: OverviewData['unrouted']; un
             ? `req · ${rejected} rejected`
             : `req · ${interactions} interaction${interactions === 1 ? '' : 's'}`}
       </small>
-      <svg viewBox="0 0 112 24" width="112" height="24" aria-hidden="true">
-        {buckets.map((n, i) => {
-          const height = Math.max(1, Math.round((23 * n) / peak))
-          return (
-            <rect
-              // biome-ignore lint/suspicious/noArrayIndexKey: fixed bucket positions on a time axis
-              key={i}
-              x={pitch * i}
-              y={24 - height}
-              height={height}
-              width={pitch - 1}
-              fill={!n ? 'var(--line-200)' : i === buckets.length - 1 ? 'var(--fg-300)' : 'var(--line-300)'}
-            />
-          )
-        })}
-      </svg>
+      <Bars buckets={buckets} width={112} height={24} />
     </div>
   )
 }
 
 function Strip({ data }: { data: OverviewData }) {
-  const search = { from: data.range.from, until: data.range.until, window: 'all' as const }
+  const search = { ...allRequests, from: data.range.from, until: data.range.until }
   return (
     <nav className="ov-strip" aria-label="Lures">
       {data.lures.map((l) => {
@@ -145,46 +130,9 @@ function Strip({ data }: { data: OverviewData }) {
   )
 }
 
-function Stats({ data, hour }: { data: OverviewData; hour?: Hour }) {
-  const s = hour ?? data.stats
-  const rejected = hour ? rankedStatuses(hour.statuses) : data.stats.statuses
-  const statuses = rejected.slice(0, 2).map(({ status, n }) => `${status} ×${n}`)
-  if (rejected.length > 2) statuses.push(`+${rejected.slice(2).reduce((sum, r) => sum + r.n, 0)}`)
-  const scope = hour
-    ? `${days.format(new Date(hour.day))} ${String(hour.hour).padStart(2, '0')}:00 UTC · ${hour.byLure.unrouted ?? 0} unrouted`
-    : s.events
-      ? `${data.stats.eventsToday} today · ${data.unrouted.requests} unrouted`
-      : data.lastEvent
-        ? '—'
-        : 'nothing recorded yet'
-  const stats = [
-    ['Events', s.events, scope],
-    [
-      'Sessions',
-      s.sessions,
-      hour || data.range.period === '24h'
-        ? `${s.startedThisHour} started this hour`
-        : `${data.stats.startedToday} today · ${data.stats.fromRuns} from experiment runs`,
-    ],
-    ['Visitor inputs', s.inputs, `unverified · from ${s.httpSessions} HTTP session${s.httpSessions === 1 ? '' : 's'}`],
-    ['Rejected requests', s.rejected, statuses.join(' · ')],
-  ] as const
-  return (
-    <dl className="ov-stats" aria-live="polite" aria-atomic="true">
-      {stats.map(([label, value, note]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd className={!value ? 'ov-zero' : label === 'Rejected requests' ? 'ov-warn' : ''}>
-            {value.toLocaleString('en-US')}
-          </dd>
-          <dd>{value || label === 'Events' ? note : '—'}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
 type Props = {
+  h?: string
+  select: (h?: string) => void
   period: Period
   data?: OverviewData
   now: number
@@ -225,9 +173,19 @@ function CaptureSummary({
   range,
   now,
   retry,
-}: Pick<Props, 'data' | 'now' | 'retry'> & { range: OverviewData['range'] }) {
-  const [index, pin] = useState<number>()
-  const pinned = index !== undefined && data?.hours[index]?.outside ? undefined : index
+  h,
+  select,
+}: Pick<Props, 'data' | 'now' | 'retry' | 'h' | 'select'> & { range: OverviewData['range'] }) {
+  const index = h && data?.lastEvent ? data.hours.findIndex((cell) => !cell.outside && hourKey(cell) === h) : -1
+  const pinned = index < 0 ? undefined : index
+  const pin = useCallback(
+    (i?: number) => select(i === undefined || !data ? undefined : hourKey(data.hours[i])),
+    [select, data],
+  )
+  const close = useCallback(() => select(), [select])
+  useEffect(() => {
+    if (data && h && pinned === undefined) close()
+  }, [data, h, pinned, close])
   return (
     <div className="ov-hero">
       <div className="ov-chart">
@@ -237,18 +195,14 @@ function CaptureSummary({
       </div>
       <div className="ov-numbers">
         <Block label="stats" retry={retry}>
-          {data ? (
-            <Stats data={data} hour={pinned === undefined ? undefined : data.hours[pinned]} />
-          ) : (
-            <div className="ov-placeholder" />
-          )}
+          {data ? <SidePanel data={data} index={pinned} close={close} /> : <div className="ov-placeholder" />}
         </Block>
       </div>
     </div>
   )
 }
 
-export function Dashboard({ period, data, checked, now, change, retry }: Props) {
+export function Dashboard({ period, data, checked, now, change, retry, h, select }: Props) {
   const range = data?.range ?? rangeFor(period, new Date(now))
   return (
     <div className="overview" data-window={period}>
@@ -258,11 +212,11 @@ export function Dashboard({ period, data, checked, now, change, retry }: Props) 
           <span className="toolbar-count">{rangeLabel(range)} · UTC</span>
         </div>
         <div className="ov-line">
-          <small>{data && `updated ${relative(checked, now)}`}</small>
+          <small>{data && `updated ${Math.max(0, Math.floor((now - checked) / 1000))} s ago`}</small>
           <SelectFilter
             label="Window"
             value={period}
-            defaultValue="24h"
+            defaultValue="7d"
             options={{ '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days' }}
             onChange={(value) => change(value as Period)}
           />
@@ -274,7 +228,15 @@ export function Dashboard({ period, data, checked, now, change, retry }: Props) 
           {data ? <Strip data={data} /> : <div className="ov-placeholder" />}
         </Block>
       </div>
-      <CaptureSummary key={`${range.first}-${period}`} data={data} range={range} now={now} retry={retry} />
+      <CaptureSummary
+        key={`${range.first}-${period}`}
+        data={data}
+        range={range}
+        now={now}
+        retry={retry}
+        h={h}
+        select={select}
+      />
       <div className="ov-bottom">
         <section>
           <Block label="latest interaction" retry={retry} error={data?.errors.interaction}>
