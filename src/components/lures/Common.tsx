@@ -6,6 +6,7 @@ import { family, freePath, type Lure } from '../../lib/lure-config'
 import { getRegistry } from '../../server/lure-actions'
 import type { Activity } from '../../server/lure-activity'
 import { ListError } from '../ListError'
+import { Switch } from '../Switch'
 import { Tooltip } from '../Tooltip'
 import { stamp, unpublishedHint } from './format'
 import { useRegistryMutation } from './useRegistryMutation'
@@ -44,31 +45,6 @@ export function RegistryPage({ children }: { children: (data: Registry) => React
         </>
       )}
     </div>
-  )
-}
-export function Switch({
-  label,
-  on,
-  change,
-  disabled = false,
-}: {
-  label: string
-  on: boolean
-  change: (v: boolean) => void
-  disabled?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      className="lu-switch"
-      role="switch"
-      aria-label={label}
-      aria-checked={on}
-      disabled={disabled}
-      onClick={() => change(!on)}
-    >
-      <i />
-    </button>
   )
 }
 export function Tag({ children, dashed = false }: { children: ReactNode; dashed?: boolean }) {

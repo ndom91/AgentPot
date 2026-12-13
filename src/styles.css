@@ -1340,13 +1340,6 @@ input {
   color: var(--fg-200);
   cursor: pointer;
 }
-.auth-check input {
-  width: 16px;
-  height: 16px;
-  min-height: 0;
-  margin: 0;
-  accent-color: var(--accent);
-}
 .auth-submit {
   min-height: 40px;
   margin-top: 8px;
@@ -1435,10 +1428,6 @@ input {
   .auth-check {
     min-height: 44px;
     font-size: 15px;
-  }
-  .auth-check input {
-    width: 20px;
-    height: 20px;
   }
   .auth-submit {
     min-height: 48px;

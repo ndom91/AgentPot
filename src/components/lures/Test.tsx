@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { type Draft, enumValues, type Lure, protocol, toolParams } from '../../lib/lure-config'
 import { sandbox } from '../../server/lure-actions'
+import { Checkbox } from '../Checkbox'
 import { Copy, Options, primary, Tabs, Tag } from './Common'
 
 type Exchange = Awaited<ReturnType<typeof sandbox>>
@@ -423,7 +424,7 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
             <span className="lu-grow" />
             {completion && d.config.stream && (
               <label>
-                <input type="checkbox" checked={stream} onChange={() => toggle(!stream)} /> stream
+                <Checkbox checked={stream} onChange={() => toggle(!stream)} /> stream
               </label>
             )}
             <button type="button" className={primary} disabled={pending} onClick={() => run()}>

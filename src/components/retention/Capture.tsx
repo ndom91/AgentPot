@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react'
 import { limits } from '../../lib/lures'
 import type { CaptureMode } from '../../lib/retention'
+import { Checkbox } from '../Checkbox'
 import { Bytes, count, num, type Report } from './shared'
 
 const modes = [
@@ -60,7 +61,7 @@ export function Capture({
           New events won’t store message bodies, prompts or tool arguments. Content already stored stays until the
           limits remove it.
           <label>
-            <input type="checkbox" checked={strip} onChange={(event) => set(mode, event.target.checked)} />
+            <Checkbox checked={strip} onChange={(event) => set(mode, event.target.checked)} />
             Also delete stored content now
           </label>
           <p>

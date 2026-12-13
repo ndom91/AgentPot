@@ -66,7 +66,7 @@
   & :where(select, .lu-select, label > textarea, label > input[type="text"], label > input:not([type])) {
     margin-top: 7px;
   }
-  & :where(input[type="checkbox"], input[type="radio"]) {
+  & :where(input[type="radio"]) {
     width: 14px;
     height: 14px;
     vertical-align: middle;
@@ -182,36 +182,6 @@
 }
 .lu-tag[data-dashed="true"] {
   border-style: dashed;
-}
-.lu-switch {
-  display: grid;
-  align-items: center;
-  width: 30px;
-  height: 32px;
-  flex: none;
-  position: relative;
-}
-.lu-switch i {
-  display: flex;
-  width: 30px;
-  height: 16px;
-  padding: 2px;
-  background: var(--bg-400);
-  border: 1px solid var(--line-300);
-}
-.lu-switch i::after {
-  content: "";
-  width: 10px;
-  height: 10px;
-  background: var(--fg-400);
-}
-.lu-switch:where([aria-checked="true"]) i {
-  background: var(--accent);
-  border-color: var(--accent);
-  justify-content: flex-end;
-}
-.lu-switch[aria-checked="true"] i::after {
-  background: var(--accent-ink);
 }
 .lu-state {
   font-size: 12px;
@@ -1060,12 +1030,7 @@
   .lu-name :where(.lu-flex a:not(.button)) {
     font-size: 15px;
   }
-  .lu-switch {
-    height: 44px;
-    width: 44px;
-    justify-items: end;
-  }
-  .lu-row .lu-switch {
+  .lu-row .ap-switch {
     grid-area: switch;
     justify-self: end;
   }

@@ -11,7 +11,9 @@ import {
   type Tool,
   toolParams,
 } from '../../lib/lure-config'
-import { Options, Switch, secondary, Tag } from './Common'
+import { Checkbox } from '../Checkbox'
+import { Switch } from '../Switch'
+import { Options, secondary, Tag } from './Common'
 import { Field, Mark, PathField, Protocol, Section, useForm } from './Fields'
 import { Picker } from './Personas'
 import { Json } from './Test'
@@ -255,7 +257,7 @@ function Agent({ d }: { d: Extract<Draft, { kind: 'http' }> }) {
         </summary>
         <div className="lu-fields">
           <label>
-            <input type="checkbox" checked={c.discovery} onChange={() => update({ discovery: !c.discovery })} /> GET{' '}
+            <Checkbox checked={c.discovery} onChange={() => update({ discovery: !c.discovery })} /> GET{' '}
             {routes(d)[1].path}
           </label>
           <Field
@@ -376,7 +378,7 @@ function Model({ d }: { d: Extract<Draft, { kind: 'openai' }> }) {
           const key = (['chat', 'models', 'completions', 'embeddings'] as const)[i]
           return (
             <label className="lu-check" key={key}>
-              <input type="checkbox" checked={c[key]} onChange={() => update({ [key]: !c[key] })} />{' '}
+              <Checkbox checked={c[key]} onChange={() => update({ [key]: !c[key] })} />{' '}
               <code>
                 {r.method} {r.path}
               </code>{' '}
@@ -605,7 +607,7 @@ function ToolEditor({
                 </label>
                 <label className="lu-required">
                   <span>Required</span>
-                  <input type="checkbox" checked={p.required} onChange={() => change({ required: !p.required })} />
+                  <Checkbox checked={p.required} onChange={() => change({ required: !p.required })} />
                 </label>
                 <Field
                   field={`${k}.description`}
@@ -661,7 +663,7 @@ function ToolEditor({
       <div className="lu-flex">
         {(['readOnlyHint', 'destructiveHint', 'openWorldHint'] as const).map((k, i) => (
           <label key={k}>
-            <input type="checkbox" checked={t[k]} onChange={() => edit({ [k]: !t[k] })} />{' '}
+            <Checkbox checked={t[k]} onChange={() => edit({ [k]: !t[k] })} />{' '}
             {['Read-only', 'Destructive', 'Talks to outside systems'][i]}
             <small>{k}</small>
           </label>

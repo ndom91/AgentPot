@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { OverviewData } from '../../lib/overview'
 import { allRequests } from '../../lib/requests'
 import { EmptyState } from '../EmptyState'
-import { Switch } from '../lures/Common'
+import { Switch } from '../Switch'
 
 type Tail = OverviewData['tail']
 type Pause = { at: number; count: number; rows: Tail }

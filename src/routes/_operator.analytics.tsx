@@ -9,6 +9,7 @@ import { ListError } from '../components/ListError'
 import { Copy } from '../components/lures/Common'
 import { SelectFilter } from '../components/SelectFilter'
 import { ListenerContext } from '../components/SidebarStatus'
+import { Switch } from '../components/Switch'
 import {
   analyticsQuery,
   change,
@@ -160,12 +161,10 @@ function Controls({ data, phone, search, update }: Props) {
   const reset = { selection: undefined, pair: undefined, chart: undefined }
   const include = (
     <label>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-checked={r.experiments === 'include'}
-        checked={r.experiments === 'include'}
-        onChange={(e) => update({ experiments: e.target.checked ? 'include' : 'exclude' })}
+      <Switch
+        label="Include experiments"
+        on={r.experiments === 'include'}
+        change={(enabled) => update({ experiments: enabled ? 'include' : 'exclude' })}
       />{' '}
       Include, labelled
     </label>
@@ -271,13 +270,11 @@ function Controls({ data, phone, search, update }: Props) {
           filters
         )}
         <label>
-          <input
-            type="checkbox"
-            role="switch"
-            aria-checked={!!metrics.previous}
+          <Switch
+            label="Compare with previous period"
             disabled={!metrics.comparison}
-            checked={!!metrics.previous}
-            onChange={(e) => update({ compare: Number(e.target.checked) })}
+            on={!!metrics.previous}
+            change={(enabled) => update({ compare: Number(enabled) })}
           />{' '}
           Compare {phone ? '' : `with ${dates(r.previous.from, r.from)}`}
           {!metrics.comparison && ' · nothing retained for it'}

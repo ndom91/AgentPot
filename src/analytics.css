@@ -108,25 +108,6 @@
   color: var(--fg-400);
   padding-block: 8px;
 }
-.an [role="switch"] {
-  min-height: 0;
-  appearance: none;
-  width: 26px;
-  height: 14px;
-  border: 1px solid var(--line-300);
-  padding: 2px;
-}
-.an [role="switch"]::before {
-  content: "";
-  display: block;
-  width: 8px;
-  height: 8px;
-  background: var(--fg-400);
-}
-.an [role="switch"]:checked::before {
-  margin-left: auto;
-  background: var(--accent);
-}
 .an-metrics {
   display: grid;
   grid-template-columns: repeat(6, 1fr);

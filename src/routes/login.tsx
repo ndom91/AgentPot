@@ -1,6 +1,7 @@
 import { createFileRoute, Link, redirect, useHydrated, useRouter } from '@tanstack/react-router'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { AuthLayout, PasswordInput } from '../components/AuthLayout'
+import { Checkbox } from '../components/Checkbox'
 import { authClient, usePasskeySupport } from '../lib/auth-client'
 import { PASSWORD_MAX_LENGTH } from '../lib/credentials'
 import { safeNextPath } from '../lib/next-path'
@@ -265,7 +266,7 @@ function Login() {
           />
         </div>
         <label className="auth-check">
-          <input type="checkbox" name="remember" defaultChecked />
+          <Checkbox name="remember" defaultChecked />
           <span>
             Keep me signed in<span className="auth-wide-only"> on this device</span> for 7 days
           </span>

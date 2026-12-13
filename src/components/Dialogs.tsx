@@ -1,4 +1,5 @@
 import { type ComponentProps, useRef } from 'react'
+import { Checkbox } from './Checkbox'
 
 export function ConfirmDialog(props: ComponentProps<'dialog'>) {
   return <dialog className="confirm-dialog" {...props} />
@@ -55,7 +56,7 @@ export function ExportDialog({
           </label>
           {!session && (
             <label className="raw-toggle">
-              <input type="checkbox" name="raw" value="1" />
+              <Checkbox name="raw" value="1" />
               Include raw events and captured content
             </label>
           )}

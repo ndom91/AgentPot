@@ -1,8 +1,9 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { primary, type Registry, RegistryPage, Switch, Tag } from '../components/lures/Common'
+import { primary, type Registry, RegistryPage, Tag } from '../components/lures/Common'
 import { Field, FormContext, firstError, PathField, Section } from '../components/lures/Fields'
 import { useRegistryMutation } from '../components/lures/useRegistryMutation'
+import { Switch } from '../components/Switch'
 import { applyPersona, type Kind, kinds, problems, protocol, template } from '../lib/lure-config'
 
 export const Route = createFileRoute('/_operator/lures_/new')({

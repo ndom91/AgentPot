@@ -1,0 +1,37 @@
+.ap-switch {
+  display: grid;
+  align-items: center;
+  width: 30px;
+  height: 32px;
+  flex: none;
+  position: relative;
+}
+.ap-switch i {
+  display: flex;
+  width: 30px;
+  height: 16px;
+  padding: 2px;
+  background: var(--bg-400);
+  border: 1px solid var(--line-300);
+}
+.ap-switch i::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: var(--fg-400);
+}
+.ap-switch:where([aria-checked="true"]) i {
+  background: var(--accent);
+  border-color: var(--accent);
+  justify-content: flex-end;
+}
+.ap-switch[aria-checked="true"] i::after {
+  background: var(--accent-ink);
+}
+@media (max-width: 767px) {
+  .ap-switch {
+    height: 44px;
+    width: 44px;
+    justify-items: end;
+  }
+}

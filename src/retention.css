@@ -55,7 +55,7 @@
     min-width: 0;
     border-radius: 0;
   }
-  & :where(input[type="checkbox"], input[type="radio"]) {
+  & :where(input[type="radio"]) {
     width: 14px;
     height: 14px;
     min-height: 0;
