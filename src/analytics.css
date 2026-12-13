@@ -290,10 +290,12 @@
 }
 .an-scroll :is(td, th) {
   padding: 11px 14px;
-  border-bottom: var(--edge);
   font-size: 12px;
 }
 @media (min-width: 768px) {
+  .an-scroll tbody td {
+    border-top: var(--edge);
+  }
   .an-scroll :is(td, th):first-child {
     width: 46px;
     padding-left: 6px;
@@ -464,7 +466,9 @@
     flex-wrap: wrap;
     white-space: normal;
     padding: 14px 8px;
-    border-bottom: var(--edge);
+  }
+  .an-scroll tr + tr {
+    border-top: var(--edge);
   }
   .an-scroll td {
     padding: 0;

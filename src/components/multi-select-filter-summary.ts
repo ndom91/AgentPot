@@ -3,6 +3,7 @@ import { isSetFilterActive, type SetFilter, setFilterIncludes } from '../lib/req
 export type MultiSelectFilterOption = {
   value: string
   label: string
+  badge?: string
 }
 
 export type MultiSelectFilterSummary = {

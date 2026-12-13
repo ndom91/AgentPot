@@ -42,7 +42,9 @@ export function MultiSelectFilter({ noun, allLabel, options, value, onChange, ..
       needle
         ? options.filter(
             (o) =>
-              o.label.toLowerCase().includes(needle) || (/^[1-5]xx$/.test(needle) && o.value.startsWith(needle[0])),
+              o.label.toLowerCase().includes(needle) ||
+              o.badge?.toLowerCase().includes(needle) ||
+              (/^[1-5]xx$/.test(needle) && o.value.startsWith(needle[0])),
           )
         : options,
     [options, needle],
@@ -240,7 +242,14 @@ export function MultiSelectFilter({ noun, allLabel, options, value, onChange, ..
                       className="group flex h-7 cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-(--fg-400) data-[active=true]:bg-(--bg-400) aria-selected:text-(--fg-200)"
                     >
                       <CheckMark />
-                      <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                      <span className="flex min-w-0 flex-1 items-center gap-2">
+                        <span className="truncate">{o.label}</span>
+                        {o.badge && (
+                          <span className="shrink-0 border border-(--line-200) px-1 text-[10px] leading-4 text-(--fg-400)">
+                            {o.badge}
+                          </span>
+                        )}
+                      </span>
                       <button
                         type="button"
                         tabIndex={-1}

@@ -93,6 +93,7 @@ function MissingEvent() {
   return <Removed entity="Event" id={String(event ?? request ?? '')} />
 }
 
+const lureBadges: Record<string, string> = { agent: 'Agent', openai: 'OpenAI', mcp: 'MCP', a2a: 'A2A' }
 function selection(filter?: SetFilter, legacy?: string): SetFilter {
   return filter ?? (legacy ? { mode: 'include', values: [legacy] } : ALL_SET_FILTER)
 }
@@ -147,7 +148,10 @@ function Events() {
   const loadedKey = detail.isPlaceholderData ? undefined : selected?.key
   const selectedKey = inspecting ? (loadedKey ?? search.request ?? selected?.key) : (highlight ?? search.request)
   const { lure, method, status, q, window: period } = search
-  const lureOptions = data.lureOptions
+  const lureOptions = useMemo(
+    () => data.lureOptions.map((option) => ({ ...option, badge: lureBadges[option.protocol] })),
+    [data.lureOptions],
+  )
   const families = selection(filters.lures, lure)
   const lures =
     filters.lureId || filters.lureIds
