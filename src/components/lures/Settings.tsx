@@ -260,13 +260,7 @@ function Agent({ d }: { d: Extract<Draft, { kind: 'http' }> }) {
           </div>
         </div>
       </Section>
-      <details className="lu-section">
-        <summary>
-          Advanced　
-          <code>
-            discovery card {c.discovery ? 'on' : 'off'} · {c.limit} B message limit
-          </code>
-        </summary>
+      <Section title="Advanced">
         <div className="lu-fields">
           <label>
             <Checkbox checked={c.discovery} onChange={() => update({ discovery: !c.discovery })} /> GET{' '}
@@ -279,7 +273,7 @@ function Agent({ d }: { d: Extract<Draft, { kind: 'http' }> }) {
             change={(s) => update({ limit: Number(s) })}
           />
         </div>
-      </details>
+      </Section>
     </>
   )
 }
