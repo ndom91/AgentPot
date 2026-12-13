@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
@@ -6,6 +6,7 @@ import { type HourDetail, hourFilter, hourKey, type OverviewData, sessionScope }
 import { allRequests } from '../../lib/requests'
 import { usePhone } from '../GridField'
 import { ListError } from '../ListError'
+import { useDelayed } from '../useDelayed'
 import { title } from './CaptureField'
 
 export function Bars({
@@ -108,9 +109,9 @@ function HourPanel({ data, index, close }: Props) {
   const { range, lures } = data
   const cell = data.hours[index]
   const h = hourKey(cell)
-  const bounds = hourFilter(range, index)
   const query = useQuery({
     queryKey: ['overview-hour', range.period, h],
+    placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<HourDetail> => {
       const params = new URLSearchParams({ h, window: range.period, until: range.until })
       const response = await fetch(`/api/overview/hour?${params}`, { signal })
@@ -122,12 +123,18 @@ function HourPanel({ data, index, close }: Props) {
     gcTime: 0,
   })
   const share = range.period === '24h' ? 'last 24 hours' : range.period === '7d' ? 'week' : 'last 30 days'
-  const detail = query.data
+  const pending = query.isPending || query.isPlaceholderData
+  const slow = useDelayed(pending, 500)
+  // The field already has everything except the minute bars on first selection.
+  const loaded = slow ? undefined : query.data
+  const detail = loaded ?? cell
+  const percent = loaded?.share ?? (data.stats.events ? Math.round((cell.events * 100) / data.stats.events) : 0)
+  const bounds = loaded ? { ...allRequests, from: loaded.from, until: loaded.until } : hourFilter(range, index)
   return (
-    <div className="ov-hour">
+    <div className="ov-hour" aria-busy={pending}>
       <header className="ov-line">
         <h2 id="ov-hour-title">
-          {title(cell)} <small>UTC</small>
+          {title(detail)} <small>UTC</small>
         </h2>
         <button type="button" className="button button-ghost" onClick={close} aria-label="Clear selected hour">
           <X size={14} aria-hidden="true" />
@@ -136,14 +143,12 @@ function HourPanel({ data, index, close }: Props) {
       </header>
       {query.error ? (
         <ListError compact things="hour" error={query.error} retry={() => void query.refetch()} />
-      ) : !detail ? (
-        <div className="ov-placeholder" role="status" aria-label="Loading hour" />
       ) : (
         <>
           <p aria-live="polite">
             <b>{detail.events.toLocaleString('en-US')}</b>
             {detail.events === 1 ? 'event' : 'events'} · {detail.sessions} session{detail.sessions === 1 ? '' : 's'} ·{' '}
-            {detail.share} % of the {share}
+            {percent} % of the {share}
           </p>
           <dl>
             {lures.map((l) =>
@@ -170,7 +175,13 @@ function HourPanel({ data, index, close }: Props) {
             </div>
           </dl>
           <div className="ov-minutes">
-            <Bars buckets={detail.minutes} width={600} height={34} minutes />
+            {loaded ? (
+              <Bars buckets={loaded.minutes} width={600} height={34} minutes />
+            ) : slow ? (
+              <div className="ov-minute-slot" role="status" aria-label="Loading minutes" />
+            ) : (
+              <div className="ov-minute-slot" />
+            )}
             <small>
               <span>:00</span>
               <span>:30</span>

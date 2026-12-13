@@ -324,8 +324,15 @@
 .ov-hour dd {
   font-family: var(--font-mono);
 }
-.ov-minutes svg {
+.ov-minutes svg,
+.ov-minute-slot {
   margin-block: 6px 2px;
+}
+.ov-minute-slot {
+  height: 34px;
+}
+.ov-minute-slot[role="status"] {
+  background: var(--bg-400);
 }
 .ov-hour :where(footer) > a {
   margin: 0;

@@ -157,7 +157,9 @@ export function Workspace() {
   const current = useRouterState({ select: (s) => s.resolvedLocation?.pathname })
   const target = useRouterState({ select: (s) => s.location.pathname })
   const pending = useRouterState({ select: (s) => s.isLoading })
-  const fetching = useIsFetching({ predicate: (q) => !['shell', 'listener'].includes(String(q.queryKey[0])) })
+  const fetching = useIsFetching({
+    predicate: (q) => !['shell', 'listener', 'overview-hour'].includes(String(q.queryKey[0])),
+  })
   const switching = useDelayed(
     pending && !!current && current !== target && (Object.hasOwn(pages, target) || target.startsWith('/sessions/')),
   )
