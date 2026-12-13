@@ -12,6 +12,11 @@ and MCP decoys; do not describe planned functionality as implemented.
   as appropriate.
 - Use Biome for formatting and linting. Follow the existing TypeScript and React
   conventions.
+- Avoid loading flashes during client-side navigation and selection changes.
+  Keep the current content, labels and links together until the next result is
+  ready (`placeholderData: keepPreviousData` with TanStack Query). Reserve space
+  for missing content and show a skeleton only after 500 ms with `useDelayed`.
+  Show errors immediately.
 - TanStack Start generates `src/routeTree.gen.ts`; do not edit it by hand.
 - `pnpm build` creates `dist/`; `pnpm start` runs the built server.
 
