@@ -22,17 +22,19 @@ The launcher reads `.env` in the repository root. Start with [`.env.example`](..
 
 ## Accounts and password recovery
 
-Create the first operator at `/setup` or with `pnpm user:create`. After that, `/setup` closes and signed-out visitors go to `/login`. **Every account can read and delete shared captures.** Set `AGENTPOT_SIGNUP=off` to disable web signup. You can still add operators locally.
+Use `pnpm user:create` for the first operator and any additional accounts. **Every operator can read and delete shared captures.** Set `AGENTPOT_SIGNUP=off` to disable web signup. The CLI works with signup disabled.
 
-Run these commands from the checkout as the user running AgentPot. They read `.env` and use `AGENTPOT_AUTH_DB` (default `data/auth.sqlite`). Creation requires the configured `BETTER_AUTH_SECRET`. The console can be running or stopped.
+For **Docker Compose**, [run the CLI inside the console container](./deployment.md#2-create-the-operator-account). For **local and bare-metal installs**, run the commands below from the checkout as the OS user running AgentPot. They read `.env` and use `AGENTPOT_AUTH_DB` (default `data/auth.sqlite`). Creation requires `BETTER_AUTH_SECRET`. The console can be running or stopped.
 
-```sh
-pnpm user:create
-pnpm user:list
-pnpm user:reset-password --username demo
-```
+| Command                                    | What it does                                                                                               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `pnpm user:create`                         | Prompts for a username and password. Pass `--username demo` to skip the username prompt.                   |
+| `pnpm user:list`                           | Lists usernames in alphabetical order.                                                                     |
+| `pnpm user:reset-password --username demo` | Sets a new password and signs out all sessions for `demo`. Omit `--username` if there's only one operator. |
 
-Creation prompts for a username unless you pass `--username demo`. Passwords are entered twice without echoing. Resetting a password signs out only that operator's sessions and keeps their passkeys and two-factor settings. You can omit `--username` on reset if there's only one operator. `pnpm agentpot reset-password` still works.
+Usernames allow 3–30 letters, numbers, dots or underscores and are case-insensitive. Enter the password twice (12–128 characters). The terminal hides it as you type. The older `pnpm agentpot reset-password` command still works.
+
+For local development, `/setup` is also available until the first operator exists. After that, sign in at `/login`. If you see `/setup` after creating an operator, check that the CLI and console use the same working directory and `AGENTPOT_AUTH_DB`.
 
 Better Auth runs schema migrations on first use. AgentPot stores passwords as Argon2id hashes. Session cookies are `HttpOnly` and `SameSite=Strict`. Selecting **Keep me signed in** extends the session to seven days. Otherwise it ends when you close the browser.
 

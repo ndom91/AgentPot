@@ -11,15 +11,9 @@ Run the production build as an unprivileged user on a dedicated Linux host. Only
 
 ## 1. Create your account privately
 
-If you already created an operator account, skip to step 2. Otherwise, follow the [local setup](../README.md#quickstart) through secret generation. Set these values in `.env`, keeping your generated `BETTER_AUTH_SECRET`:
+On the VPS, [prepare the checkout](../README.md#prepare-the-checkout) with Node.js 26 and pnpm 12. Set `BETTER_AUTH_URL` to the final console URL, such as `https://agentpot.example.com`. You can create the first operator before the console or proxy is running.
 
-```dotenv
-BETTER_AUTH_URL=http://127.0.0.1:3000
-AGENTPOT_SIGNUP=off
-AGENTPOT_CAPTURE=metadata
-```
-
-On the VPS, run these commands from the checkout as the user that will run AgentPot. The CLI works even if you've already set the HTTPS URL.
+Run these commands as the OS user that will run AgentPot. Skip `pnpm user:create` if you already have an account. Check that `pnpm user:list` shows your username.
 
 ```sh
 pnpm build
@@ -44,7 +38,7 @@ AGENTPOT_MCP_HOST=mcp.example.com
 # AGENTPOT_A2A_HOST=a2a.example.com
 ```
 
-`AGENTPOT_PROXY_IP` is the proxy's connection address **at the decoy**, not your workstation's IP. Omit the last three settings if you only want the console. To leave the console private, keep the loopback `BETTER_AUTH_URL` and skip the console proxy.
+`AGENTPOT_PROXY_IP` is the proxy's connection address **at the decoy**, not your workstation's IP. Omit the proxy IP and decoy hostnames if you only want the console. To keep the console on loopback, set `BETTER_AUTH_URL=http://127.0.0.1:3000` and skip the console proxy.
 
 **Customer Support shows “Unpublished”?** HTTP lures need their own hostname. Add `AGENTPOT_HTTP_HOST=agent.example.com` to `.env`, create the DNS record and include the name in the decoy proxy rule and TLS certificate. Restart AgentPot and reload the proxy. The sidebar and lure URLs come from this configuration. Verify the default HTTP lure with `curl https://agent.example.com/.well-known/agent-support.json`.
 
@@ -134,7 +128,7 @@ Start AgentPot with `pnpm start` **or** systemd, then reload the proxy. Check th
 sudo ss -ltnp '( sport = :3001 or sport = :8081 )'
 ```
 
-Sign in at your HTTPS URL, then refresh `/`. You should still see Overview. Loopback cookies don't transfer. Run the [decoy checks](./deployment.md#4-verify-the-boundary) to verify neither public decoy serves the login page.
+Sign in at your HTTPS URL with the operator you created in step 1, then refresh `/`. You should still see Overview. Run the [decoy checks](./deployment.md#4-verify-the-boundary) to verify neither public decoy serves the login page.
 
 ### Troubleshooting
 

@@ -16,7 +16,7 @@ if ((container || origin) && (process.env.BETTER_AUTH_SECRET?.length ?? 0) < 32)
 if (origin) {
   if (signupEnabled()) throw new Error('Set AGENTPOT_SIGNUP=off before publishing the console')
   const { countOperators } = await import('./src/server/auth.ts')
-  if (!(await countOperators())) throw new Error('Create an operator via loopback /setup before enabling HTTPS')
+  if (!(await countOperators())) throw new Error('Run pnpm user:create before starting the HTTPS console')
 }
 const allowedHosts = origin ? [new URL(origin).host] : [`127.0.0.1:${port}`]
 if (!container && !origin) allowedHosts.push(`localhost:${port}`)

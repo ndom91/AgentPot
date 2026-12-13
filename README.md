@@ -25,7 +25,9 @@ Point your client at AgentPot and follow the exchange in your browser. Inspect p
 
 ## Quickstart
 
-You'll need **Node.js 26** and **pnpm 12**.
+For local development, you'll need **Node.js 26** and **pnpm 12**. Deploying to a server? Follow the [Docker Compose](./docs/deployment.md) or [bare-metal](./docs/bare-metal.md) guide. Both let you create the first operator directly on the server.
+
+### Prepare the checkout
 
 ```sh
 git clone https://github.com/ndom91/AgentPot.git
@@ -36,16 +38,23 @@ chmod 600 .env
 openssl rand -base64 32
 ```
 
-Paste the generated value into `BETTER_AUTH_SECRET` in `.env`. For a private instance, set `AGENTPOT_SIGNUP=off` before starting. You can still create the first account.
+Paste the generated value into `BETTER_AUTH_SECRET` in `.env` and set `AGENTPOT_SIGNUP=off`. This closes public signup. You can still add operators from the command line.
 
 > [!IMPORTANT]
-> AgentPot is a local research prototype. Sign-up is open by default, and every account can read and delete shared captures. Keep both listeners on loopback, use synthetic data, and test only clients you're authorized to study.
+> Every operator can read and delete shared captures. For local testing, keep both listeners on loopback, use synthetic data, and test only clients you're authorized to study.
+
+### Create an operator and start AgentPot
+
+Run `pnpm user:create` once per operator. Enter a username and confirm a password of 12–128 characters. The terminal hides the password as you type.
 
 ```sh
+pnpm user:create
 pnpm dev
 ```
 
-Open the [operator console](http://127.0.0.1:5173) and create an account with a password of at least 12 characters.
+Open the [operator console](http://127.0.0.1:5173) and sign in. On subsequent runs, just run `pnpm dev`.
+
+Use `pnpm user:list` to see usernames or `pnpm user:reset-password --username demo` to [reset an operator's password](./docs/configuration.md#accounts-and-password-recovery).
 
 ### Capture your first request
 

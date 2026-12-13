@@ -42,13 +42,24 @@ docker compose ps
 
 ## 2. Create the operator account
 
-On **your workstation**, replace `user@vps` and keep this tunnel open:
+On the **VPS**, run the CLI inside the console container so it uses the same auth volume and secret as the web app. No browser or SSH tunnel is needed to create an account.
+
+```sh
+docker compose exec console node src/cli/agentpot.ts create-user
+docker compose exec console node src/cli/agentpot.ts list-users
+```
+
+Enter a username and confirm a password of 12–128 characters. Check that the second command prints your username. Compose disables web signup, so use `create-user` again for each additional operator.
+
+### Open the private console
+
+The console has no published port. When you want to use the web UI, run this on **your workstation**, replacing `user@vps`, and leave the tunnel open:
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:3000:172.30.82.2:3000 user@vps
 ```
 
-Open [http://127.0.0.1:3000/setup](http://127.0.0.1:3000/setup) and create the first account. Use that exact address. The console rejects other Host values. Further sign-ups are disabled.
+Sign in at [http://127.0.0.1:3000](http://127.0.0.1:3000) with the account you just created. Use that exact address. The console rejects other Host values.
 
 In **Lures**, check the URLs before enabling public traffic. The HTTP support agent has no public route by default. To expose it, set `AGENTPOT_HTTP_HOST` to a third distinct name, add it to your proxy and TLS certificate, and rerun `docker compose up -d --wait`.
 
@@ -117,4 +128,4 @@ curl -i https://llm.example.com/setup
 - **Storage:** The services share a local SQLite events volume. Only the console mounts the auth volume and receives the auth secret. Treat events, lure settings and reports as untrusted if the decoy is compromised. Monitor disk use and set a filesystem quota: [retention](./evidence.md#retention-and-deletion) doesn't cap total disk space.
 - **Isolation:** Both containers run unprivileged with read-only root filesystems and no default Internet route. Internal bridges still allow access to host services on their gateways. Restrict those services with the host firewall.
 - **Updates:** Back up `.env` and both volumes with the services stopped. After updating the checkout, run `AGENTPOT_COMMIT=$(git rev-parse HEAD) docker compose build --pull decoy` then `docker compose up -d --wait`. Use `docker compose stop` to pause both services. `docker compose down -v` deletes the databases.
-- **Operator accounts:** Run `docker compose exec console node src/cli/agentpot.ts list-users` on the VPS. Replace `list-users` with `create-user` or `reset-password --username demo` to add an operator or reset a password.
+- **Operator accounts:** [Create or list operators](#2-create-the-operator-account) on the VPS. To reset a password, run `docker compose exec console node src/cli/agentpot.ts reset-password --username demo`, replacing `demo` with the operator's username.
