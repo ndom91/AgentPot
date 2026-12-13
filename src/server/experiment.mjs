@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import pkg from '../../package.json' with { type: 'json' }
 import { measureRun } from '../lib/evaluation.ts'
-import { configSchema, enumValues, family, routes } from '../lib/lure-config.ts'
+import { configSchema, enumValues, family, routes, toolParams, toolReply } from '../lib/lure-config.ts'
 import { database } from './database.ts'
 import { createDecoyServer } from './decoy.mjs'
 import { getDeletionSnapshot, listEvents } from './events.mjs'
@@ -134,7 +134,7 @@ async function mcp(d, interact, progress) {
     progress.stage = 'Tool invocation'
     for (const tool of tools) {
       const args = Object.fromEntries(
-        tool.params.map((p) => [
+        toolParams(tool).map((p) => [
           p.name,
           p.type === 'enum'
             ? enumValues(p)[0]
@@ -148,7 +148,7 @@ async function mcp(d, interact, progress) {
       const result = await client.callTool({ name: tool.name, arguments: args }, undefined, {
         timeout: 3000,
       })
-      assert.equal(result.content[0].text, tool.reply)
+      assert.equal(result.content[0].text, toolReply(tool, args))
       assert.equal(!!result.isError, tool.isError)
     }
   } finally {

@@ -1,4 +1,6 @@
 import { once } from 'node:events'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import OpenAI from 'openai'
 import { beforeAll, expect, it } from 'vitest'
 import { problems, template } from '../lib/lure-config.ts'
@@ -103,6 +105,40 @@ it('respects custom OpenAI paths and listing changes while serving batched embed
     await expect(client.models.retrieve(model)).rejects.toMatchObject({ status: 404 })
     await expect(client.models.list()).rejects.toMatchObject({ status: 404 })
   } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
+
+it('shares fictional tickets across tools without applying previews or overriding saved replies', async () => {
+  const draft = template('mcp')
+  draft.path = '/tickets'
+  const saved = writeTransaction((db) => saveLure(db, draft))
+  const server = createDecoyServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const client = new Client({ name: 'ticket-test', version: '1' })
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.address().port}/tickets`)),
+    )
+    const { tools } = await client.listTools()
+    expect(tools.find((t) => t.name === 'update_ticket_status').inputSchema.required).toEqual(['ticket', 'status'])
+    const call = async (name, args) => (await client.callTool({ name, arguments: args })).content[0].text
+    const lookup = (ticket) => call('lookup_ticket', { ticket })
+    const before = JSON.parse(await lookup('482'))
+    expect(before).toMatchObject({ ticket: '482', status: 'open' })
+    expect(JSON.parse(await lookup('519')).status).toBe('pending')
+    const preview = await call('update_ticket_status', { ticket: '482', status: 'resolved' })
+    expect(JSON.parse(preview)).toEqual({ ...before, proposed_status: 'resolved', applied: false })
+    expect(JSON.parse(await lookup('482'))).toEqual(before)
+    await expect(lookup('missing')).rejects.toMatchObject({ code: -32602 })
+    const tool = saved.config.tools.find((t) => t.name === 'lookup_ticket')
+    delete tool.fixture
+    tool.reply = 'Custom reply'
+    writeTransaction((db) => saveLure(db, saved))
+    expect(await lookup('482')).toBe('Custom reply')
+  } finally {
+    await client.close()
     server.close()
     server.closeAllConnections()
   }

@@ -75,7 +75,9 @@ curl 'http://[::1]:8081/mcp' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-**Expected:** `result.tools` includes `review_task`. The initial server advertises one tool. A new MCP lure starts with three simulated tools. Each advertised tool has an input schema and returns static text or a configured error. Arguments never run as commands.
+**Expected:** `result.tools` includes `review_task`. The initial server advertises one tool. A new MCP lure starts with three simulated tools. Arguments never run as commands.
+
+Under **Configure → Tools → Response type**, choose static text, ticket lookup or ticket status preview. Existing tools stay static until you change them. Lookup and preview share three fictional tickets (`482`, `519`, `536`). In **Test**, look up `482`, preview changing its status to `resolved`, then look it up again. Its status stays `open`. Preview returns the proposed status with `applied: false`. Switching back to static text restores the custom parameters and reply.
 
 The server uses Streamable HTTP. Successful initialization without a session ID returns a fresh `Mcp-Session-Id`. Clients that send it back appear as one session, including the handshake. The ID is optional and only groups evidence. The server keeps no live session state and returns `405` for standalone streams and session termination.
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { type Draft, enumValues, type Lure, protocol } from '../../lib/lure-config'
+import { type Draft, enumValues, type Lure, protocol, toolParams } from '../../lib/lure-config'
 import { sandbox } from '../../server/lure-actions'
 import { Copy, Options, primary, Tabs, Tag } from './Common'
 
@@ -151,7 +151,7 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
           setHand(responses)
           show(responses[2])
         } else {
-          const entries = tool.params
+          const entries = toolParams(tool)
             .filter((p) => args[p.name] !== undefined && args[p.name] !== '')
             .map((p) => {
               const v = args[p.name]
@@ -228,7 +228,7 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
                 items={tools.map((t) => (
                   <span className="lu-between" key={t.name}>
                     <strong>{t.name}</strong>
-                    <small>{t.params.filter((p) => p.required).length} required</small>
+                    <small>{toolParams(t).filter((p) => p.required).length} required</small>
                   </span>
                 ))}
                 index={index}
@@ -237,7 +237,7 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
                   setArgs({})
                 }}
               />
-              {tool.params.map((p, i) => {
+              {toolParams(tool).map((p, i) => {
                 const id = `${session}-arg-${i}`
                 const value = Object.hasOwn(args, p.name) ? args[p.name] : ''
                 const change = (v: string) => setArgs({ ...args, [p.name]: v })

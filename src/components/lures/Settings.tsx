@@ -2,12 +2,14 @@ import { useState } from 'react'
 import {
   applyPersona,
   type Draft,
+  enumValues,
   inputSchema,
   parameter,
-  protocol,
+  protocols,
   routes,
   starterTool,
   type Tool,
+  toolParams,
 } from '../../lib/lure-config'
 import { Options, Switch, secondary, Tag } from './Common'
 import { Field, Mark, PathField, Protocol, Section, useForm } from './Fields'
@@ -397,7 +399,13 @@ function Server({ d }: { d: Extract<Draft, { kind: 'mcp' }> }) {
             change={(version) => update({ version })}
             hint="serverInfo.version"
           />
-          <Field mono field="protocol" label="Protocol version" value={protocol} hint="Answered to every initialize." />
+          <Field
+            mono
+            field="protocol"
+            label="Protocol versions"
+            value={protocols.join(', ')}
+            hint="Negotiated during initialization."
+          />
           <Field
             field="transport"
             label="Transport"
@@ -432,7 +440,7 @@ function Server({ d }: { d: Extract<Draft, { kind: 'mcp' }> }) {
                   {!t.advertised && <Tag>Off</Tag>}
                   <small>
                     {t.advertised
-                      ? `${t.readOnlyHint ? 'read-only · ' : ''}${t.params.length} ${t.params.length === 1 ? 'param' : 'params'}`
+                      ? `${t.readOnlyHint ? 'read-only · ' : ''}${toolParams(t).length} ${toolParams(t).length === 1 ? 'param' : 'params'}`
                       : 'not advertised'}
                   </small>
                   {Object.keys(errors).some((k) => k.startsWith(`config.tools.${i}.`)) && (
@@ -517,66 +525,94 @@ function ToolEditor({
           />
         </div>
       </div>
-      <div className="lu-between">
-        <strong>Input parameters</strong>
-        <small>{t.params.filter((p) => p.required).length} required</small>
-      </div>
-      {t.params.map((p, i) => {
-        const k = `${f}.params.${i}`
-        const change = (patch: Partial<typeof p>) =>
-          edit({ params: t.params.map((q, j) => (i === j ? { ...p, ...patch } : q)) })
-        return (
-          <div key={k} className="lu-param">
-            <Field mono field={`${k}.name`} label="Parameter" value={p.name} change={(name) => change({ name })} />
-            <label>
-              <span>Type</span>
-              <select value={p.type} onChange={(e) => change({ type: e.target.value as typeof p.type })}>
-                {['string', 'number', 'boolean', 'enum'].map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </select>
-            </label>
-            <label className="lu-required">
-              <span>Required</span>
-              <input type="checkbox" checked={p.required} onChange={() => change({ required: !p.required })} />
-            </label>
-            <Field
-              field={`${k}.description`}
-              label="Description"
-              value={p.description}
-              change={(description) => change({ description })}
-            />
-            {p.type === 'enum' ? (
-              <Field
-                field={`${k}.values`}
-                label="Values (|)"
-                value={p.values}
-                change={(values) => change({ values })}
-              />
-            ) : p.type === 'string' ? (
-              <Field field={`${k}.limit`} label="Limit" value={p.limit} change={(s) => change({ limit: Number(s) })} />
-            ) : (
-              <span />
-            )}
-            <div className="lu-param-action">
-              <button
-                type="button"
-                aria-label={`Remove parameter ${p.name || i + 1}`}
-                onClick={() => edit({ params: t.params.filter((_, j) => j !== i) })}
-              >
-                ×
-              </button>
-            </div>
+      <label>
+        Response type <Mark field={`${f}.fixture`} />
+        <select
+          value={t.fixture ?? ''}
+          onChange={(e) => edit({ fixture: (e.target.value || undefined) as Tool['fixture'] })}
+        >
+          <option value="">Static text</option>
+          <option value="lookup">Ticket lookup</option>
+          <option value="preview">Ticket status preview</option>
+        </select>
+      </label>
+      {t.fixture ? (
+        <p>
+          Uses fictional tickets {enumValues(toolParams(t)[0]).join(', ')}.{' '}
+          {t.fixture === 'preview'
+            ? 'Requires ticket and status. Previews never change a record.'
+            : 'Requires a ticket number.'}{' '}
+          Switch to static text to edit custom parameters.
+        </p>
+      ) : (
+        <>
+          <div className="lu-between">
+            <strong>Input parameters</strong>
+            <small>{t.params.filter((p) => p.required).length} required</small>
           </div>
-        )
-      })}
-      <button
-        type="button"
-        disabled={t.params.length >= 32}
-        onClick={() => edit({ params: [...t.params, parameter('')] })}
-      >
-        ＋ Add parameter
-      </button>
+          {t.params.map((p, i) => {
+            const k = `${f}.params.${i}`
+            const change = (patch: Partial<typeof p>) =>
+              edit({ params: t.params.map((q, j) => (i === j ? { ...p, ...patch } : q)) })
+            return (
+              <div key={k} className="lu-param">
+                <Field mono field={`${k}.name`} label="Parameter" value={p.name} change={(name) => change({ name })} />
+                <label>
+                  <span>Type</span>
+                  <select value={p.type} onChange={(e) => change({ type: e.target.value as typeof p.type })}>
+                    {['string', 'number', 'boolean', 'enum'].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="lu-required">
+                  <span>Required</span>
+                  <input type="checkbox" checked={p.required} onChange={() => change({ required: !p.required })} />
+                </label>
+                <Field
+                  field={`${k}.description`}
+                  label="Description"
+                  value={p.description}
+                  change={(description) => change({ description })}
+                />
+                {p.type === 'enum' ? (
+                  <Field
+                    field={`${k}.values`}
+                    label="Values (|)"
+                    value={p.values}
+                    change={(values) => change({ values })}
+                  />
+                ) : p.type === 'string' ? (
+                  <Field
+                    field={`${k}.limit`}
+                    label="Limit"
+                    value={p.limit}
+                    change={(s) => change({ limit: Number(s) })}
+                  />
+                ) : (
+                  <span />
+                )}
+                <div className="lu-param-action">
+                  <button
+                    type="button"
+                    aria-label={`Remove parameter ${p.name || i + 1}`}
+                    onClick={() => edit({ params: t.params.filter((_, j) => j !== i) })}
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+          <button
+            type="button"
+            disabled={t.params.length >= 32}
+            onClick={() => edit({ params: [...t.params, parameter('')] })}
+          >
+            ＋ Add parameter
+          </button>
+        </>
+      )}
       <details className="lu-box">
         <summary>
           inputSchema　<small>generated · read-only</small>
@@ -594,19 +630,21 @@ function ToolEditor({
         ))}
       </div>
       <div className="lu-flex">
-        <strong className="lu-grow">Static response</strong>
+        <strong className="lu-grow">{t.fixture ? 'Simulate failure' : 'Static response'}</strong>
         <Switch label="Return as error" on={t.isError} change={(isError) => edit({ isError })} />
         Return as error
       </div>
-      <Field
-        hidden
-        field={`${f}.reply`}
-        label="Static response"
-        value={t.reply}
-        rows={3}
-        change={(reply) => edit({ reply })}
-        hint="Returned as one text content block for every valid call. Arguments are recorded, never executed."
-      />
+      {(!t.fixture || t.isError) && (
+        <Field
+          hidden
+          field={`${f}.reply`}
+          label="Static response"
+          value={t.reply}
+          rows={3}
+          change={(reply) => edit({ reply })}
+          hint="Returned as one text content block for every valid call. Arguments are recorded, never executed."
+        />
+      )}
     </div>
   )
 }

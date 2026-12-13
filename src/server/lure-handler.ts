@@ -7,8 +7,10 @@ import {
   type Http,
   inputSchema,
   type OpenAI,
-  protocol,
+  protocols,
   splitReply,
+  toolParams,
+  toolReply,
 } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
 
@@ -55,7 +57,6 @@ const initialize = z.object({
   capabilities: z.record(z.string(), z.unknown()),
   clientInfo: z.object({ name: z.string(), version: z.string() }),
 })
-const versions = ['2025-11-25', protocol, '2025-03-26']
 
 function handleMcp(
   d: Extract<Draft, { kind: 'mcp' }>,
@@ -89,7 +90,7 @@ function handleMcp(
   }
   if (!data) return error(-32600, 'Invalid request', 400)
   meta.rpcMethod = bounded.parse(method)
-  if (version !== undefined && !versions.includes(version)) return error(-32600, 'Unsupported protocol version', 400)
+  if (version !== undefined && !protocols.includes(version)) return error(-32600, 'Unsupported protocol version', 400)
   if (id === undefined) return { status: 202, body: null }
   meta.rpcId = typeof id === 'number' ? id : bounded.parse(id)
   const params = data.params ?? {}
@@ -97,7 +98,7 @@ function handleMcp(
   if (method === 'initialize') {
     const init = initialize.safeParse(params).data
     if (!init) return error(-32602, 'Invalid initialization parameters')
-    const selected = versions.includes(init.protocolVersion) ? init.protocolVersion : versions[0]
+    const selected = protocols.includes(init.protocolVersion) ? init.protocolVersion : protocols[0]
     const serverInfo = { name: c.server, version: c.version }
     Object.assign(meta, {
       client: bounded.parse(init.clientInfo.name),
@@ -134,9 +135,10 @@ function handleMcp(
     const t = c.tools.find((t) => t.advertised && t.name === params.name)
     if (!t) return error(-32602, 'Unknown tool')
     const args = z.record(z.string(), z.unknown()).safeParse(params.arguments ?? {}).data
-    if (!args || Object.keys(args).some((k) => !t.params.some((p) => p.name === k)))
+    const fields = toolParams(t)
+    if (!args || Object.keys(args).some((k) => !fields.some((p) => p.name === k)))
       return error(-32602, 'Invalid arguments')
-    for (const p of t.params) {
+    for (const p of fields) {
       if (!Object.hasOwn(args, p.name) && !p.required) continue
       const v = args[p.name]
       const valid =
@@ -148,7 +150,7 @@ function handleMcp(
       if (!valid) return error(-32602, `Invalid ${p.name}`)
     }
     meta.toolError = t.isError
-    result = { content: [{ type: 'text', text: t.reply }], isError: t.isError }
+    result = { content: [{ type: 'text', text: toolReply(t, args) }], isError: t.isError }
     log('tool_call', null, t.name, { arguments: args, response: result })
   } else return error(-32601, 'Method not found')
   meta.rpcResult = true

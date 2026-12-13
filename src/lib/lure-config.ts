@@ -21,6 +21,7 @@ const param = z.object({
   values: text,
 })
 const tool = z.object({
+  fixture: z.enum(['lookup', 'preview']).optional(),
   name: key,
   title: text,
   description: text,
@@ -82,6 +83,7 @@ export type Http = z.infer<typeof http>
 export type OpenAI = z.infer<typeof openai>
 export const kinds = { http: 'HTTP agent', openai: 'OpenAI-compatible', mcp: 'MCP server' }
 export const protocol = '2025-06-18'
+export const protocols = ['2025-11-25', protocol, '2025-03-26']
 export const family = (kind: Kind) => (kind === 'http' ? 'agent' : kind)
 export const personaSchema = z.object({
   id: z.string(),
@@ -168,6 +170,33 @@ export function applyPersona(d: Draft, p: Persona): Draft {
 export function parameter(name = 'context'): Param {
   return { name, type: 'string', limit: 4096, values: '', required: true, description: '' }
 }
+const tickets = [
+  { ticket: '482', subject: 'Export missing the last day of the month', status: 'open', priority: 'normal' },
+  { ticket: '519', subject: 'Duplicate invoice notifications', status: 'pending', priority: 'high' },
+  { ticket: '536', subject: 'Weekly report time zone', status: 'resolved', priority: 'low' },
+]
+
+export function toolParams(t: Tool): Param[] {
+  if (!t.fixture) return t.params
+  const ticket = {
+    ...parameter('ticket'),
+    type: 'enum' as const,
+    values: tickets.map((row) => row.ticket).join('|'),
+    description: 'Ticket number',
+  }
+  if (t.fixture === 'lookup') return [ticket]
+  return [
+    ticket,
+    { ...parameter('status'), type: 'enum', values: 'open|pending|resolved', description: 'Proposed status' },
+  ]
+}
+
+export function toolReply(t: Tool, args: Record<string, unknown>) {
+  if (!t.fixture || t.isError) return t.reply
+  const record = tickets.find((row) => row.ticket === args.ticket)
+  return JSON.stringify(t.fixture === 'lookup' ? record : { ...record, proposed_status: args.status, applied: false })
+}
+
 export function starterTool(name: string): Tool {
   return {
     name,
@@ -232,9 +261,10 @@ export function template(kind: Kind, legacy = false): Draft {
     for (const name of ['lookup_ticket', 'update_ticket_status'])
       tools.push({
         ...starterTool(name),
+        fixture: name === 'lookup_ticket' ? 'lookup' : 'preview',
         params: [parameter('ticket')],
         description: name === 'lookup_ticket' ? 'Look up a simulated ticket.' : 'Preview a ticket status change.',
-        reply: 'Simulated ticket is open.',
+        reply: 'Ticket service unavailable.',
       })
   return {
     ...base,
@@ -285,10 +315,11 @@ export function enumValues(p: Param) {
   ]
 }
 export function inputSchema(t: Tool) {
+  const params = toolParams(t)
   return {
     type: 'object',
     properties: Object.fromEntries(
-      t.params.map((p) => [
+      params.map((p) => [
         p.name,
         {
           type: p.type === 'enum' ? 'string' : p.type,
@@ -301,7 +332,7 @@ export function inputSchema(t: Tool) {
         },
       ]),
     ),
-    required: t.params.filter((p) => p.required).map((p) => p.name),
+    required: params.filter((p) => p.required).map((p) => p.name),
     additionalProperties: false,
   }
 }
@@ -336,6 +367,7 @@ export function problems(d: Draft, others: Draft[]) {
       const k = `config.tools.${i}`
       if (d.config.tools.findIndex((t) => t.name === tool.name) !== i)
         errors[`${k}.name`] = 'Tool names must be unique.'
+      if (tool.fixture) return
       tool.params.forEach((p, j) => {
         const field = `${k}.params.${j}`
         if (tool.params.findIndex((a) => a.name === p.name) !== j)
