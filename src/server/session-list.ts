@@ -63,10 +63,9 @@ type Call = {
   advertised: string | null
 }
 
-function mcp(row: HttpSession, now: number) {
+function mcpReader(now: number) {
   const db = database()
-  const calls = db
-    .prepare(`SELECT h.id,h.http_status AS status,
+  const history = db.prepare(`SELECT h.id,h.http_status AS status,
     coalesce(json_extract(h.request_meta,'$.rpcMethod'),r.detail,h.http_method,'—') AS method,
     json_extract(h.request_meta,'$.requestedTool') AS tool,json_extract(h.request_meta,'$.rpcError') AS error,
     json_extract(h.request_meta,'$.headers.User-Agent') AS agent,
@@ -77,47 +76,48 @@ function mcp(row: HttpSession, now: number) {
     LEFT JOIN events r ON r.request_id=nullif(h.request_id,'') AND r.operation='request'
     LEFT JOIN events t ON t.request_id=nullif(h.request_id,'') AND t.operation='tool_call'
     ORDER BY h.timestamp,h.id`)
-    .all(row.correlation, row.instance) as Call[]
-  const first = calls.find((c) => c.method === 'tools/call')
-  const init = calls.find((c) => c.client)
-  const args = first?.interaction
-    ? db.prepare(`SELECT ${toolArguments} AS args FROM events WHERE id=?`).get(first.interaction)?.args
-    : null
-  const input = first ? ['tools/call', first.tool, args].filter(Boolean).join(' ') : (calls.at(-1)?.method ?? '—')
-  let advertised: string[] | undefined
-  const steps = calls.slice(0, 50).map((c) => {
-    if (c.advertised) advertised = JSON.parse(c.advertised)
+  const inputQuery = db.prepare(`SELECT ${toolArguments} AS args FROM events WHERE id=?`)
+  return (row: HttpSession) => {
+    const calls = history.all(row.correlation, row.instance) as Call[]
+    const first = calls.find((c) => c.method === 'tools/call')
+    const init = calls.find((c) => c.client)
+    const args = first?.interaction ? inputQuery.get(first.interaction)?.args : null
+    const input = first ? ['tools/call', first.tool, args].filter(Boolean).join(' ') : (calls.at(-1)?.method ?? '—')
+    let advertised: string[] | undefined
+    const steps = calls.slice(0, 50).map((c) => {
+      if (c.advertised) advertised = JSON.parse(c.advertised)
+      return {
+        id: String(c.id),
+        method: c.method,
+        tool: c.tool,
+        code: c.status,
+        error: c.error,
+        notAdvertised: !!(c.tool && !c.interaction && advertised && !advertised.includes(c.tool)),
+        status: c.error != null || (c.status ?? 0) >= 400 ? 'error' : c.interaction ? 'interaction' : 'call',
+      }
+    })
+    const idleMinutes = lures.agent.idleMinutes
+    const expiresAt = Date.parse(row.lastActivity) + idleMinutes * 60000
+    const userAgent = calls[0]?.agent ?? null
     return {
-      id: String(c.id),
-      method: c.method,
-      tool: c.tool,
-      code: c.status,
-      error: c.error,
-      notAdvertised: !!(c.tool && !c.interaction && advertised && !advertised.includes(c.tool)),
-      status: c.error != null || (c.status ?? 0) >= 400 ? 'error' : c.interaction ? 'interaction' : 'call',
+      kind: 'mcp' as const,
+      firstInput: { text: Array.from(input).slice(0, 200).join(''), mentions: [], capture: 'metadata-only' },
+      called: !!first,
+      calls: row.messages,
+      steps,
+      client: init ? [init.client, init.version].filter(Boolean).join(' ') : null,
+      clientSent: calls.some((c) => c.method !== 'initialize'),
+      progressSummary: steps
+        .slice(0, 6)
+        .map((c) => [c.status === 'error' && (c.error ?? c.code), c.tool || c.method].filter(Boolean).join(' '))
+        .join(' · '),
+      userAgent,
+      sameAgent: calls.every((c) => c.agent === userAgent),
+      state: expiresAt > now ? 'Open' : 'Expired',
+      lastActivityAt: row.lastActivity,
+      idleMinutes,
+      expiresAt,
     }
-  })
-  const idleMinutes = lures.agent.idleMinutes
-  const expiresAt = Date.parse(row.lastActivity) + idleMinutes * 60000
-  const userAgent = calls[0]?.agent ?? null
-  return {
-    kind: 'mcp' as const,
-    firstInput: { text: Array.from(input).slice(0, 200).join(''), mentions: [], capture: 'metadata-only' },
-    called: !!first,
-    calls: row.messages,
-    steps,
-    client: init ? [init.client, init.version].filter(Boolean).join(' ') : null,
-    clientSent: calls.some((c) => c.method !== 'initialize'),
-    progressSummary: steps
-      .slice(0, 6)
-      .map((c) => [c.status === 'error' && (c.error ?? c.code), c.tool || c.method].filter(Boolean).join(' '))
-      .join(' · '),
-    userAgent,
-    sameAgent: calls.every((c) => c.agent === userAgent),
-    state: expiresAt > now ? 'Open' : 'Expired',
-    lastActivityAt: row.lastActivity,
-    idleMinutes,
-    expiresAt,
   }
 }
 
@@ -140,8 +140,9 @@ export function sessionPage({ window = '7d', page = 1, q, state, lure }: Session
         count: t.n,
       })
   }
+  const mcp = mcpReader(now)
   const sessions = rows.map((row) => {
-    const info = row.lure === 'agent' ? http(row) : mcp(row, now)
+    const info = row.lure === 'agent' ? http(row) : mcp(row)
     const id = row.instance ?? row.lure
     const name = row.label ?? tabs.find((t) => t.id === id)?.name ?? lures[row.lure].name
     return {

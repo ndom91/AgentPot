@@ -29,6 +29,24 @@ function add(requestId, source = 'loopback', session = null) {
   })
 }
 
+it('bounds requests by transport time without dropping older input, test markers or ungrouped rows', () => {
+  const now = Date.UTC(2026, 11, 12)
+  const insert = database().prepare(`INSERT INTO events(timestamp,lure,operation,source,request_id,correlation,detail)
+    VALUES(?,'agent',?,'loopback',?,?,'')`)
+  const old = new Date(now - 3600001).toISOString()
+  const edge = new Date(now - 3600000).toISOString()
+  for (const id of ['valid', 'test']) {
+    insert.run(old, 'message', id, id === 'test' ? 'test_hidden' : 'visible')
+    insert.run(edge, 'http_request', id, null)
+  }
+  insert.run(old, 'http_request', 'early', null)
+  insert.run(edge, 'message', 'early', null)
+  for (const id of [null, '']) insert.run(edge, 'http_request', id, null)
+  const filters = { window: '1h' }
+  expect(queryRequests(filters, now)).toMatchObject({ count: 3, rawCount: 4 })
+  expect([...exportRequests(filters, true, now)].map((r) => r.events.length)).toEqual([1, 1, 2])
+})
+
 it('keeps individual lure drill-downs distinct from protocol-wide filters and exports', () => {
   const db = database()
   insertLure(db, { ...template('openai'), name: 'Second gateway', path: '/second' }, 'second')

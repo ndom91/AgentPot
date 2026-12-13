@@ -61,6 +61,7 @@ export function startMaintenance(reportError) {
     }
     try {
       cleanupEvents('hourly')
+      db.exec('PRAGMA optimize')
     } catch {
       reportError('Event retention cleanup failed')
     }

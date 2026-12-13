@@ -216,32 +216,41 @@ function cutoffTime(filters: RequestSearch, now: number) {
 
 export function* scan(filters: RequestSearch, now: number, through: number) {
   const cutoff = cutoffTime(filters, now)
-  const query = grouped('id<=?')
-  for (const entry of database().prepare(query).iterate(through)) {
+  yield* scanRange(cutoff, through)
+}
+
+export function* scanRange(cutoff: string, through: number, until?: string) {
+  // Select candidate requests by time, then expand them before grouping. Input
+  // and transport records can straddle either edge, including a test marker.
+  const range = `timestamp>=?${until ? ' AND timestamp<?' : ''}`
+  const bounds = until ? [cutoff, until] : [cutoff]
+  const bounded = cutoff || until
+  const candidates = `request_id IN (SELECT request_id FROM events WHERE ${range} AND request_id<>'')
+    OR id IN (SELECT id FROM events WHERE ${range} AND nullif(request_id,'') IS NULL)`
+  const query = grouped(bounded ? `id<=? AND (${candidates})` : 'id<=?')
+  const args = bounded ? [through, ...bounds, ...bounds] : [through]
+  for (const entry of database()
+    .prepare(query)
+    .iterate(...args)) {
     const group = entry as Group
     if (group.timestamp < cutoff) break
+    if (until && group.timestamp >= until) continue
     yield describe(group)
   }
 }
 
-function rawEvents(row: RequestRecord) {
-  return database()
-    .prepare('SELECT * FROM events WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id')
-    .all(JSON.stringify(row.events.map((e) => e.id))) as (Event & { request_meta: string | null })[]
+function detailReader() {
+  const raw = database().prepare('SELECT * FROM events WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id')
+  const anchor = database().prepare(
+    `SELECT min(id) AS id FROM events WHERE ${mcpRequests} AND json_extract(request_meta,'$.session')=? AND lure_id IS ?`,
+  )
+  return (row: RequestRecord) => {
+    const first = row.lure === 'mcp' && row.facts.session ? anchor.get(row.facts.session, row.lureId)?.id : null
+    const events = raw.all(JSON.stringify(row.events.map((e) => e.id))) as (Event & { request_meta: string | null })[]
+    return { ...row, events, mcpKey: first ? `mcp-${first}` : null }
+  }
 }
-
-function detail(row: RequestRecord) {
-  const first =
-    row.lure === 'mcp' && row.facts.session
-      ? database()
-          .prepare(
-            `SELECT min(id) AS id FROM events WHERE ${mcpRequests} AND json_extract(request_meta,'$.session')=? AND lure_id IS ?`,
-          )
-          .get(row.facts.session, row.lureId)?.id
-      : null
-  return { ...row, events: rawEvents(row), mcpKey: first ? `mcp-${first}` : null }
-}
-export type RequestDetail = ReturnType<typeof detail>
+export type RequestDetail = ReturnType<ReturnType<typeof detailReader>>
 // A limit may cut through a request. Group only the selected IDs, then use
 // the same raw JSON shape as Events, without expanding to its other records.
 export function* exportSelected(ids: number[]) {
@@ -253,6 +262,7 @@ export function* exportSelected(ids: number[]) {
   if (groups.reduce((sum, group) => sum + Number(group.n), 0) !== ids.length)
     throw new Error('Events changed during export')
   const query = db.prepare(grouped('id IN (SELECT value FROM json_each(?))', true))
+  const detail = detailReader()
   for (const group of groups) {
     const row = query.get(group.ids) as Group | undefined
     if (!row) throw new Error('Events changed during export')
@@ -292,7 +302,7 @@ export function queryRequestDetail(filters: RequestSearch, now = Date.now()) {
     .get(key, Number(legacyId ?? 0)) as Group | undefined
   if (!group || group.timestamp < cutoffTime(filters, now)) return null
   const row = describe(group)
-  return requestMatcher(filters)(row) ? detail(row) : null
+  return requestMatcher(filters)(row) ? detailReader()(row) : null
 }
 
 // Keep only numeric event IDs, never captured content. Eviction just costs another scan.
@@ -457,6 +467,7 @@ export function* exportRequests(
     starts[++count] = used
   }
   const query = database().prepare(grouped('id IN (SELECT value FROM json_each(?))'))
+  const detail = raw ? detailReader() : undefined
   for (let offset = 0; offset < count; offset += 50) {
     const end = Math.min(offset + 50, count)
     const batch = Array.from(ids.subarray(starts[offset], starts[end]))
@@ -466,7 +477,7 @@ export function* exportRequests(
       const row = describe(entry as Group)
       const { events, ...request } = row
       if (sizes.get(events[0].id) !== events.length) continue
-      if (!raw) yield request
+      if (!detail) yield request
       else {
         const full = detail(row)
         if (full.events.length === events.length) yield full

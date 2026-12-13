@@ -89,6 +89,8 @@ export function database() {
     migrateLures(store)
     store.exec('CREATE INDEX IF NOT EXISTS events_instance_time ON events(lure_id,timestamp)')
     store.exec('COMMIT')
+    // Include existing tables on a new connection, before any query history exists.
+    store.exec('PRAGMA optimize=0x10002')
   } catch (error) {
     store.close()
     throw error
