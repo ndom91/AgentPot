@@ -1,6 +1,15 @@
 import { newErrorId } from '../lib/error-id.ts'
 import type { Kind } from '../lib/lure-config.ts'
-import { decoyState, emptyHours, hourMs, type Period, rangeFor, rankedStatuses } from '../lib/overview.ts'
+import {
+  decoyState,
+  emptyHours,
+  hourFilter,
+  hourKey,
+  hourMs,
+  type Period,
+  rangeFor,
+  rankedStatuses,
+} from '../lib/overview.ts'
 import { visitorInput } from './capture-schema.ts'
 import { database, visibleTraffic } from './database.ts'
 import { endpointBases } from './deployment.ts'
@@ -20,7 +29,14 @@ const rows = `SELECT e.id,e.timestamp,e.lure,coalesce(e.lure_id,e.lure) AS insta
   e.http_status AS status, coalesce(i.id,e.id) AS inputId,
   CASE WHEN e.lure='mcp' THEN json_extract(e.request_meta,'$.session')
     ELSE coalesce(i.correlation,e.correlation) END AS session,
-  coalesce(i.operation,e.operation) IN ${interactions} AS interacted,
+  CASE e.lure
+    WHEN 'agent' THEN coalesce(i.operation,e.operation)='message' AND
+      coalesce(json_extract(e.request_meta,'$.hasMessage'),
+        CASE WHEN json_valid(coalesce(i.evidence,e.evidence))
+        THEN length(json_extract(coalesce(i.evidence,e.evidence),'$.visitor_message'))>0 ELSE 1 END,0)
+    WHEN 'openai' THEN coalesce(i.operation,e.operation) IN ('chat_completion','completion')
+    WHEN 'mcp' THEN coalesce(i.operation,e.operation)='tool_call'
+    ELSE 0 END AS interacted,
   ${visitorInput('coalesce(i.visitor_field,e.visitor_field)', 'coalesce(i.evidence,e.evidence)')} AS captured,
   EXISTS(SELECT 1 FROM evaluation_links WHERE event_id=e.id OR event_id=i.id) AS fromRun
   FROM events e LEFT JOIN events i ON i.id=(
@@ -102,7 +118,7 @@ export function retainedTraffic(address?: string) {
 
 function tail(end: string) {
   return database()
-    .prepare(`SELECT e.id,e.timestamp,e.lure,http_method AS method,http_path AS path,http_status AS status,
+    .prepare(`SELECT e.id,e.timestamp,e.lure,e.lure_id AS lureId,http_method AS method,http_path AS path,http_status AS status,
       json_extract(request_meta,'$.rpcMethod') AS rpc,json_extract(request_meta,'$.requestedTool') AS tool
       FROM events e WHERE e.timestamp<=? AND ${recorded} AND ${visible}
       ORDER BY timestamp DESC,id DESC LIMIT 10`)
@@ -110,6 +126,7 @@ function tail(end: string) {
     id: number
     timestamp: string
     lure: string
+    lureId: string | null
     method: string | null
     path: string | null
     status: number | null
@@ -118,21 +135,27 @@ function tail(end: string) {
   }[]
 }
 
-function aggregate(period: Period, now: Date, since: number) {
+function summarize(range: ReturnType<typeof rangeFor>, selected?: string) {
   const db = database()
-  const range = rangeFor(period, now)
+  const { period } = range
   const hours = emptyHours(range)
   const start = Date.parse(range.from)
   const today = range.until.slice(0, 10)
   const current = range.until.slice(0, 13)
   const size = period === '24h' ? 24 : 28
-  const width = (now.getTime() - start) / size
+  const width = (Date.parse(range.until) - start) / size
   const lures = inventory(size)
   const byId = new Map(lures.map((l) => [l.id, l]))
   const unrouted = counts(size)
   const statuses: Record<number, number> = {}
   const sessions = new Map<string, Session>()
   const recent: Session[] = []
+  const bucketCount = period === '24h' ? 24 : range.days
+  const bucketFor = (time: number) =>
+    Math.min(bucketCount - 1, Math.floor((time - start) / (period === '24h' ? hourMs : 24 * hourMs)))
+  const buckets = () => Array<number>(bucketCount).fill(0)
+  const bars = { events: buckets(), sessions: buckets(), inputs: buckets(), rejected: buckets() }
+  const minutes = selected ? Array<number>(60).fill(0) : undefined
   const stats = {
     events: 0,
     eventsToday: 0,
@@ -143,6 +166,7 @@ function aggregate(period: Period, now: Date, since: number) {
     inputs: 0,
     httpSessions: 0,
     rejected: 0,
+    bars,
     newByKind: { http: 0, mcp: 0, openai: 0, a2a: 0 },
   }
   for (const record of db.prepare(rows).iterate(range.from, range.until)) {
@@ -150,6 +174,9 @@ function aggregate(period: Period, now: Date, since: number) {
     const time = Date.parse(r.timestamp)
     const index = Math.floor((time - range.first) / hourMs)
     const cell = hours[index]
+    const bucket = bucketFor(time)
+    bars.events[bucket]++
+    if (minutes && selected && r.timestamp.startsWith(selected)) minutes[Number(r.timestamp.slice(14, 16))]++
     const id = r.lure === 'unmatched' ? 'unrouted' : r.instance
     const kind = trafficKind(r.lure)
     if (id !== 'unrouted' && !byId.has(id)) {
@@ -173,12 +200,14 @@ function aggregate(period: Period, now: Date, since: number) {
     stats.events++
     if (r.timestamp.startsWith(today)) stats.eventsToday++
     if (r.captured) {
+      bars.inputs[bucket]++
       stats.inputs++
       cell.inputs++
     }
     cell.events++
     cell.byLure[id] = (cell.byLure[id] ?? 0) + 1
     if (r.status && r.status >= 400 && r.status < 600) {
+      bars.rejected[bucket]++
       stats.rejected++
       cell.rejected++
       cell.statuses[r.status] = (cell.statuses[r.status] ?? 0) + 1
@@ -190,7 +219,7 @@ function aggregate(period: Period, now: Date, since: number) {
       lure.interactions++
     }
     if (!r.session && !r.interacted) continue
-    const key = r.session ? `${id}:${r.session}` : `request:${r.id}`
+    const key = r.session ? JSON.stringify([id, r.session]) : `request:${r.id}`
     let session = sessions.get(key)
     if (!session) {
       session = {
@@ -225,6 +254,8 @@ function aggregate(period: Period, now: Date, since: number) {
       if (recent.length < 4) recent.push(session)
     }
   }
+  // Attribute each session once, to its first activity inside the window.
+  for (const s of sessions.values()) if (s.id) bars.sessions[bucketFor(Date.parse(s.started))]++
   // Sessions spanning the boundary keep their retained start and MCP link.
   if (sessions.size) {
     const earlier = db.prepare(`SELECT id,coalesce(lure_id,lure) AS instance,timestamp,
@@ -234,7 +265,7 @@ function aggregate(period: Period, now: Date, since: number) {
       AND ${visible}`)
     for (const r of earlier.iterate(range.from)) {
       if (!r.session) continue
-      const s = sessions.get(`${r.instance}:${r.session}`)
+      const s = sessions.get(JSON.stringify([r.instance, r.session]))
       if (!s) continue
       s.first = Math.min(s.first, Number(r.id))
       if (String(r.timestamp) < s.started) s.started = String(r.timestamp)
@@ -253,6 +284,13 @@ function aggregate(period: Period, now: Date, since: number) {
     if (s.fromRun) stats.fromRuns++
     if (s.inputHour !== -1) stats.httpSessions++
   }
+  return { hours, stats: { ...stats, statuses: rankedStatuses(statuses) }, lures, unrouted, recent, minutes }
+}
+
+function aggregate(period: Period, now: Date, since: number, selected?: string) {
+  const db = database()
+  const range = rangeFor(period, now)
+  const { hours, stats, lures, unrouted, recent, minutes } = summarize(range, selected)
   const errors: { interaction?: string; tail?: string } = {}
   let latestInteraction = null
   let earlier: ReturnType<typeof interactionPreview>['earlier'] = []
@@ -282,6 +320,7 @@ function aggregate(period: Period, now: Date, since: number) {
   const decoy = listenerStatus(process.env.AGENTPOT_INSTANCE ?? '')
   return {
     range,
+    selectedHour: minutes && selected ? detail(hours, range, stats.events, selected, minutes) : undefined,
     hours,
     lures,
     unrouted,
@@ -289,12 +328,9 @@ function aggregate(period: Period, now: Date, since: number) {
     earlier,
     errors,
     tail: events,
-    lastEvent: events[0]?.timestamp ?? null,
+    lastEvent: events.at(0)?.timestamp ?? null,
     newEvents,
-    stats: {
-      ...stats,
-      statuses: rankedStatuses(statuses),
-    },
+    stats,
     decoy: decoyState(decoy),
     base: endpointBases(decoy?.address),
   }
@@ -313,11 +349,39 @@ export function overviewRevision(period: Period, now: Date) {
   return { through: Number(row?.through ?? 0), version: `${row?.total}:${row?.inRange}:${row?.registry}:${row?.run}` }
 }
 
-export function queryOverview(period: Period, now = new Date(), since = -1) {
+function detail(
+  hours: ReturnType<typeof emptyHours>,
+  range: ReturnType<typeof rangeFor>,
+  total: number,
+  h: string,
+  minutes: number[] | undefined,
+) {
+  const index = hours.findIndex((cell) => !cell.outside && hourKey(cell) === h)
+  if (index < 0 || !minutes) return null
+  const cell = hours[index]
+  const { from, until } = hourFilter(range, index)
+  return { ...cell, h, from, until, minutes, share: total ? Math.round((cell.events * 100) / total) : 0 }
+}
+
+export function queryHour(h: string, period: Period = '7d', now = new Date()) {
+  const range = rangeFor(period, now)
+  const time = Date.parse(`${h}:00:00Z`)
+  if (!Number.isFinite(time) || time > now.getTime() || time + hourMs <= Date.parse(range.from)) return null
   const db = database()
   db.exec('BEGIN')
   try {
-    return { ...overviewRevision(period, now), ...aggregate(period, now, since) }
+    const { hours, stats, minutes } = summarize(range, h)
+    return detail(hours, range, stats.events, h, minutes)
+  } finally {
+    db.exec('ROLLBACK')
+  }
+}
+
+export function queryOverview(period: Period, now = new Date(), since = -1, selected?: string) {
+  const db = database()
+  db.exec('BEGIN')
+  try {
+    return { ...overviewRevision(period, now), ...aggregate(period, now, since, selected) }
   } finally {
     db.exec('ROLLBACK')
   }

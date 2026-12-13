@@ -57,6 +57,7 @@ export function change(n: number | null, old: number | null, rate = false) {
   return `${n > old ? '↑' : n < old ? '↓' : '→'} ${num(Math.abs(n - old) * (rate ? 1 : 100 / old))} ${rate ? 'pts' : '%'}`
 }
 export const drill = scope.extend({
+  source: z.literal('overview').optional(),
   reached: z.string().max(30).optional(),
   notReached: z.string().max(30).optional(),
   page: z.int().min(1).max(10000).optional(),

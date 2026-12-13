@@ -1,16 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { ListError } from '../components/ListError'
 import { Dashboard } from '../components/overview/Dashboard'
 import { ListenerContext } from '../components/SidebarStatus'
 import { normalizeEventSearch } from '../lib/event-search'
-import { decoyState, type OverviewData, overviewWindow, type Period } from '../lib/overview'
+import { decoyState, type OverviewData, overviewHour, overviewWindow, type Period } from '../lib/overview'
 import '../overview.css'
 
 export const Route = createFileRoute('/_operator/')({
   head: () => ({ meta: [{ title: 'Overview · AgentPot' }] }),
-  validateSearch: (search): { window?: Period } => ({
+  validateSearch: (search): { window?: Period; h?: string } => ({
+    h: overviewHour.safeParse(search.h).data,
     window:
       overviewWindow.safeParse(search.window).data ??
       (search.days === 1 ? '24h' : search.days === 30 ? '30d' : undefined),
@@ -24,8 +25,14 @@ export const Route = createFileRoute('/_operator/')({
 })
 
 function Overview() {
-  const period = Route.useSearch().window ?? '7d'
+  const { window: period = '7d', h } = Route.useSearch()
   const navigate = Route.useNavigate()
+  const select = useCallback(
+    (h?: string) => {
+      void navigate({ search: (prev) => ({ ...prev, h }), replace: true, resetScroll: false })
+    },
+    [navigate],
+  )
   const listener = useContext(ListenerContext)
   const query = useQuery({
     queryKey: ['overview', period],
@@ -57,6 +64,8 @@ function Overview() {
       checked={Math.max(listener?.now ?? 0, query.dataUpdatedAt)}
       retry={() => void query.refetch()}
       period={period}
+      h={h}
+      select={select}
       change={(window) => void navigate({ search: { window }, resetScroll: false })}
     />
   )

@@ -31,6 +31,7 @@ import { Route as OperatorLuresExperimentsRouteImport } from './routes/_operator
 import { Route as OperatorLuresNewRouteImport } from './routes/_operator.lures_.new'
 import { Route as OperatorSessionsIdRouteImport } from './routes/_operator.sessions_.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiOverviewHourRouteImport } from './routes/api/overview.hour'
 
 const OperatorRoute = OperatorRouteImport.update({
   id: '/_operator',
@@ -142,6 +143,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOverviewHourRoute = ApiOverviewHourRouteImport.update({
+  id: '/hour',
+  path: '/hour',
+  getParentRoute: () => ApiOverviewRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof OperatorIndexRoute
@@ -159,12 +165,13 @@ export interface FileRoutesByFullPath {
   '/api/$': typeof ApiSplatRoute
   '/api/analytics': typeof ApiAnalyticsRoute
   '/api/export': typeof ApiExportRoute
-  '/api/overview': typeof ApiOverviewRoute
+  '/api/overview': typeof ApiOverviewRouteWithChildren
   '/lures/$id': typeof OperatorLuresIdRoute
   '/lures/experiments': typeof OperatorLuresExperimentsRoute
   '/lures/new': typeof OperatorLuresNewRoute
   '/sessions/$id': typeof OperatorSessionsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/overview/hour': typeof ApiOverviewHourRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -181,13 +188,14 @@ export interface FileRoutesByTo {
   '/api/$': typeof ApiSplatRoute
   '/api/analytics': typeof ApiAnalyticsRoute
   '/api/export': typeof ApiExportRoute
-  '/api/overview': typeof ApiOverviewRoute
+  '/api/overview': typeof ApiOverviewRouteWithChildren
   '/': typeof OperatorIndexRoute
   '/lures/$id': typeof OperatorLuresIdRoute
   '/lures/experiments': typeof OperatorLuresExperimentsRoute
   '/lures/new': typeof OperatorLuresNewRoute
   '/sessions/$id': typeof OperatorSessionsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/overview/hour': typeof ApiOverviewHourRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -206,13 +214,14 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/api/analytics': typeof ApiAnalyticsRoute
   '/api/export': typeof ApiExportRoute
-  '/api/overview': typeof ApiOverviewRoute
+  '/api/overview': typeof ApiOverviewRouteWithChildren
   '/_operator/': typeof OperatorIndexRoute
   '/_operator/lures_/$id': typeof OperatorLuresIdRoute
   '/_operator/lures_/experiments': typeof OperatorLuresExperimentsRoute
   '/_operator/lures_/new': typeof OperatorLuresNewRoute
   '/_operator/sessions_/$id': typeof OperatorSessionsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/overview/hour': typeof ApiOverviewHourRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -238,6 +247,7 @@ export interface FileRouteTypes {
     | '/lures/new'
     | '/sessions/$id'
     | '/api/auth/$'
+    | '/api/overview/hour'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -261,6 +271,7 @@ export interface FileRouteTypes {
     | '/lures/new'
     | '/sessions/$id'
     | '/api/auth/$'
+    | '/api/overview/hour'
   id:
     | '__root__'
     | '/_operator'
@@ -285,6 +296,7 @@ export interface FileRouteTypes {
     | '/_operator/lures_/new'
     | '/_operator/sessions_/$id'
     | '/api/auth/$'
+    | '/api/overview/hour'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -295,7 +307,7 @@ export interface RootRouteChildren {
   ApiSplatRoute: typeof ApiSplatRoute
   ApiAnalyticsRoute: typeof ApiAnalyticsRoute
   ApiExportRoute: typeof ApiExportRoute
-  ApiOverviewRoute: typeof ApiOverviewRoute
+  ApiOverviewRoute: typeof ApiOverviewRouteWithChildren
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -455,6 +467,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/overview/hour': {
+      id: '/api/overview/hour'
+      path: '/hour'
+      fullPath: '/api/overview/hour'
+      preLoaderRoute: typeof ApiOverviewHourRouteImport
+      parentRoute: typeof ApiOverviewRoute
+    }
   }
 }
 
@@ -494,6 +513,18 @@ const OperatorRouteWithChildren = OperatorRoute._addFileChildren(
   OperatorRouteChildren,
 )
 
+interface ApiOverviewRouteChildren {
+  ApiOverviewHourRoute: typeof ApiOverviewHourRoute
+}
+
+const ApiOverviewRouteChildren: ApiOverviewRouteChildren = {
+  ApiOverviewHourRoute: ApiOverviewHourRoute,
+}
+
+const ApiOverviewRouteWithChildren = ApiOverviewRoute._addFileChildren(
+  ApiOverviewRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   OperatorRoute: OperatorRouteWithChildren,
   LoginRoute: LoginRoute,
@@ -502,7 +533,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSplatRoute: ApiSplatRoute,
   ApiAnalyticsRoute: ApiAnalyticsRoute,
   ApiExportRoute: ApiExportRoute,
-  ApiOverviewRoute: ApiOverviewRoute,
+  ApiOverviewRoute: ApiOverviewRouteWithChildren,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

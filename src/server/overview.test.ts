@@ -1,10 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { template } from '../lib/lure-config'
-import { hourFilter } from '../lib/overview'
+import { hourFilter, hourKey, sessionScope } from '../lib/overview'
 import { eventListFilters } from '../lib/requests'
+import { retained } from './analytics'
 import { database } from './database'
+import { journeys } from './journeys'
 import { testDraft } from './lure-handler'
-import { queryOverview } from './overview'
+import { queryHour, queryOverview } from './overview'
 import { fixtureRequest, fixtureTime, overviewFixture } from './overview.fixtures'
 import { queryRequests } from './requests'
 
@@ -66,6 +68,13 @@ it('scopes counts, captured inputs and rejection details to the selected UTC hou
   expect(hours[index + 1]).toMatchObject({ sessions: 0, inputs: 0, statuses: { 405: 1 } })
   expect(stats).toMatchObject({ events: 6, sessions: 2, inputs: 3, httpSessions: 1, rejected: 2 })
   expect(queryRequests(eventListFilters(hourFilter(range, index))).count).toBe(4)
+  const detail = queryHour('2026-01-03T10', '24h', now)
+  expect(detail).toMatchObject({ ...hours[index], share: 67 })
+  expect(detail?.minutes).toHaveLength(60)
+  expect(detail?.minutes.filter(Boolean)).toEqual([1, 1, 1, 1])
+  expect(detail?.minutes[59]).toBe(1)
+  expect(queryHour('2026-01-03T13', '24h', now)).toBeNull()
+  expect(queryHour('2026-01-02T11', '24h', now)).toBeNull()
 })
 
 it('counts all HTTP errors but returns only the latest ten without evidence', () => {
@@ -96,6 +105,16 @@ it.each(['24h', '7d', '30d'] as const)(
     const events = queryRequests({ window: 'all', from: range.from, until: range.until })
     expect(stats.events).toBe(period === '24h' ? 83 : 84)
     expect(stats.events).toBe(events.count)
+    for (const key of ['events', 'sessions', 'inputs', 'rejected'] as const) {
+      expect(stats.bars[key]).toHaveLength(period === '24h' ? 24 : range.days)
+      expect(stats.bars[key].reduce((a, b) => a + b, 0)).toBe(stats[key])
+    }
+    const filters = { window: 'all' as const, from: range.from, until: range.until }
+    expect(queryRequests({ ...filters, measure: 'inputs' }).count).toBe(stats.inputs)
+    expect(queryRequests({ ...filters, measure: 'errors' }).count).toBe(stats.rejected)
+    const scope = sessionScope(range)
+    const { current, prior } = retained(scope)
+    expect(journeys(current, prior, scope.source).sessions).toHaveLength(stats.sessions)
     expect(hours).toHaveLength(period === '24h' ? 48 : period === '7d' ? 168 : 720)
     expect(hours.reduce((sum, h) => sum + h.events, 0)).toBe(stats.events)
     expect(hours.reduce((sum, h) => sum + h.rejected, 0)).toBe(stats.rejected)
@@ -104,6 +123,12 @@ it.each(['24h', '7d', '30d'] as const)(
       expect(Object.values(h.byLure).reduce((a, b) => a + b, 0)).toBe(h.events)
       if (!h.events) continue
       expect(queryRequests(hourFilter(range, i)).count).toBe(h.events)
+      const detail = queryHour(hourKey(h), period, fixtureTime)
+      expect(detail).toMatchObject(h)
+      expect(detail?.minutes.reduce((a, b) => a + b, 0)).toBe(h.events)
+      const selected = sessionScope(hourFilter(range, i))
+      const activity = retained(selected)
+      expect(journeys(activity.current, activity.prior, selected.source).sessions).toHaveLength(h.sessions)
       expect(hours.filter((c) => c.day === h.day).reduce((sum, c) => sum + c.events, 0)).toBe(events.days?.[h.day])
     }
     for (const l of [...lures, unrouted]) {
@@ -128,6 +153,7 @@ it('does not count sandbox requests, including their associated transport record
     evidence: { visitor_message: 'hidden' },
   })
   const result = queryOverview('7d', fixtureTime, before.through)
+  expect(queryHour('2026-12-12T16', '7d', fixtureTime)?.minutes[41]).toBe(0)
   expect(result).toMatchObject({
     lastEvent: null,
     tail: [],
@@ -138,6 +164,21 @@ it('does not count sandbox requests, including their associated transport record
   fixtureRequest(fixtureTime.toISOString(), 'mcp', { meta: { session, rpcMethod: 'initialize' } })
   expect(queryOverview('7d', fixtureTime).stats.events).toBe(1)
   expect(queryRequests({ window: 'all' }).count).toBe(1)
+})
+
+it('marks only visitor messages, completions and tool calls and refreshes the selected minute on a poll', () => {
+  const time = fixtureTime.toISOString()
+  fixtureRequest(time, 'agent', { operation: 'message', meta: { hasMessage: false }, correlation: 'intro' })
+  fixtureRequest(time, 'a2a', { operation: 'message', correlation: 'context' })
+  fixtureRequest(time, 'mcp', { meta: { rpcMethod: 'tools/list' } })
+  const before = queryOverview('7d', fixtureTime)
+  expect(before.latestInteraction).toBeNull()
+  expect(before.selectedHour).toBeUndefined()
+  expect(before.hours.some((cell) => cell.interactions)).toBe(false)
+  fixtureRequest(time, 'mcp', { operation: 'tool_call', meta: { rpcMethod: 'tools/call', session: 'example' } })
+  const update = queryOverview('7d', fixtureTime, before.through, '2026-12-12T16')
+  expect(update.selectedHour).toMatchObject({ events: 4, interactions: 1 })
+  expect(update.selectedHour?.minutes[41]).toBe(4)
 })
 
 it('keeps ungrouped events separate and moves a completed stream across midnight without counting it twice', () => {

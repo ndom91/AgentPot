@@ -147,58 +147,81 @@
   min-width: 0;
 }
 .ov-hero {
+  --field-width: 976px;
   display: grid;
-  grid-template-columns: minmax(0, min(72.4%, 976px)) minmax(0, 1fr);
+  grid-template-columns: min(62%, var(--field-width)) minmax(0, 1fr);
   padding-block: 22px 20px;
 }
+.overview[data-window="30d"] .ov-hero {
+  --field-width: 568px;
+}
 .ov-chart {
+  min-width: 0;
   padding: 0 32px 0 var(--pad);
 }
 .ov-numbers {
-  padding-inline: 32px var(--pad);
+  position: relative;
+  container-type: inline-size;
+  padding-inline: var(--pad);
   border-left: 1px solid var(--line-200);
-  min-height: 400px;
+  min-height: 352px;
 }
 .overview[data-window="24h"] .ov-numbers {
-  min-height: 198px;
+  min-height: 272px;
 }
 .ov-stats {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   height: 100%;
   grid-auto-rows: 1fr;
-  color: var(--fg-400);
   font-size: 12px;
 }
-.ov-stats > div {
+.ov-stats > a {
+  color: var(--fg-100);
   display: flex;
   flex-direction: column;
   justify-content: center;
-  border-bottom: 1px solid var(--line-100);
+  gap: 6px;
+  padding: 10px clamp(12px, 4cqi, 32px);
+  outline-offset: -2px;
 }
-.ov-stats > div:where(:last-child) {
-  border: 0;
+.ov-stats > a:where(:nth-child(odd)) {
+  padding-left: 0;
+  border-right: 1px solid var(--line-200);
 }
-.ov-stats dd:where(:first-of-type) {
-  font: 500 28px / 34px var(--font-mono);
-  margin-block: 1px;
+.ov-stats > a:where(:nth-child(even)) {
+  padding-right: 0;
+}
+.ov-stats > a:where(:nth-child(-n + 2)) {
+  border-bottom: 1px solid var(--line-200);
+}
+.ov-stats > a:where(:hover) {
+  text-decoration: none;
+}
+.ov-stats > :where(a:hover) > span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ov-stats a > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ov-stats svg {
+  min-width: 0;
+}
+.ov-stats b,
+.ov-hour b {
+  font: 500 48px / 50px var(--font-mono);
   color: var(--fg-100);
 }
-.ov-stats dd:where(:last-child) {
-  font: var(--mono);
-}
-.ov-stats dd.ov-warn,
+.ov-stats b.ov-warn,
 .ov-warn {
   color: var(--warn);
 }
 .overview .ov-zero {
   color: var(--fg-400);
-}
-.overview[data-window="24h"] .ov-stats {
-  grid-template-columns: 1.15fr 1fr;
-  column-gap: 12px;
-}
-:where(.overview[data-window="24h"]) .ov-stats > div {
-  border: 0;
 }
 .ov-field p,
 .ov-field {
@@ -255,41 +278,67 @@
 .cf-now {
   border: 1px dashed var(--fg-200);
 }
-.cf-detail {
+.ov-hour {
   position: absolute;
-  width: 268px;
-  border: 1px solid var(--line-300);
-  background: var(--bg-400);
-  box-shadow: var(--shadow-dialog);
-  z-index: 4;
-  padding: 11px 14px;
-  overflow-wrap: anywhere;
+  inset: 0 var(--pad);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  overflow: auto;
+  font-size: 12px;
 }
-.cf-detail button {
-  display: none;
+.ov-hour :is(header, footer) {
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
-.cf-detail p {
-  margin: 10px 0 6px;
-  font: 12px / 18px var(--font-mono);
+.ov-hour header .button {
+  gap: var(--space-2);
 }
-.cf-detail dl {
-  border-bottom: 1px solid var(--line-200);
-  padding-bottom: 8px;
-  margin-bottom: 6px;
-  max-height: 40dvh;
+.ov-hour p {
+  font: 12px / 20px var(--font-mono);
+  color: var(--fg-300);
+}
+.ov-hour b {
+  margin-right: 10px;
+}
+.ov-hour dl {
+  min-height: 48px;
   overflow: auto;
 }
-.cf-detail dl div {
+.ov-hour dl div,
+.ov-minutes small {
   display: flex;
   justify-content: space-between;
-  line-height: 20px;
   gap: 12px;
 }
-.cf-detail dt {
+.ov-hour dl div {
+  line-height: 22px;
+  border-bottom: 1px solid var(--line-100);
+  overflow-wrap: anywhere;
+}
+.ov-hour dt,
+.ov-minutes {
   color: var(--fg-400);
 }
-.cf-detail dd {
+.ov-hour dd {
   font-family: var(--font-mono);
+}
+.ov-minutes svg {
+  margin-block: 6px 2px;
+}
+.ov-hour :where(footer) > a {
+  margin: 0;
+}
+.overview[data-window="24h"] .ov-hour dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+}
+@container (width < 550px) {
+  .ov-stats small {
+    min-height: 32px;
+  }
 }
 .ov-bottom {
   flex: 1;
@@ -510,11 +559,8 @@
   .ov-count svg {
     max-width: 40%;
   }
-  .ov-hero {
-    grid-template-columns: minmax(0, 1fr) 290px;
-  }
   .ov-numbers {
-    min-height: 340px;
+    --pad: 16px;
   }
   .cf-legend {
     margin-left: 6.5%;
@@ -532,18 +578,7 @@
   .ov-hero {
     gap: 20px;
   }
-  .ov-numbers,
-  .overview[data-window="24h"] .ov-numbers {
-    border: 0;
-    min-height: 0;
-  }
-  .ov-stats,
-  .overview[data-window="24h"] .ov-stats {
-    height: auto;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  .ov-stats > div {
+  .ov-numbers {
     border: 0;
   }
   .ov-bottom section:first-child {
@@ -575,7 +610,19 @@
     flex-shrink: 0;
   }
   .ov-numbers .ov-placeholder {
-    height: 170px;
+    height: 210px;
+  }
+  .overview[data-window] .ov-numbers {
+    min-height: 0;
+  }
+  .ov-stats b {
+    font: 500 32px / 36px var(--font-mono);
+  }
+  .ov-stats > a {
+    gap: 3px;
+  }
+  .ov-stats svg {
+    max-width: 50%;
   }
   .ov-inventory {
     order: 1;
@@ -587,7 +634,7 @@
     order: 3;
   }
   .ov-chart,
-  .ov-hero .ov-numbers {
+  .overview[data-window] .ov-numbers {
     padding-block: 16px;
     border-bottom: 1px solid var(--line-200);
   }
@@ -612,19 +659,28 @@
   .cf-legend {
     margin: 14px 0 0;
   }
-  .cf-detail {
+  .ov-hour-sheet {
     position: fixed;
     inset: auto 0 0;
     margin: 0;
     color: inherit;
+    background: var(--bg-200);
+    border-top: 1px solid var(--line-300);
     width: 100%;
-    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    max-width: none;
+    max-height: 90dvh;
+    padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
   }
-  .cf-detail button {
-    display: block;
-    font-size: 20px;
-    width: 36px;
-    height: 36px;
+  .ov-hour-sheet::backdrop {
+    background: rgb(0 0 0 / 65%);
+  }
+  .ov-hour {
+    position: static;
+    gap: 16px;
+  }
+  .ov-hour .button {
+    min-height: 40px;
   }
   .ov-tail a:where(:nth-child(n + 6)) {
     display: none;

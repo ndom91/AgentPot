@@ -95,7 +95,9 @@ export function LiveTail({ data, now }: { data: OverviewData; now: number }) {
           {(pause?.rows ?? tail).map((r) => (
             <Link key={r.id} to="/events" search={{ event: r.id }} preload={false} data-new={r.id > initial}>
               <time dateTime={r.timestamp}>{r.timestamp.slice(11, 23)}</time>
-              <span>{r.lure === 'agent' ? 'http' : r.lure === 'unmatched' ? 'unrouted' : r.lure}</span>
+              <span title={r.lureId ?? undefined}>
+                {r.lure === 'unmatched' ? 'unrouted' : (r.lureId?.slice(0, 8) ?? r.lure)}
+              </span>
               <bdi title={r.rpc ? request(r) : `${r.method ?? ''} ${r.path ?? ''}`}>{request(r)}</bdi>
               <span
                 className={r.status && r.status >= 500 ? 'ov-danger' : r.status && r.status >= 400 ? 'ov-warn' : ''}
