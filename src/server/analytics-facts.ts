@@ -1,4 +1,4 @@
-import type { RequestSearch } from '../lib/requests'
+import type { lureFilters, RequestSearch } from '../lib/requests'
 import { database } from './database'
 import type { RequestRecord } from './requests'
 
@@ -58,40 +58,40 @@ export function legacyFacts() {
     for (const e of r.events) Object.assign(r.facts, flags.get(e.id))
   }
 }
-export function evidenceFilter(filters: RequestSearch) {
-  const runs = annotations(),
-    legacy = legacyFacts(),
-    earlier = new Set<string>()
+// Empty-state alternatives all inspect the same retained evidence.
+export function evidenceContext(filters: RequestSearch) {
+  return {
+    runs: filters.experiments ? annotations() : undefined,
+    legacy: filters.measure === 'interactions' ? legacyFacts() : undefined,
+  }
+}
+export function evidenceFilter(
+  filters: RequestSearch,
+  matchesLure: ReturnType<typeof lureFilters>['matches'],
+  { runs, legacy }: ReturnType<typeof evidenceContext>,
+) {
+  if (filters.experiments !== 'exclude' && !filters.measure && !filters.linked && !filters.group) return
+  const earlier = new Set<string>()
   if (filters.measure === 'returning' && filters.from) {
     const query =
-      database().prepare(`SELECT DISTINCT source FROM events e WHERE timestamp<? AND operation='http_request'
-      AND (? IS NULL OR lure=?) AND (? IS NULL OR lure_id=?) AND NOT EXISTS
+      database().prepare(`SELECT DISTINCT source,lure,lure_id FROM events e WHERE timestamp<? AND operation='http_request'
+      AND NOT EXISTS
       (SELECT 1 FROM events t LEFT JOIN evaluation_links l ON l.event_id=t.id WHERE t.request_id=e.request_id
       AND (t.correlation GLOB 'test_*' OR (? AND l.run_id IS NOT NULL)))`)
-    for (const r of query.all(
-      filters.from,
-      filters.lure ?? null,
-      filters.lure ?? null,
-      filters.lureId ?? null,
-      filters.lureId ?? null,
-      Number(filters.experiments !== 'include'),
-    ))
-      earlier.add(String(r.source))
+    for (const r of query.iterate(filters.from, Number(filters.experiments === 'exclude')))
+      if (matchesLure(String(r.lure), r.lure_id as string | null)) earlier.add(String(r.source))
   }
   return (r: RequestRecord) => {
-    const ids = runIds(r, runs)
-    if (ids.length && filters.experiments === 'exclude') return false
-    if (ids.length)
-      r.result = `Experiment ${ids.map((i) => `R-${String(i).padStart(3, '0')}`).join(', ')} · ${r.result}`
-    if (filters.measure === 'returning') return r.peer !== 'unknown' && earlier.has(r.peer)
-    if (filters.measure === 'errors') return (r.status ?? 0) >= 400
+    if (filters.experiments === 'exclude' && r.events.some((e) => runs?.has(e.id))) return false
+    if (filters.group && labels(r)[filters.group] !== filters.value) return false
+    if (filters.linked && r.facts.session !== filters.linked && !r.events.some((e) => e.correlation === filters.linked))
+      return false
+    if (filters.measure === 'returning' && (r.peer === 'unknown' || !earlier.has(r.peer))) return false
+    if (filters.measure === 'errors' && (r.status ?? 0) < 400) return false
     if (filters.measure === 'interactions') {
-      legacy(r)
-      return success(r)
+      legacy?.(r)
+      if (!success(r)) return false
     }
-    if (filters.group) return labels(r)[filters.group] === filters.value
-    if (filters.linked)
-      return r.facts.session === filters.linked || r.events.some((e) => e.correlation === filters.linked)
     return true
   }
 }

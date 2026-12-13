@@ -6,7 +6,7 @@ import { database } from './database'
 import { createDecoyServer } from './decoy.mjs'
 import { heartbeat, listenerStopped } from './events.mjs'
 import { dropOff, journeys } from './journeys'
-import { queryRequests } from './requests'
+import { exportRequests, queryRequests } from './requests'
 
 const start = Date.UTC(2026, 11, 6)
 const q = { from: iso(start), to: iso(start + day), bucket: 'hour', compare: 1 }
@@ -94,6 +94,33 @@ it('excludes synthetic and reviewed traffic, counts a reviewed request only once
   const include = { ...q, experiments: 'include' }
   expect(queryAnalytics(include, now).buckets[0].experimentRequests).toBe(1)
   expect(queryRequests(evidence(include), now).rows[0].result).toContain('R-005, R-006')
+})
+it('keeps experiment and metric restrictions when suggesting which filter to remove', () => {
+  const id = hit('openai', 'completion')
+  database().exec(`INSERT INTO evaluations VALUES(7,'now','{}'); INSERT INTO evaluation_links VALUES(7,${id})`)
+  hit('openai', 'models')
+  const filters = { ...evidence(q), measure: 'interactions' }
+  const page = queryRequests(filters, now)
+  expect(page.count).toBe(0)
+  expect(page.relaxed).toEqual(
+    expect.arrayContaining([
+      { filter: 'measure', count: 1 },
+      { filter: 'experiments', count: 1 },
+      { filter: 'until', count: 0 },
+    ]),
+  )
+  expect([...exportRequests(filters, false, now)]).toHaveLength(0)
+  expect([...exportRequests({ ...filters, experiments: 'include' }, false, now)]).toHaveLength(1)
+})
+it('matches historical requests without instance IDs in drill-downs, returning sources and exports', () => {
+  hit('openai', 'models', { ms: -1 })
+  hit('openai', 'completion')
+  database().exec('UPDATE events SET lure_id=NULL')
+  const scope = { ...q, lure: 'openai' }
+  const filters = { ...evidence(scope), measure: 'returning' }
+  expect(queryAnalytics(scope, now).metrics.current.returning).toBe(1)
+  expect(queryRequests(filters, now).count).toBe(1)
+  expect([...exportRequests(filters, false, now)]).toHaveLength(1)
 })
 it('distinguishes gaps and pre-retention time from observed empty buckets, and suppresses thin distributions', () => {
   hit('agent', 'discovery', { ms: 3600000 })

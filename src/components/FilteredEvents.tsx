@@ -51,20 +51,32 @@ export function FilteredEvents({
         </>
       }
     >
-      <div className="empty-chips">
-        {chips.map((c) => (
-          <button
-            type="button"
-            aria-label={`Remove filter: ${c.label}`}
-            title={c.label}
-            key={c.filter}
-            onClick={() => change(c.search)}
-          >
-            <bdi>{c.label}</bdi>
-            <X size={12} aria-hidden="true" />
-          </button>
-        ))}
-      </div>
+      <FilterChips chips={chips} change={change} />
     </EmptyState>
+  )
+}
+
+export function FilterChips({
+  chips,
+  change,
+}: {
+  chips: ReturnType<typeof activeFilters>
+  change: (search: RequestSearch) => void
+}) {
+  return (
+    <div className="empty-chips">
+      {chips.map((c) => (
+        <button
+          type="button"
+          aria-label={`Remove filter: ${c.label}`}
+          title={c.label}
+          key={c.filter}
+          onClick={() => change(c.search)}
+        >
+          <bdi>{c.label}</bdi>
+          <X size={12} aria-hidden="true" />
+        </button>
+      ))}
+    </div>
   )
 }

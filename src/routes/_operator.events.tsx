@@ -9,7 +9,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ExportDialog } from '../components/Dialogs'
-import { FilteredEvents } from '../components/FilteredEvents'
+import { FilterChips, FilteredEvents } from '../components/FilteredEvents'
 import { ListError, ListRouteError } from '../components/ListError'
 import { MultiSelectFilter } from '../components/MultiSelectFilter'
 import { Removed } from '../components/NotFound'
@@ -23,9 +23,11 @@ import { lureName } from '../lib/event-search'
 import { protocolBadge } from '../lib/protocols'
 import { ALL_SET_FILTER, isSetFilterActive, type SetFilter } from '../lib/request-filters'
 import {
+  activeFilters,
   allRequests,
   eventListFilters,
   keySelection,
+  lureFilters,
   normalizeRequests,
   type RequestSearch,
   requestQuery,
@@ -152,14 +154,13 @@ function Events() {
     () => data.lureOptions.map((option) => ({ ...option, badge: protocolBadge(option.protocol) })),
     [data.lureOptions],
   )
-  const families = selection(filters.lures, lure)
-  const lures =
-    filters.lureId || filters.lureIds
-      ? selection(filters.lureIds, filters.lureId)
-      : {
-          mode: families.mode,
-          values: lureOptions.filter((o) => families.values.includes(o.protocol)).map((o) => o.value),
-        }
+  const { families, instances, matches } = lureFilters(filters)
+  const lures = isSetFilterActive(families)
+    ? {
+        mode: 'include' as const,
+        values: lureOptions.filter((o) => matches(o.protocol, o.value)).map((o) => o.value),
+      }
+    : instances
   const methods = selection(filters.methods, method)
   const statuses =
     status && status !== 'rpc'
@@ -215,12 +216,11 @@ function Events() {
     document.addEventListener('keydown', handle)
     return () => document.removeEventListener('keydown', handle)
   })
+  const extra = activeFilters(filters).filter(({ filter }) =>
+    ['session', 'peer', 'from', 'until', 'experiments', 'measure', 'group', 'linked'].includes(filter),
+  )
   const active =
-    filters.session ||
-    filters.lureId ||
-    filters.peer ||
-    filters.from ||
-    filters.until ||
+    extra.length > 0 ||
     isSetFilterActive(lures) ||
     q ||
     isSetFilterActive(methods) ||
@@ -309,11 +309,9 @@ function Events() {
           <ExportDialog count={count} params={{ ...filters, at: data.now, through: data.through }} />
         </div>
       </header>
-      {(filters.peer || filters.session) && (
+      {count > 0 && extra.length > 0 && (
         <div className="request-strip">
-          {filters.session && (filters.session === 'none' ? 'Without a session' : `Session ${filters.session}`)}
-          {filters.peer && `${filters.session ? ' · ' : ''}Peer ${filters.peer}`}
-          {(filters.from || filters.until) && ` · ${filters.from ?? ''} – ${filters.until ?? ''}`}
+          <FilterChips chips={extra} change={change} />
         </div>
       )}
       <div className="request-body">

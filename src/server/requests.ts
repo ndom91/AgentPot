@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { family, type Kind } from '../lib/lure-config'
 import { setFilterIncludes } from '../lib/request-filters'
-import { activeFilters, allRequests, interval, type RequestSearch } from '../lib/requests'
+import { activeFilters, allRequests, interval, lureFilters, type RequestSearch } from '../lib/requests'
 import { maxRetainedEvents } from '../lib/retention'
-import { evidenceFilter } from './analytics-facts'
+import { evidenceContext, evidenceFilter, runIds } from './analytics-facts'
 import { database, mcpRequests, sessionMessages } from './database'
 import type { Event } from './events.mjs'
 
@@ -165,45 +165,46 @@ function sessionMatch(key?: string) {
   }
 }
 
-function matches(row: RequestRecord, filters: RequestSearch, session = sessionMatch(filters.session)) {
-  if (session && !session(row)) return false
-  if (filters.lure && filters.lure !== row.lure) return false
-  if (filters.lures && !setFilterIncludes(filters.lures, row.lure)) return false
-  if (filters.lureIds && !setFilterIncludes(filters.lureIds, row.lureId ?? row.lure)) return false
-  if (filters.methods && !setFilterIncludes(filters.methods, row.method)) return false
-  if (filters.statuses && !setFilterIncludes(filters.statuses, statusKey(row))) return false
-  if (filters.lureId && filters.lureId !== row.lureId) return false
-  if (filters.peer && row.peer !== filters.peer) return false
-  if (filters.from && row.timestamp < filters.from) return false
-  if (filters.until && row.timestamp > filters.until) return false
+function requestMatcher(filters: RequestSearch, context = evidenceContext(filters)) {
+  const session = sessionMatch(filters.session)
+  const lures = lureFilters(filters)
+  const evidence = evidenceFilter(filters, lures.matches, context)
   const { q, method, status } = filters
-  if (method && row.method !== method) return false
-  if (status && (status === 'rpc' ? row.rpcError === null : !String(row.status).startsWith(status[0]))) return false
-  if (!q) return true
-  const term = q.trim().toLowerCase()
-  return (
-    row.peer.toLowerCase().startsWith(term) ||
-    (typeof row.facts.session === 'string' && row.facts.session.toLowerCase().includes(term)) ||
-    row.events.some((e) => String(e.id) === term.replace(/^#/, '') || e.correlation?.toLowerCase().includes(term)) ||
-    `${row.method} ${row.route}`.toLowerCase().includes(term)
-  )
+  const term = q?.trim().toLowerCase()
+  return (row: RequestRecord) => {
+    if (session && !session(row)) return false
+    if (!lures.matches(row.lure, row.lureId)) return false
+    if (filters.methods && !setFilterIncludes(filters.methods, row.method)) return false
+    if (filters.statuses && !setFilterIncludes(filters.statuses, statusKey(row))) return false
+    if (filters.peer && row.peer !== filters.peer) return false
+    if (filters.from && row.timestamp < filters.from) return false
+    if (filters.until && row.timestamp > filters.until) return false
+    if (method && row.method !== method) return false
+    if (status && (status === 'rpc' ? row.rpcError === null : !String(row.status).startsWith(status[0]))) return false
+    if (evidence && !evidence(row)) return false
+    if (!term) return true
+    return (
+      row.peer.toLowerCase().startsWith(term) ||
+      (typeof row.facts.session === 'string' && row.facts.session.toLowerCase().includes(term)) ||
+      row.events.some((e) => String(e.id) === term.replace(/^#/, '') || e.correlation?.toLowerCase().includes(term)) ||
+      `${row.method} ${row.route}`.toLowerCase().includes(term)
+    )
+  }
 }
 
 // One additional scan only for an empty first page. Count grouped requests,
 // including older ones and 404s, with exactly the filters the links will use.
-function relax(filters: RequestSearch, now: number, through: number) {
+function relax(filters: RequestSearch, now: number, through: number, context: ReturnType<typeof evidenceContext>) {
   const variants = activeFilters(filters).map(({ filter, search }) => ({
     filter,
-    search,
     cutoff: cutoffTime(search, now),
-    session: sessionMatch(search.session),
+    matches: requestMatcher(search, context),
     count: 0,
   }))
   let total = 0
   for (const row of scan(allRequests, now, through)) {
     total++
-    for (const option of variants)
-      if (row.timestamp >= option.cutoff && matches(row, option.search, option.session)) option.count++
+    for (const option of variants) if (row.timestamp >= option.cutoff && option.matches(row)) option.count++
   }
   return [...variants.map(({ filter, count }) => ({ filter, count })), { filter: 'all', count: total }]
 }
@@ -216,13 +217,10 @@ function cutoffTime(filters: RequestSearch, now: number) {
 export function* scan(filters: RequestSearch, now: number, through: number) {
   const cutoff = cutoffTime(filters, now)
   const query = grouped('id<=?')
-  const accept =
-    filters.experiments || filters.measure || filters.linked || filters.group ? evidenceFilter(filters) : undefined
   for (const entry of database().prepare(query).iterate(through)) {
     const group = entry as Group
     if (group.timestamp < cutoff) break
-    const row = describe(group)
-    if (!accept || accept(row)) yield row
+    yield describe(group)
   }
 }
 
@@ -292,9 +290,9 @@ export function queryRequestDetail(filters: RequestSearch, now = Date.now()) {
   const group = db
     .prepare(grouped("request_id=? OR (id=? AND nullif(request_id,'') IS NULL)"))
     .get(key, Number(legacyId ?? 0)) as Group | undefined
-  if (!group || group.timestamp < cutoffTime(filters, now) || (filters.lure && group.lure !== filters.lure)) return null
+  if (!group || group.timestamp < cutoffTime(filters, now)) return null
   const row = describe(group)
-  return matches(row, filters) ? detail(row) : null
+  return requestMatcher(filters)(row) ? detail(row) : null
 }
 
 // Keep only numeric event IDs, never captured content. Eviction just costs another scan.
@@ -376,11 +374,12 @@ export function queryRequests(
     lureOptions.set('unmatched', { value: 'unmatched', label: 'Unmatched', protocol: 'unmatched' })
   }
   let inWindow = 0
-  const session = sessionMatch(filters.session)
+  const context = evidenceContext(filters)
+  const matches = requestMatcher(filters, context)
   for (const row of scan(filters, now, through)) {
     inWindow++
     if (countOnly) {
-      if (matches(row, filters, session)) count++
+      if (matches(row)) count++
       continue
     }
     // Keep deleted lures with retained requests selectable, even when another lure is selected.
@@ -388,7 +387,7 @@ export function queryRequests(
     if (!cursor && !lureOptions.has(id)) lureOptions.set(id, { value: id, label: row.label ?? id, protocol: row.lure })
     methods.add(row.method)
     statuses.add(statusKey(row))
-    if (!matches(row, filters, session)) continue
+    if (!matches(row)) continue
     const day = row.timestamp.slice(0, 10)
     days[day] = (days[day] ?? 0) + 1
     for (const key of ['peer', 'route', 'session'] as const) {
@@ -405,6 +404,11 @@ export function queryRequests(
     }
     if (count > offset && count <= limit) {
       const { events, facts, ...summary } = row
+      if (filters.experiments === 'include' && context.runs) {
+        const ids = runIds(row, context.runs)
+        if (ids.length)
+          summary.result = `Experiment ${ids.map((i) => `R-${String(i).padStart(3, '0')}`).join(', ')} · ${summary.result}`
+      }
       rows.push({ ...summary, since: null, pause: null })
     }
   }
@@ -415,7 +419,9 @@ export function queryRequests(
   }
   return {
     relaxed:
-      !cursor && !countOnly && !count && activeFilters(filters).length ? relax(filters, now, through) : undefined,
+      !cursor && !countOnly && !count && activeFilters(filters).length
+        ? relax(filters, now, through, context)
+        : undefined,
     eventCount: inWindow,
     rows,
     days,
@@ -443,9 +449,9 @@ export function* exportRequests(
   const starts = new Uint32Array(maxRetainedEvents + 1)
   let count = 0
   let used = 0
-  const session = sessionMatch(filters.session)
+  const matches = requestMatcher(filters)
   for (const row of scan(filters, now, through)) {
-    if (!matches(row, filters, session)) continue
+    if (!matches(row)) continue
     if (used + row.events.length > ids.length) throw new Error('Export exceeds retention limit')
     for (const event of row.events) ids[used++] = event.id
     starts[++count] = used

@@ -1,6 +1,13 @@
 import { z } from 'zod'
 import { lureName, normalizeEventSearch } from './event-search'
-import { ALL_SET_FILTER, DEFAULT_STATUS, isSetFilterActive, type SetFilter, setFilter } from './request-filters'
+import {
+  ALL_SET_FILTER,
+  DEFAULT_STATUS,
+  isSetFilterActive,
+  type SetFilter,
+  setFilter,
+  setFilterIncludes,
+} from './request-filters'
 
 export const windows = { '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days', all: 'All retained' }
 export const requestFilters = z.object({
@@ -34,6 +41,22 @@ export type RequestSearch = z.infer<typeof requestQuery> & { before?: number; af
 
 export const allRequests = { window: 'all', statuses: ALL_SET_FILTER } as const
 
+// Older links use singular parameters. If both forms are present, both must match.
+export function lureFilters(f: RequestSearch) {
+  function selection(single?: string, set: SetFilter = ALL_SET_FILTER): SetFilter {
+    if (!single) return set
+    return { mode: 'include', values: setFilterIncludes(set, single) ? [single] : [] }
+  }
+  const families = selection(f.lure, f.lures)
+  const instances = selection(f.lureId, f.lureIds)
+  return {
+    families,
+    instances,
+    matches: (family: string, id: string | null) =>
+      setFilterIncludes(families, family) && setFilterIncludes(instances, id ?? family),
+  }
+}
+
 // Removing a status or window must explicitly opt out of the list defaults.
 export function activeFilters(f: RequestSearch) {
   const chips: { filter: string; label: string; search: RequestSearch }[] = []
@@ -43,8 +66,16 @@ export function activeFilters(f: RequestSearch) {
   function list(value: SetFilter, format = (v: string) => v) {
     return `${value.mode === 'exclude' ? 'except ' : ''}${value.values.map(format).join(', ') || 'none'}`
   }
-  if (f.experiments) add('experiments', `Experiments: ${f.experiments}`, { experiments: undefined })
-  if (f.measure) add('measure', f.measure, { measure: undefined })
+  if (f.experiments)
+    add('experiments', `Experiments: ${f.experiments === 'include' ? 'included' : 'excluded'}`, {
+      experiments: undefined,
+    })
+  if (f.measure)
+    add(
+      'measure',
+      { returning: 'Returning sources', interactions: 'Successful interactions', errors: 'HTTP errors' }[f.measure],
+      { measure: undefined },
+    )
   if (f.group) add('group', `${f.group}: ${f.value}`, { group: undefined, value: undefined })
   if (f.linked) add('linked', `Linked ID: ${f.linked}`, { linked: undefined })
   if (f.lure) add('lure', `Lure: ${lureName(f.lure)}`, { lure: undefined })
@@ -60,7 +91,8 @@ export function activeFilters(f: RequestSearch) {
     add('statuses', `Status: ${list(f.statuses)}`, { statuses: ALL_SET_FILTER })
   if (f.q) add('q', `Search: ${f.q}`, { q: undefined })
   if (f.peer) add('peer', `Address: ${f.peer}`, { peer: undefined })
-  if (f.from) add('from', `From: ${f.from}`, { from: undefined })
+  if (f.from)
+    add('from', `From: ${f.from}`, { from: undefined, measure: f.measure === 'returning' ? undefined : f.measure })
   if (f.until) add('until', `Until: ${f.until}`, { until: undefined })
   if (f.window !== 'all') add('window', windows[f.window ?? '24h'], { window: 'all' })
   return chips
