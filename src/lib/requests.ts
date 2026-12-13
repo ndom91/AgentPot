@@ -11,6 +11,7 @@ export const requestFilters = z.object({
   linked: z.string().max(512).optional(),
   session: z.string().min(1).max(128).optional(),
   lures: setFilter.optional(),
+  lureIds: setFilter.optional(),
   methods: setFilter.optional(),
   statuses: setFilter.optional(),
   lureId: z.string().min(1).max(80).optional(),
@@ -48,6 +49,7 @@ export function activeFilters(f: RequestSearch) {
   if (f.linked) add('linked', `Linked ID: ${f.linked}`, { linked: undefined })
   if (f.lure) add('lure', `Lure: ${lureName(f.lure)}`, { lure: undefined })
   if (f.lureId) add('lureId', `Lure ID: ${f.lureId}`, { lureId: undefined })
+  if (f.lureIds && isSetFilterActive(f.lureIds)) add('lureIds', `Lure IDs: ${list(f.lureIds)}`, { lureIds: undefined })
   if (f.session)
     add('session', f.session === 'none' ? 'Without a session' : `Session: ${f.session}`, { session: undefined })
   if (f.lures && isSetFilterActive(f.lures)) add('lures', `Lure: ${list(f.lures, lureName)}`, { lures: undefined })

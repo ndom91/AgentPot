@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { family, type Kind } from '../lib/lure-config'
 import { setFilterIncludes } from '../lib/request-filters'
 import { activeFilters, allRequests, interval, type RequestSearch } from '../lib/requests'
 import { maxRetainedEvents } from '../lib/retention'
@@ -168,6 +169,7 @@ function matches(row: RequestRecord, filters: RequestSearch, session = sessionMa
   if (session && !session(row)) return false
   if (filters.lure && filters.lure !== row.lure) return false
   if (filters.lures && !setFilterIncludes(filters.lures, row.lure)) return false
+  if (filters.lureIds && !setFilterIncludes(filters.lureIds, row.lureId ?? row.lure)) return false
   if (filters.methods && !setFilterIncludes(filters.methods, row.method)) return false
   if (filters.statuses && !setFilterIncludes(filters.statuses, statusKey(row))) return false
   if (filters.lureId && filters.lureId !== row.lureId) return false
@@ -343,6 +345,7 @@ export function queryRequests(
         filters.method,
         filters.status,
         filters.lures,
+        filters.lureIds,
         filters.methods,
         filters.statuses,
         filters.window,
@@ -365,6 +368,13 @@ export function queryRequests(
   }
   const ids: number[] = []
   const starts: number[] = []
+  const lureOptions = new Map<string, { value: string; label: string; protocol: string }>()
+  if (!countOnly && !cursor) {
+    for (const { id, name, kind } of database().prepare('SELECT id,name,kind FROM lures ORDER BY rowid').all()) {
+      lureOptions.set(String(id), { value: String(id), label: String(name), protocol: family(kind as Kind) })
+    }
+    lureOptions.set('unmatched', { value: 'unmatched', label: 'Unmatched', protocol: 'unmatched' })
+  }
   let inWindow = 0
   const session = sessionMatch(filters.session)
   for (const row of scan(filters, now, through)) {
@@ -373,6 +383,9 @@ export function queryRequests(
       if (matches(row, filters, session)) count++
       continue
     }
+    // Keep deleted lures with retained requests selectable, even when another lure is selected.
+    const id = row.lureId ?? row.lure
+    if (!cursor && !lureOptions.has(id)) lureOptions.set(id, { value: id, label: row.label ?? id, protocol: row.lure })
     methods.add(row.method)
     statuses.add(statusKey(row))
     if (!matches(row, filters, session)) continue
@@ -410,6 +423,7 @@ export function queryRequests(
     rawCount,
     same,
     methods: [...methods].sort(),
+    lureOptions: [...lureOptions.values()],
     statuses: [...statuses].sort(),
     now,
     through,

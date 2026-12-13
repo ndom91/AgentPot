@@ -22,7 +22,7 @@ export const Route = createFileRoute('/api/export')({
         }
         const input: Record<string, unknown> = Object.fromEntries(params)
         try {
-          for (const key of ['lures', 'methods', 'statuses']) {
+          for (const key of ['lures', 'lureIds', 'methods', 'statuses']) {
             if (params.has(key)) input[key] = JSON.parse(params.get(key) ?? '')
           }
         } catch {

@@ -1,10 +1,12 @@
 import { once } from 'node:events'
 import { beforeEach, expect, it } from 'vitest'
+import { template } from '../lib/lure-config'
 import { limits } from '../lib/lures'
 import { eventListFilters, interval, keySelection } from '../lib/requests'
 import { database } from './database'
 import { createDecoyServer } from './decoy.mjs'
 import { recordEvent } from './events.mjs'
+import { insertLure } from './lure-store'
 import { exportRequests, queryRequestDetail, queryRequests } from './requests'
 
 beforeEach(() => {
@@ -26,6 +28,36 @@ function add(requestId, source = 'loopback', session = null) {
     requestMeta: { session, rpcMethod: 'tools/list', tools: ['demo'] },
   })
 }
+
+it('keeps individual lure drill-downs distinct from protocol-wide filters and exports', () => {
+  const db = database()
+  insertLure(db, { ...template('openai'), name: 'Second gateway', path: '/second' }, 'second')
+  try {
+    for (const id of ['openai', 'second'])
+      recordEvent({
+        requestId: id,
+        lure: 'openai',
+        lureId: id,
+        lureName: 'Old name',
+        source: 'loopback',
+        operation: 'models',
+      })
+    const page = queryRequests({ lureId: 'openai' })
+    expect(page.count).toBe(1)
+    expect(page.lureOptions).toEqual(
+      expect.arrayContaining([
+        { value: 'openai', label: 'Internal LLM Gateway', protocol: 'openai' },
+        { value: 'second', label: 'Second gateway', protocol: 'openai' },
+      ]),
+    )
+    expect(queryRequests({ lure: 'openai' }).count).toBe(2)
+    const filters = eventListFilters({ lureIds: { mode: 'include', values: ['second'] } })
+    expect(queryRequests(filters).rows.map((r) => r.lureId)).toEqual(['second'])
+    expect([...exportRequests(filters, false)].map((r) => r.lureId)).toEqual(['second'])
+  } finally {
+    db.prepare('DELETE FROM lures WHERE id=?').run('second')
+  }
+})
 
 it('keeps individual turns, streaming chunk counts, rejections and unrouted requests distinct', async () => {
   const server = createDecoyServer().listen(0, '127.0.0.1')

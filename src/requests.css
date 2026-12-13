@@ -67,6 +67,11 @@
   max-width: 100%;
   padding-right: 28px;
 }
+@media (min-width: 768px) {
+  .request-filters .multi-trigger:first-of-type {
+    width: 240px;
+  }
+}
 .multi-popup input {
   min-height: 28px;
   padding-left: 24px;

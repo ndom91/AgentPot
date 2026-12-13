@@ -19,7 +19,7 @@ import { SelectFilter } from '../components/SelectFilter'
 import { TrafficEmpty } from '../components/TrafficEmpty'
 import { useDelayed } from '../components/useDelayed'
 import { SkeletonRows } from '../components/Workspace'
-import { lureName, lureNames } from '../lib/event-search'
+import { lureName } from '../lib/event-search'
 import { ALL_SET_FILTER, isSetFilterActive, type SetFilter } from '../lib/request-filters'
 import {
   allRequests,
@@ -93,7 +93,6 @@ function MissingEvent() {
   return <Removed entity="Event" id={String(event ?? request ?? '')} />
 }
 
-const lureOptions = Object.entries(lureNames).map(([value, label]) => ({ value, label }))
 function selection(filter?: SetFilter, legacy?: string): SetFilter {
   return filter ?? (legacy ? { mode: 'include', values: [legacy] } : ALL_SET_FILTER)
 }
@@ -148,7 +147,15 @@ function Events() {
   const loadedKey = detail.isPlaceholderData ? undefined : selected?.key
   const selectedKey = inspecting ? (loadedKey ?? search.request ?? selected?.key) : (highlight ?? search.request)
   const { lure, method, status, q, window: period } = search
-  const lures = selection(filters.lures, lure)
+  const lureOptions = data.lureOptions
+  const families = selection(filters.lures, lure)
+  const lures =
+    filters.lureId || filters.lureIds
+      ? selection(filters.lureIds, filters.lureId)
+      : {
+          mode: families.mode,
+          values: lureOptions.filter((o) => families.values.includes(o.protocol)).map((o) => o.value),
+        }
   const methods = selection(filters.methods, method)
   const statuses =
     status && status !== 'rpc'
@@ -257,7 +264,12 @@ function Events() {
             options={lureOptions}
             value={lures}
             onChange={(v) =>
-              change({ lures: isSetFilterActive(v) ? v : undefined, lure: undefined, lureId: undefined })
+              change({
+                lureIds: isSetFilterActive(v) ? v : undefined,
+                lures: undefined,
+                lure: undefined,
+                lureId: undefined,
+              })
             }
           />
           <MultiSelectFilter
