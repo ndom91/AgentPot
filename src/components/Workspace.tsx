@@ -162,8 +162,9 @@ export function Workspace() {
   })
   const switching = useDelayed(
     pending && !!current && current !== target && (Object.hasOwn(pages, target) || target.startsWith('/sessions/')),
+    500,
   )
-  const updating = useDelayed((pending && current === target) || fetching > 0)
+  const updating = useDelayed((pending && current === target) || fetching > 0, 500)
   return (
     <>
       {updating && !switching && (

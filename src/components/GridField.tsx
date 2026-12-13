@@ -217,7 +217,7 @@ export function useSnappedRows(
 }
 
 // Keep in sync with the phone breakpoint in errors.css.
-const PHONE_QUERY = '(max-width: 767px)'
+export const PHONE_QUERY = '(max-width: 767px)'
 
 function subscribePhone(change: () => void) {
   const query = window.matchMedia(PHONE_QUERY)

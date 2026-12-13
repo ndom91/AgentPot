@@ -1,17 +1,15 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Component, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { Breakdowns, exportTables, Journeys, Lures } from '../components/analytics/Tables'
 import { Traffic } from '../components/analytics/Traffic'
 import { EmptyState } from '../components/EmptyState'
-import { usePhone } from '../components/GridField'
+import { PHONE_QUERY, usePhone } from '../components/GridField'
 import { ListError } from '../components/ListError'
 import { Copy } from '../components/lures/Common'
 import { SelectFilter } from '../components/SelectFilter'
 import { ListenerContext } from '../components/SidebarStatus'
 import { Switch } from '../components/Switch'
-import { useDataReveal } from '../components/useDataReveal'
-import { useDelayed } from '../components/useDelayed'
 import {
   analyticsQuery,
   change,
@@ -32,6 +30,19 @@ import '../analytics.css'
 export const Route = createFileRoute('/_operator/analytics')({
   head: () => ({ meta: [{ title: 'Analytics · AgentPot' }] }),
   validateSearch: (raw): Options => options.safeParse(raw).data ?? {},
+  preloadStaleTime: 0,
+  loader: {
+    staleReloadMode: 'blocking',
+    handler: async ({ context, cause, location }) => {
+      if (import.meta.env.SSR || cause !== 'enter') return
+      // The first render must use the exact same time range as the navigation request.
+      const now = Date.now()
+      const search = options.safeParse(location.search).data ?? {}
+      const { query } = analyticsReport(search, now, matchMedia(PHONE_QUERY).matches)
+      await context.queryClient.prefetchQuery(query)
+      return now
+    },
+  },
   component: Analytics,
 })
 const ranges = { '24h': 1, '7d': 7, '30d': 30 }
@@ -59,19 +70,11 @@ class SectionBoundary extends Component<
     )
   }
 }
-function Analytics() {
-  const search = Route.useSearch(),
-    navigate = Route.useNavigate(),
-    phone = usePhone()
-  const [now] = useState(Date.now)
+function analyticsReport(search: Options, now: number, phone: boolean) {
   const period = search.period ?? '7d'
   const to = search.to ?? iso(now),
     from = search.from ?? iso(now - day * (period === 'custom' ? 7 : ranges[period]))
   const span = Date.parse(to) - Date.parse(from)
-  useEffect(() => {
-    if (!search.from || !search.to)
-      void navigate({ search: { ...search, from, to }, replace: true, resetScroll: false, viewTransition: false })
-  }, [search, from, to, navigate])
   const bucket =
     phone && span > day ? 'day' : (search.bucket ?? (span <= day ? '10m' : span <= 7 * day ? 'hour' : 'day'))
   const params = new URLSearchParams({
@@ -84,12 +87,10 @@ function Analytics() {
   if (search.protocol) params.set('protocol', search.protocol)
   if (search.lure) params.set('lure', search.lure)
   const key = params.toString()
-  const query = useQuery({
+  const query = queryOptions({
     queryKey: ['analytics', key],
-    placeholderData: keepPreviousData,
-    enabled: !import.meta.env.SSR,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
+    gcTime: 10_000,
+    staleTime: 1000,
     queryFn: async ({ signal }) => {
       const response = await fetch(`/api/analytics?${key}`, { signal })
       const body = await response.json()
@@ -97,7 +98,27 @@ function Analytics() {
       return body as Props['data']
     },
   })
-  const report = useDataReveal(useDelayed(query.isPending, 500))
+  return { query, from, to }
+}
+
+function Analytics() {
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const phone = usePhone()
+  const initialTime = Route.useLoaderData()
+  const [now] = useState(() => initialTime ?? Date.now())
+  const { query: report, from, to } = analyticsReport(search, now, phone)
+  useEffect(() => {
+    if (!search.from || !search.to)
+      void navigate({ search: { ...search, from, to }, replace: true, resetScroll: false, viewTransition: false })
+  }, [search, from, to, navigate])
+  const query = useQuery({
+    ...report,
+    placeholderData: keepPreviousData,
+    enabled: !import.meta.env.SSR,
+    retryOnMount: false,
+    refetchOnWindowFocus: false,
+  })
   if (query.error) return <ListError things="analytics" error={query.error} retry={() => void query.refetch()} />
   const data = query.data
   if (!data)
@@ -121,7 +142,7 @@ function Analytics() {
     data.range.experiments !== (search.experiments ?? 'exclude')
   const props = { data, phone, search, update }
   return (
-    <div className="an" ref={report}>
+    <div className="an">
       <header className="toolbar">
         <div>
           <h1>Analytics</h1>

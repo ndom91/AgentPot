@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { ListError } from '../components/ListError'
@@ -21,8 +21,30 @@ export const Route = createFileRoute('/_operator/')({
     if (legacy.event || legacy.lure || legacy.after || legacy.before)
       throw redirect({ to: '/events', search: legacy, replace: true })
   },
+  preloadStaleTime: 0,
+  loaderDeps: ({ search }) => ({ period: search.window ?? '7d' }),
+  loader: {
+    staleReloadMode: 'blocking',
+    handler: async ({ context, deps, cause }) => {
+      if (!import.meta.env.SSR && cause === 'enter') await context.queryClient.prefetchQuery(overviewQuery(deps.period))
+    },
+  },
   component: Overview,
 })
+
+function overviewQuery(period: Period) {
+  return queryOptions({
+    queryKey: ['overview', period],
+    staleTime: 1000,
+    gcTime: 10_000,
+    queryFn: async ({ signal }): Promise<OverviewData> => {
+      const response = await fetch(`/api/overview?window=${period}`, { signal })
+      const body = await response.json()
+      if (!response.ok) throw new Error(body.id ?? 'Overview unavailable')
+      return body
+    },
+  })
+}
 
 function Overview() {
   const { window: period = '7d', h } = Route.useSearch()
@@ -35,17 +57,11 @@ function Overview() {
   )
   const listener = useContext(ListenerContext)
   const query = useQuery({
-    queryKey: ['overview', period],
+    ...overviewQuery(period),
     enabled: !import.meta.env.SSR,
-    gcTime: 0,
+    retryOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    queryFn: async ({ signal }): Promise<OverviewData> => {
-      const response = await fetch(`/api/overview?window=${period}`, { signal })
-      const body = await response.json()
-      if (!response.ok) throw new Error(body.id ?? 'Overview unavailable')
-      return body
-    },
   })
   const [now, setNow] = useState(() => listener?.now ?? Date.now())
   useEffect(() => {

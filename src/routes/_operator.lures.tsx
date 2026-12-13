@@ -17,9 +17,12 @@ import { relative, stamp } from '../components/lures/format'
 import { Personas } from '../components/lures/Personas'
 import { type Kind, kinds, type Lure, routes } from '../lib/lure-config'
 import { refreshOperator } from '../lib/operator-cache'
+import { registryLoader } from '../lib/registry-query'
 import { runExperiments } from '../server/evaluation'
 
 export const Route = createFileRoute('/_operator/lures')({
+  preloadStaleTime: 0,
+  loader: registryLoader,
   head: () => ({ meta: [{ title: 'Lures · AgentPot' }] }),
   component: () => <RegistryPage>{(data) => <Inventory data={data} />}</RegistryPage>,
 })

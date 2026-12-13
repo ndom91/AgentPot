@@ -6,8 +6,11 @@ import { useRegistryMutation } from '../components/lures/useRegistryMutation'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { applyPersona, type Kind, kinds, problems, protocol, template } from '../lib/lure-config'
+import { registryLoader } from '../lib/registry-query'
 
 export const Route = createFileRoute('/_operator/lures_/new')({
+  preloadStaleTime: 0,
+  loader: registryLoader,
   validateSearch: (s: Record<string, unknown>): { kind?: Kind } => ({
     kind: s.kind === 'mcp' || s.kind === 'openai' || s.kind === 'http' || s.kind === 'a2a' ? s.kind : undefined,
   }),

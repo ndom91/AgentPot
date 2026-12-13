@@ -7,13 +7,29 @@ import { Capture } from '../components/retention/Capture'
 import { DeleteNow, Saved } from '../components/retention/Delete'
 import { LimitSettings, UsageStrip, type Values } from '../components/retention/Limits'
 import { compacting, Rail } from '../components/retention/Rail'
-import { count, num, type Report, stamp, useAction, usePreview, useReport } from '../components/retention/shared'
+import {
+  count,
+  num,
+  type Report,
+  reportQuery,
+  stamp,
+  useAction,
+  usePreview,
+  useReport,
+} from '../components/retention/shared'
 import { RetentionSkeleton } from '../components/Workspace'
 import { type CaptureMode, limitError, limitFields } from '../lib/retention'
 
 export const Route = createFileRoute('/_operator/retention')({
   head: () => ({ meta: [{ title: 'Retention · AgentPot' }] }),
   gcTime: 0,
+  preloadStaleTime: 0,
+  loader: {
+    staleReloadMode: 'blocking',
+    handler: async ({ context, cause }) => {
+      if (!import.meta.env.SSR && cause === 'enter') await context.queryClient.prefetchQuery(reportQuery)
+    },
+  },
   component: Retention,
 })
 

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { newErrorId, withErrorId } from '../../lib/error-id'
@@ -62,13 +62,19 @@ async function request(path: string, body?: object, signal?: AbortSignal) {
   }
   return response
 }
+export const reportQuery = queryOptions({
+  queryKey: ['retention'],
+  queryFn: async ({ signal }): Promise<Report> => (await request('', undefined, signal)).json(),
+  staleTime: 1000,
+  retry: false,
+})
+
 export function useReport() {
   const client = useQueryClient()
-  const query = useQuery<Report>({
-    queryKey: ['retention'],
-    queryFn: async ({ signal }) => (await request('', undefined, signal)).json(),
+  const query = useQuery({
+    ...reportQuery,
     enabled: !import.meta.env.SSR,
-    retry: false,
+    retryOnMount: false,
     refetchInterval: 15_000,
   })
   useEffect(() => {
