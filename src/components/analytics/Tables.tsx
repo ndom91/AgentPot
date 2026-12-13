@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { type Board, change, evidence, num, type Props, protocols, stamp } from '../../lib/analytics'
+import { Checkbox } from '../Checkbox'
 
 const panels = {
   http: [
@@ -105,6 +106,7 @@ export function Journeys({ data, phone }: Props) {
             return null
           const [name, unit, note] = panels[p],
             steps = data.funnels[p],
+            unlinkedMcp = p === 'mcp' && steps?.length === 3,
             max = Math.max(1, ...(steps ?? []).map((s) => s.count))
           return (
             <details key={p} open={!phone || p === 'http' || p === 'mcp'}>
@@ -113,7 +115,9 @@ export function Journeys({ data, phone }: Props) {
                 <span>
                   {phone
                     ? `${data.lures.filter((l) => l.kind === p).reduce((a, l) => a + l.requests, 0)} requests`
-                    : unit}
+                    : unlinkedMcp
+                      ? 'requests · not linked'
+                      : unit}
                 </span>
               </summary>
               {!steps ? (
@@ -126,12 +130,6 @@ export function Journeys({ data, phone }: Props) {
               ) : (
                 <>
                   <div className="an-steps">
-                    {p === 'mcp' && steps.length === 3 && (
-                      <div className="an-thin">
-                        No client sent an Mcp-Session-Id, so no steps could be linked. That’s missing data, not zero
-                        progress.
-                      </div>
-                    )}
                     {steps.map((s, i) => {
                       const reason: Record<string, string> = {
                         answer: 'no answer',
@@ -176,7 +174,7 @@ export function Journeys({ data, phone }: Props) {
                       )
                     })}
                   </div>
-                  <p>{note}</p>
+                  <p>{unlinkedMcp ? 'No client sent an Mcp-Session-Id, so requests are counted separately.' : note}</p>
                 </>
               )}
             </details>
@@ -234,8 +232,7 @@ export function Lures({ data, search, update }: Props) {
                 <tr key={l.id} data-off={!unmatched && !l.enabled} data-selected={checked}>
                   <td>
                     {!unmatched && (
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={`Compare ${l.name}`}
                         checked={checked}
                         disabled={!checked && pair.length >= 2}
@@ -316,81 +313,76 @@ export function Lures({ data, search, update }: Props) {
     </section>
   )
 }
-export function Breakdowns({ data, phone, update }: Props) {
+export function Breakdowns({ data, update }: Props) {
   const b = data.breakdowns,
     thin = b.depth.insufficient
   const flood = thin && data.metrics.current.requests >= 1000 && !b.tools.length
   return (
     <section>
-      <details open={!phone}>
-        <summary>Breakdowns</summary>
-        <div className="an-grid">
-          {(Object.keys(ranks) as (keyof typeof ranks)[]).map((key) => {
-            const items = b[key]
-            if (key === 'tools' && flood) return null
-            return (
-              <article key={key}>
-                <h3>{ranks[key]}</h3>
-                {key === 'clients' && <p>User-Agent or clientInfo · not verified</p>}
-                {!items.length && <p>No matching requests</p>}
-                {items.map((item) => (
-                  <Link
-                    className="an-rank"
-                    key={item.value}
-                    to="/events"
-                    search={{ ...evidence(data.range), group: item.group, value: item.value }}
-                  >
-                    <span title={item.value}>{item.value}</span>
-                    <i style={{ width: `${(100 * item.count) / items[0].count}%` }} />
-                    {num(item.count)}
-                    <small>{num((100 * item.count) / data.metrics.current.requests)}%</small>
-                  </Link>
-                ))}
-              </article>
-            )
-          })}
+      <h2>Breakdowns</h2>
+      <div className="an-grid">
+        {(Object.keys(ranks) as (keyof typeof ranks)[]).map((key) => {
+          const items = b[key]
+          if (key === 'tools' && flood) return null
+          return (
+            <article key={key}>
+              <h3>{ranks[key]}</h3>
+              {key === 'clients' && <p>User-Agent or clientInfo · not verified</p>}
+              {!items.length && <p>No matching requests</p>}
+              {items.map((item) => (
+                <Link
+                  className="an-rank"
+                  key={item.value}
+                  to="/events"
+                  search={{ ...evidence(data.range), group: item.group, value: item.value }}
+                >
+                  <span title={item.value}>{item.value}</span>
+                  <i style={{ width: `${(100 * item.count) / items[0].count}%` }} />
+                  {num(item.count)}
+                  <small>{num((100 * item.count) / data.metrics.current.requests)}%</small>
+                </Link>
+              ))}
+            </article>
+          )
+        })}
+      </div>
+      {flood && (
+        <div className="an-thin">
+          Session depth · duration · MCP tools · {thin.reason} This is too little data, not zero activity.{' '}
+          <button
+            type="button"
+            onClick={() =>
+              update({ period: '7d', to: undefined, from: undefined, bucket: undefined, selection: undefined })
+            }
+          >
+            Widen to 7 days
+          </button>
         </div>
-        {flood && (
-          <div className="an-thin">
-            Session depth · duration · MCP tools · {thin.reason} This is too little data, not zero activity.{' '}
-            <button
-              type="button"
-              onClick={() =>
-                update({ period: '7d', to: undefined, from: undefined, bucket: undefined, selection: undefined })
-              }
-            >
-              Widen to 7 days
-            </button>
-          </div>
-        )}
-        <details open={window.innerWidth >= 1200}>
-          <summary>More breakdowns</summary>
-          <div className="an-grid">
-            {(Object.keys(hist) as (keyof typeof hist)[]).map((key) => {
-              const { values, insufficient } = b[key]
-              if (flood && key !== 'returning') return null
-              return (
-                <article key={key}>
-                  <h3>{hist[key][0]}</h3>
-                  {insufficient ? (
-                    <div className="an-thin">{insufficient.reason}</div>
-                  ) : (
-                    <div className="an-hist">
-                      {values.map((n, i) => (
-                        <div key={hist[key][i + 1]}>
-                          {n}
-                          <i style={{ height: (60 * n) / Math.max(1, ...values) }} />
-                          {hist[key][i + 1]}
-                        </div>
-                      ))}
+      )}
+      <div className="an-grid">
+        {(Object.keys(hist) as (keyof typeof hist)[]).map((key) => {
+          const { values, insufficient } = b[key]
+          if (flood && key !== 'returning') return null
+          return (
+            <article key={key}>
+              <h3>{hist[key][0]}</h3>
+              {insufficient ? (
+                <div className="an-thin">{insufficient.reason}</div>
+              ) : (
+                <div className="an-hist">
+                  {values.map((n, i) => (
+                    <div key={hist[key][i + 1]}>
+                      {n}
+                      <i style={{ height: (60 * n) / Math.max(1, ...values) }} />
+                      {hist[key][i + 1]}
                     </div>
-                  )}
-                </article>
-              )
-            })}
-          </div>
-        </details>
-      </details>
+                  ))}
+                </div>
+              )}
+            </article>
+          )
+        })}
+      </div>
     </section>
   )
 }

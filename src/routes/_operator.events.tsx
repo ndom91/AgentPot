@@ -15,6 +15,7 @@ import { MultiSelectFilter } from '../components/MultiSelectFilter'
 import { Removed } from '../components/NotFound'
 import { RequestPane } from '../components/RequestPane'
 import { RequestTable } from '../components/RequestTable'
+import { SelectFilter } from '../components/SelectFilter'
 import { TrafficEmpty } from '../components/TrafficEmpty'
 import { useDelayed } from '../components/useDelayed'
 import { SkeletonRows } from '../components/Workspace'
@@ -274,10 +275,11 @@ function Events() {
             value={statuses}
             onChange={(v) => change({ statuses: v, status: undefined })}
           />
-          <Filter
+          <SelectFilter
             label="Window"
             options={windows}
-            value={period ?? '24h'}
+            defaultValue="24h"
+            value={period}
             onChange={(v) => change({ window: v as RequestSearch['window'] })}
           />
           <button
@@ -382,33 +384,5 @@ function Search({ value, onSearch }: { value: string; onSearch: (value: string) 
         timer.current = setTimeout(() => onSearch(query), 250)
       }}
     />
-  )
-}
-
-function Filter({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string
-  options: Record<string, string>
-  value?: string
-  onChange: (value: string | undefined) => void
-}) {
-  return (
-    <label className="ap-filter" data-active={!!value && value !== '24h'}>
-      {label}
-      <select value={value ?? ''} onChange={(e) => onChange(e.currentTarget.value || undefined)}>
-        {Object.entries(options).map(([k, v]) => (
-          <option key={k} value={k}>
-            {v}
-          </option>
-        ))}
-      </select>
-      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-        <path d="m2 3.5 3 3 3-3" stroke="currentColor" />
-      </svg>
-    </label>
   )
 }

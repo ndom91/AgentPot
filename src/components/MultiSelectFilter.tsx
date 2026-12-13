@@ -1,7 +1,8 @@
 import { Popover } from '@base-ui/react/popover'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { ChevronDown, Search } from 'lucide-react'
 import { type KeyboardEvent, type MouseEvent, useId, useMemo, useRef, useState } from 'react'
 import { type SetFilter, setFilterFromChecked, setFilterIncludes } from '../lib/request-filters'
+import { CheckMark } from './Checkbox'
 import { type MultiSelectFilterOption, summarizeSetFilter } from './multi-select-filter-summary'
 
 export type { MultiSelectFilterOption } from './multi-select-filter-summary'
@@ -238,9 +239,7 @@ export function MultiSelectFilter({ noun, allLabel, options, value, onChange, ..
                       data-active={index === active}
                       className="group flex h-7 cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-(--fg-400) data-[active=true]:bg-(--bg-400) aria-selected:text-(--fg-200)"
                     >
-                      <span className="multi-check" aria-hidden="true">
-                        {isChecked && <Check size={12} strokeWidth={3} />}
-                      </span>
+                      <CheckMark />
                       <span className="min-w-0 flex-1 truncate">{o.label}</span>
                       <button
                         type="button"

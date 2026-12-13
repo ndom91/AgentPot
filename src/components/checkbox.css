@@ -1,0 +1,50 @@
+.ap-checkbox {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 24px;
+  height: 24px;
+}
+.ap-checkbox > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ap-check {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--line-300);
+  border-radius: 3px;
+  color: transparent;
+  pointer-events: none;
+}
+:where(.ap-checkbox > input:enabled:hover) + .ap-check {
+  border-color: var(--fg-300);
+}
+:where(.ap-checkbox > input:focus-visible) + .ap-check {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.ap-checkbox > input:disabled {
+  opacity: 0;
+  cursor: default;
+}
+:where(.ap-checkbox > input:disabled) + .ap-check {
+  opacity: 0.45;
+}
+:where(.ap-checkbox > input:checked) + .ap-check,
+[aria-selected="true"] > .ap-check {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}

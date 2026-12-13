@@ -1,4 +1,5 @@
 .an {
+  position: relative;
   flex: 1;
   min-width: 0;
   overflow: auto;
@@ -41,10 +42,14 @@
   opacity: 0.55;
   cursor: default;
 }
-.an :is(input, select) {
-  accent-color: var(--accent);
+.an .ap-filter {
+  flex-wrap: nowrap;
 }
-.an select,
+.an .ap-filter select {
+  max-width: 180px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
 .an input[type="date"],
 .an :where(dialog) button {
   background: var(--bg-200);
@@ -356,11 +361,6 @@
 .an-loading {
   background: var(--bg-400);
   margin: 16px;
-}
-.an-scroll input[type="checkbox"] {
-  min-height: 0;
-  width: 15px;
-  height: 15px;
 }
 .an-tag {
   border: 1px solid var(--line-200);

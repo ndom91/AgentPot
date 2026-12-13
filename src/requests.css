@@ -78,17 +78,6 @@
 .multi-popup button:where(:disabled) {
   color: var(--fg-400);
 }
-.multi-check {
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--line-300);
-  border-radius: 3px;
-}
-[aria-selected="true"] > .multi-check {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
 .request-filters .button-ghost:disabled {
   visibility: hidden;
 }

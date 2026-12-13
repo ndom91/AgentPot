@@ -7,6 +7,7 @@ import { EmptyState } from '../components/EmptyState'
 import { usePhone } from '../components/GridField'
 import { ListError } from '../components/ListError'
 import { Copy } from '../components/lures/Common'
+import { SelectFilter } from '../components/SelectFilter'
 import { ListenerContext } from '../components/SidebarStatus'
 import {
   analyticsQuery,
@@ -171,34 +172,25 @@ function Controls({ data, phone, search, update }: Props) {
   )
   const filters = (
     <>
-      <label>
-        Protocol{' '}
-        <select
-          value={r.protocol ?? ''}
-          onChange={(e) => update({ ...reset, protocol: (e.target.value as Protocol) || undefined, lure: undefined })}
-        >
-          <option value="">All protocols</option>
-          {Object.entries(protocols).map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Lure{' '}
-        <select value={r.lure ?? ''} onChange={(e) => update({ ...reset, lure: e.target.value || undefined })}>
-          <option value="">All lures</option>
-          {data.registry
-            .filter((l) => !r.protocol || l.kind === r.protocol)
-            .map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-                {l.enabled ? '' : ' (off)'}
-              </option>
-            ))}
-        </select>
-      </label>
+      <SelectFilter
+        label="Protocol"
+        value={r.protocol}
+        options={{ '': 'All protocols', ...protocols }}
+        onChange={(protocol) => update({ ...reset, protocol: protocol as Protocol | undefined, lure: undefined })}
+      />
+      <SelectFilter
+        label="Lure"
+        value={r.lure}
+        options={{
+          '': 'All lures',
+          ...Object.fromEntries(
+            data.registry
+              .filter((l) => !r.protocol || l.kind === r.protocol)
+              .map((l) => [l.id, l.enabled ? l.name : `${l.name} (off)`]),
+          ),
+        }}
+        onChange={(lure) => update({ ...reset, lure })}
+      />
     </>
   )
   return (

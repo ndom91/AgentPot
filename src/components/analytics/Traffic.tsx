@@ -41,6 +41,7 @@ export function Traffic({ data, search, update, phone }: Props) {
   const chosen = buckets[start] && buckets[end] ? buckets.slice(start, end + 1) : []
   const scope = chosen.length ? { ...range, from: iso(buckets[start].start), to: iso(buckets[end].end) } : range
   const visible = search.chart ? data.lures.filter((l) => search.pair?.split(',').includes(l.id)) : []
+  const shown = kinds.filter((p) => p === 'unmatched' || data.lures.some((l) => l.kind === p))
   const gutter = phone ? 0 : 116,
     step = (width - gutter) / buckets.length,
     x = (i: number) => gutter + i * step
@@ -51,7 +52,7 @@ export function Traffic({ data, search, update, phone }: Props) {
           values: buckets.map((b) => b.byLure[l.id]?.[key] ?? 0),
         })),
       )
-    : kinds.map((p) => ({ label: protocols[p], values: buckets.map((b) => b.byProtocol[p]) }))
+    : shown.map((p) => ({ label: protocols[p], values: buckets.map((b) => b.byProtocol[p]) }))
   const tracks = [
     { label: 'Requests', height: 140, y: 24, values: buckets.map((b) => b.requests ?? 0), max: cap },
     {
@@ -316,7 +317,7 @@ export function Traffic({ data, search, update, phone }: Props) {
                 <br />
                 {num(hovered.interactions)} interactions
                 <br />
-                {kinds.map((k) => (
+                {shown.map((k) => (
                   <div key={k}>
                     {protocols[k]} · {hovered.byProtocol[k]}
                   </div>
@@ -337,29 +338,31 @@ export function Traffic({ data, search, update, phone }: Props) {
             .join(' ')}
         </p>
       )}
-      <table className="sr-only">
-        <caption>Traffic buckets, UTC</caption>
-        <thead>
-          <tr>
-            {['Start', 'Requests', 'Interactions', 'Previous', ...kinds].map((k) => (
-              <th key={k}>{k}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {buckets.map((b) => (
-            <tr key={b.start}>
-              <td>{stamp(b.start)}</td>
-              <td>{b.requests ?? 'No data'}</td>
-              <td>{num(b.interactions)}</td>
-              <td>{num(b.prevRequests)}</td>
-              {kinds.map((k) => (
-                <td key={k}>{b.requests === null ? '—' : b.byProtocol[k]}</td>
+      <div className="sr-only">
+        <table>
+          <caption>Traffic buckets, UTC</caption>
+          <thead>
+            <tr>
+              {['Start', 'Requests', 'Interactions', 'Previous', ...shown].map((k) => (
+                <th key={k}>{k}</th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {buckets.map((b) => (
+              <tr key={b.start}>
+                <td>{stamp(b.start)}</td>
+                <td>{b.requests ?? 'No data'}</td>
+                <td>{num(b.interactions)}</td>
+                <td>{num(b.prevRequests)}</td>
+                {shown.map((k) => (
+                  <td key={k}>{b.requests === null ? '—' : b.byProtocol[k]}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {!!chosen.length && (
         <div className="an-line" role="status">
           Selected {stamp(scope.from)} – {stamp(scope.to)} UTC{' '}
