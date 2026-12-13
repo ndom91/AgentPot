@@ -82,11 +82,7 @@ export function exportTables(data: Board) {
         .join(','),
     )
     .join('\r\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-  a.download = 'agentpot-analytics.csv'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'agentpot-analytics.csv')
 }
 function conversion(step: { converted: number | null; id?: unknown }, unlinked: boolean): string {
   if (step.converted !== null) return `${num(100 * step.converted)}%`
@@ -419,3 +415,5 @@ export function Breakdowns({ data, update }: Props) {
     </section>
   )
 }
+
+import { downloadBlob } from '../../lib/download'

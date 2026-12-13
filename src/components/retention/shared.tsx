@@ -138,14 +138,10 @@ export function ExportSelection({
   const download = useMutation({
     mutationFn: async () => {
       const response = await request('/export', { selection, token: preview.token })
-      const link = document.createElement('a')
       const file = await response.blob().catch(() => {
         throw new Error('Export interrupted. Check the current selection and try again.')
       })
-      link.href = URL.createObjectURL(file)
-      link.download = 'agentpot-events.json'
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+      downloadBlob(file, 'agentpot-events.json')
     },
   })
   return (
@@ -168,3 +164,5 @@ export function ExportSelection({
     </div>
   )
 }
+
+import { downloadBlob } from '../../lib/download'

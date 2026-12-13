@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp, Copy } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { allRequests } from '../../lib/requests'
 import { history } from '../../lib/session-history'
 import { clock, elapsed, type SessionRow } from '../../lib/sessions'
@@ -10,32 +10,18 @@ import { MarkedText } from '../Conversation'
 import { ProvenanceTag } from '../Evidence'
 import { ListError } from '../ListError'
 import { bytes } from '../RequestTable'
+import { useClipboard } from '../useClipboard'
 import { idle, type ListProps, Lure } from './Rows'
 
 type Http = Extract<SessionRow, { kind: 'http' }>
 type Mcp = Extract<SessionRow, { kind: 'mcp' }>
 
 function CopyId({ id }: { id: string }) {
-  const [label, setLabel] = useState('Copy ID')
-  useEffect(() => {
-    if (label === 'Copy ID') return
-    const timer = setTimeout(() => setLabel('Copy ID'), 2000)
-    return () => clearTimeout(timer)
-  }, [label])
+  const { copy, message } = useClipboard()
   return (
-    <button
-      type="button"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(id)
-          setLabel('Copied')
-        } catch {
-          setLabel('Copy failed')
-        }
-      }}
-    >
+    <button type="button" aria-live="polite" onClick={() => void copy(id)}>
       <Copy size={12} aria-hidden="true" />
-      {label}
+      {message || 'Copy ID'}
     </button>
   )
 }

@@ -56,7 +56,7 @@ export function Tag({ children, dashed = false }: { children: ReactNode; dashed?
   )
 }
 export function Copy({ text, label = '', iconOnly }: { text: string; label?: string; iconOnly?: boolean }) {
-  const [state, set] = useState('')
+  const { copy, message: state } = useClipboard()
   const Feedback = state === 'Copy failed' ? X : Check
   return (
     <button
@@ -64,15 +64,7 @@ export function Copy({ text, label = '', iconOnly }: { text: string; label?: str
       type="button"
       aria-label={`Copy ${label || 'endpoint'}`}
       title={iconOnly ? `Copy ${text}` : undefined}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text)
-          set('Copied')
-        } catch {
-          set('Copy failed')
-        }
-        setTimeout(() => set(''), 1800)
-      }}
+      onClick={() => void copy(text)}
     >
       <span className="lu-sr" role="status">
         {state}
@@ -286,11 +278,7 @@ export function RegistryToggle({
   )
 }
 function download(l: Lure) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }))
-  a.download = `lure-${l.id}.json`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  downloadBlob(new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), `lure-${l.id}.json`)
 }
 export function Actions({ l, data }: { l: Lure; data: Registry }) {
   const [deleting, set] = useState(false)
@@ -392,3 +380,5 @@ export function Actions({ l, data }: { l: Lure; data: Registry }) {
 }
 
 import { Tabs as BaseTabs } from '@base-ui/react/tabs'
+import { downloadBlob } from '../../lib/download'
+import { useClipboard } from '../useClipboard'

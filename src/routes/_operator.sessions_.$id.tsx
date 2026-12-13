@@ -78,12 +78,7 @@ function Head({ data }: { data: Conversation }) {
   const { id, state, position } = data
   const filters = Route.useSearch()
   const navigate = Route.useNavigate()
-  const [copy, setCopy] = useState('Copy ID')
-  useEffect(() => {
-    if (copy === 'Copy ID') return
-    const timer = setTimeout(() => setCopy('Copy ID'), 2000)
-    return () => clearTimeout(timer)
-  }, [copy])
+  const { copy, message } = useClipboard()
   function move(delta: number) {
     const target = delta < 0 ? position?.previous : position?.next
     if (!position || !target) return
@@ -134,20 +129,8 @@ function Head({ data }: { data: Conversation }) {
           </TextLink>{' '}
           <span>/</span> <bdi title={id}>{id.slice(0, 8)}</bdi>
         </h1>
-        <button
-          className="button button-ghost"
-          type="button"
-          aria-live="polite"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(id)
-              setCopy('Copied')
-            } catch {
-              setCopy('Copy failed')
-            }
-          }}
-        >
-          {copy}
+        <button className="button button-ghost" type="button" aria-live="polite" onClick={() => void copy(id)}>
+          {message || 'Copy ID'}
         </button>
         <span className="session-state">{state}</span>
       </div>
@@ -264,3 +247,5 @@ function Actions({ data }: { data: Conversation }) {
     </div>
   )
 }
+
+import { useClipboard } from '../components/useClipboard'

@@ -7,6 +7,8 @@ import { clientAddress, consoleOrigin, consoleProxy, privateBind } from './src/s
 import { signupEnabled } from './src/server/signup.ts'
 
 const clientDir = join(dirname(fileURLToPath(import.meta.url)), 'dist', 'client')
+const assets = staticMiddleware({ dir: clientDir, maxAge: 31536000, immutable: true })
+const files = staticMiddleware({ dir: clientDir })
 const container = process.env.AGENTPOT_CONTAINER === '1'
 const origin = consoleOrigin()
 const bind = !container && origin ? privateBind() : null
@@ -58,7 +60,10 @@ serve({
       }
       return next()
     },
-    staticMiddleware({ dir: clientDir }),
+    (request, next) => {
+      const hashed = /^\/assets\/[^/]+-[\w-]{8}\.(?:js|css|woff2?)$/.test(new URL(request.url).pathname)
+      return hashed ? assets(request, next) : files(request, next)
+    },
   ],
   fetch: (request) => serverEntry.fetch(request),
 })

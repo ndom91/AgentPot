@@ -11,7 +11,7 @@ import {
   rankedStatuses,
 } from '../lib/overview.ts'
 import { visitorInput } from './capture-schema.ts'
-import { database, visibleTraffic } from './database.ts'
+import { database, readTransaction, visibleTraffic } from './database.ts'
 import { endpointBases } from './deployment.ts'
 import { listenerStatus } from './events.mjs'
 import { interactionPreview, type Session } from './overview-interaction.ts'
@@ -367,22 +367,15 @@ export function queryHour(h: string, period: Period = '7d', now = new Date()) {
   const range = rangeFor(period, now)
   const time = Date.parse(`${h}:00:00Z`)
   if (!Number.isFinite(time) || time > now.getTime() || time + hourMs <= Date.parse(range.from)) return null
-  const db = database()
-  db.exec('BEGIN')
-  try {
+  return readTransaction(database(), () => {
     const { hours, stats, minutes } = summarize(range, h)
     return detail(hours, range, stats.events, h, minutes)
-  } finally {
-    db.exec('ROLLBACK')
-  }
+  })
 }
 
 export function queryOverview(period: Period, now = new Date(), since = -1, selected?: string) {
-  const db = database()
-  db.exec('BEGIN')
-  try {
-    return { ...overviewRevision(period, now), ...aggregate(period, now, since, selected) }
-  } finally {
-    db.exec('ROLLBACK')
-  }
+  return readTransaction(database(), () => ({
+    ...overviewRevision(period, now),
+    ...aggregate(period, now, since, selected),
+  }))
 }

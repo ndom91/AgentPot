@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { lureName, parseLure } from '../lib/event-search'
 import type { RequestDetail } from '../server/requests'
 import { Evidence, ProvenanceTag } from './Evidence'
 import { LazyDetails } from './LazyDetails'
 import { bytes, duration } from './RequestTable'
 import { TextLink } from './TextLink'
+import { useClipboard } from './useClipboard'
 
 const date = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
@@ -32,12 +33,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function RequestPane({ row, close }: { row: RequestDetail; close: () => void }) {
-  const [copy, setCopy] = useState('')
-  useEffect(() => {
-    if (!copy) return
-    const timer = setTimeout(() => setCopy(''), 2500)
-    return () => clearTimeout(timer)
-  }, [copy])
+  const { copy, message } = useClipboard()
   const f = row.facts
   const extraHeaders = Object.entries(f.headers ?? {}).filter(([name]) => name !== 'Accept' && name !== 'User-Agent')
   const turn = row.events.find((e) => e.operation === 'message' && row.lure === 'agent')
@@ -54,15 +50,6 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
   const bodyNote = content.length
     ? 'selected fields below'
     : (capture ?? (f.policy === 'content' ? 'metadata only for this operation' : f.policy))
-  async function copyRequest() {
-    setCopy('')
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(row, null, 2))
-      setCopy('Copied')
-    } catch {
-      setCopy('Clipboard unavailable')
-    }
-  }
   return (
     <>
       <header>
@@ -193,7 +180,11 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
         ))}
       </LazyDetails>
       <div className="pane-actions">
-        <button type="button" className="button button-secondary" onClick={copyRequest}>
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => void copy(JSON.stringify(row, null, 2))}
+        >
           Copy as JSON
         </button>
         {parseLure(row.lure) && row.lure !== 'unmatched' && (
@@ -207,12 +198,12 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           </Link>
         )}
         <span role="status">
-          {copy === 'Copied' && (
+          {message === 'Copied' && (
             <svg className="copy-check" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16">
               <path d="M2 8l4 4 8-8" fill="none" stroke="currentColor" strokeWidth="2" pathLength="1" />
             </svg>
           )}
-          {copy}
+          {message}
         </span>
       </div>
     </>

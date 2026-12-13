@@ -3,17 +3,8 @@ import { nextPurge } from '../lib/listener.ts'
 import { maxEvidence, maxString, redaction, sensitiveKeys } from './capture.mjs'
 import { captureMode, storedFields, visitorInput } from './capture-schema.ts'
 import { compaction } from './compaction.ts'
-import { sessionEntries } from './database.ts'
+import { readTransaction, sessionEntries } from './database.ts'
 import { type Change, readLimits, reviewSelection, snapshot, storageReport } from './retention-store.ts'
-
-function read<T>(db: DatabaseSync, fn: () => T) {
-  db.exec('BEGIN')
-  try {
-    return fn()
-  } finally {
-    db.exec('ROLLBACK')
-  }
-}
 
 function affectedSessions(db: DatabaseSync, ids: string) {
   // Use the Sessions page's anchor IDs and expand to the complete request,
@@ -36,7 +27,7 @@ function affectedSessions(db: DatabaseSync, ids: string) {
 }
 
 export function preview(db: DatabaseSync, change: Change) {
-  return read(db, () => {
+  return readTransaction(db, () => {
     const { selection, token, review } = reviewSelection(db, change)
     const ids = JSON.stringify(selection.ids)
     const where = 'id IN (SELECT value FROM json_each(?))'
@@ -63,7 +54,7 @@ export function preview(db: DatabaseSync, change: Change) {
 }
 
 export function retentionReport(db: DatabaseSync) {
-  return read(db, () => {
+  return readTransaction(db, () => {
     const now = Date.now()
     const { count: events, lastIssuedId: latest, runs, revision } = snapshot(db)
     const { oldest, sessions } = db

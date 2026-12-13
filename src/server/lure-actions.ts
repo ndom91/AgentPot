@@ -11,21 +11,23 @@ async function authorize() {
 export const getRegistry = createServerFn({ method: 'GET' }).handler(async () => {
   const { requireOperator, listenerSnapshot } = await import('./page.server')
   await requireOperator('/lures')
-  const { database } = await import('./database')
+  const { database, readTransaction } = await import('./database')
   const { readLures, readPersonas } = await import('./lure-store')
   const { activity } = await import('./lure-activity')
   const db = database()
   const { now, decoy, base } = listenerSnapshot()
-  const lures = readLures(db)
-  const stats = Object.fromEntries(lures.map((l) => [l.id, activity(db, l.id, now)]))
-  return {
-    lures,
-    personas: readPersonas(db),
-    stats,
-    now,
-    live: !!decoy?.fresh,
-    base,
-  }
+  return readTransaction(db, () => {
+    const lures = readLures(db)
+    const stats = Object.fromEntries(lures.map((l) => [l.id, activity(db, l.id, now)]))
+    return {
+      lures,
+      personas: readPersonas(db),
+      stats,
+      now,
+      live: !!decoy?.fresh,
+      base,
+    }
+  })
 })
 export const updateRegistry = createServerFn({ method: 'POST' })
   .validator(

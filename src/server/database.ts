@@ -146,6 +146,16 @@ function migrate(store: DatabaseSync) {
   `)
 }
 
+// Keep related reads on one SQLite snapshot. Callers must finish synchronously.
+export function readTransaction<T>(db: DatabaseSync, read: () => T) {
+  db.exec('BEGIN')
+  try {
+    return read()
+  } finally {
+    db.exec('ROLLBACK')
+  }
+}
+
 export function writeTransaction<T>(fn: (store: DatabaseSync) => T): T {
   const store = database()
   store.exec('BEGIN IMMEDIATE')

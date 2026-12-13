@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { endpoints, lures } from '../lib/lures'
 import type { SessionSearch } from '../lib/sessions'
 import { sessionPosition } from './conversations'
-import { database, mcpRequests, sessionMessages, writeTransaction } from './database'
+import { database, mcpRequests, readTransaction, sessionMessages, writeTransaction } from './database'
 import type { Mention } from './mentions'
 import { sessionRequests } from './requests'
 import { logPurge } from './retention-store'
@@ -181,13 +181,7 @@ export function* exportConversation(key: string) {
 }
 
 export function getConversation(key: string, q = '', now = Date.now(), page = 1, filters?: SessionSearch) {
-  const db = database()
-  db.exec('BEGIN')
-  try {
-    return readConversation(key, q, now, page, filters)
-  } finally {
-    db.exec('ROLLBACK')
-  }
+  return readTransaction(database(), () => readConversation(key, q, now, page, filters))
 }
 
 // Only object arguments from a recorded interaction belong in the preview.

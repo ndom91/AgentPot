@@ -2,7 +2,7 @@ import { heartbeatFresh, heartbeatInterval, lateMultiplier } from '../lib/listen
 import { sanitizeEvidence } from './capture.mjs'
 import { captureTransaction, submit } from './capture-queue.ts'
 import { captureColumns, captureMode } from './capture-schema.ts'
-import { baseColumns, database, sessionMessages, writeTransaction } from './database.ts'
+import { baseColumns, database, readTransaction, sessionMessages, writeTransaction } from './database.ts'
 import { turnMentions } from './mentions.ts'
 import {
   EventsChangedError,
@@ -148,8 +148,7 @@ export function queryEvents({ lure = null, before = null, after = null, event = 
   const limit = 50
   const filter = lure === null ? '' : ' AND lure = ?'
   const filterArgs = lure === null ? [] : [lure]
-  store.exec('BEGIN')
-  try {
+  return readTransaction(store, () => {
     const total = countEvents()
     const matching =
       lure === null
@@ -175,12 +174,8 @@ export function queryEvents({ lure = null, before = null, after = null, event = 
     const hasOlder = events.length > 0 && has(events[events.length - 1].id, '<')
     const selected = events.find(({ id }) => id === event) ?? null
     const related = selected ? readPageEvidence(store, events, selected) : []
-    store.exec('COMMIT')
     return { events, total, matching, hasNewer, hasOlder, selected, related }
-  } catch (error) {
-    store.exec('ROLLBACK')
-    throw error
-  }
+  })
 }
 
 function readPageEvidence(store, events, selected) {

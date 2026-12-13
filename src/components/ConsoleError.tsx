@@ -90,21 +90,15 @@ function DecoyStatus() {
 }
 
 function CopyId({ id }: { id: string }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(timer)
-  }, [copied])
+  const { copy, message } = useClipboard()
   return (
     <button
       type="button"
       className="button button-secondary error-copy"
-      onClick={() => {
-        void navigator.clipboard?.writeText(id).then(() => setCopied(true))
-      }}
+      aria-live="polite"
+      onClick={() => void copy(id)}
     >
-      {copied ? 'Copied' : 'Copy'}
+      {message || 'Copy'}
     </button>
   )
 }
@@ -255,3 +249,5 @@ export function ConsoleError({ error, reset }: ErrorComponentProps) {
     </div>
   )
 }
+
+import { useClipboard } from './useClipboard'

@@ -2,12 +2,16 @@ import { type AnalyticsQuery, type Protocol, previousRange, type Scope, sizes } 
 import { heartbeatInterval, lateMultiplier } from '../lib/listener'
 import { protocolFor } from '../lib/protocols'
 import { annotations, labels, legacyFacts, runIds, success } from './analytics-facts'
-import { database } from './database'
+import { database, readTransaction } from './database'
 import { funnels, type History, type Hit, journeys, type Linked } from './journeys'
 import { readLures } from './lure-store'
 import { requestHistory, scanRange } from './requests'
 
 export function retained(q: Scope, comparisonStart = Date.parse(q.from)) {
+  return readTransaction(database(), () => readRetained(q, comparisonStart))
+}
+
+function readRetained(q: Scope, comparisonStart: number) {
   const runs = annotations(),
     legacy = legacyFacts()
   const rows: Hit[] = []

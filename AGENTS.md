@@ -12,11 +12,15 @@ and MCP decoys; do not describe planned functionality as implemented.
   as appropriate.
 - Use Biome for formatting and linting. Follow the existing TypeScript and React
   conventions.
-- Avoid loading flashes during client-side navigation and selection changes.
-  Keep the current content, labels and links together until the next result is
-  ready (`placeholderData: keepPreviousData` with TanStack Query). Reserve space
-  for missing content and show a skeleton only after 500 ms with `useDelayed`.
-  Show errors immediately.
+- Load required page data in TanStack Router loaders using the same query options
+  as the page. Use route `pendingComponent`s; `src/router.tsx` sets a 500 ms
+  delay and a 250 ms minimum display time. Reserve `useDelayed` for local panels.
+- Keep current content, labels and links together during filter changes with
+  `keepPreviousData` or deferred search state for suspense queries. Show initial
+  errors immediately and keep usable data visible on background refresh errors.
+- Keep related SQLite reads in a synchronous `readTransaction`. Finish the read
+  before streaming or awaiting anything. Select whole requests by ID before
+  grouping so time filters never split input and transport records.
 - TanStack Start generates `src/routeTree.gen.ts`; do not edit it by hand.
 - `pnpm build` creates `dist/`; `pnpm start` runs the built server.
 
