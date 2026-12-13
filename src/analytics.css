@@ -12,13 +12,12 @@
   padding: 22px var(--space-5);
   border-bottom: var(--edge);
 }
-.an :is(h2, h3, summary) {
+.an :is(h2, h3) {
   font-weight: 600;
   color: var(--fg-100);
   font-size: 15px;
 }
-.an h3,
-.an-grid summary {
+.an h3 {
   font-size: 13px;
 }
 .an :is(p, footer) {
@@ -32,7 +31,7 @@
 .an small {
   color: var(--fg-400);
 }
-.an :is(a, button, summary, select, input) {
+.an :is(a, button, select, input) {
   cursor: pointer;
 }
 .an :where(a, button):where(:hover) {
@@ -86,7 +85,7 @@
   font-size: 12px;
 }
 .an-line small,
-:where(.an-grid summary) span {
+:where(.an-journey-title) span {
   margin-left: auto;
 }
 .an-between {
@@ -193,25 +192,25 @@
   gap: 16px;
   margin-block: 16px;
 }
-.an-grid > :is(details, article) {
+.an-grid > article {
   border: var(--edge);
   background: var(--bg-100);
   padding: 14px;
   min-width: 0;
 }
-.an-grid summary {
+.an-journey-title {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-:where(.an-grid summary) span,
+:where(.an-journey-title) span,
 .an-step a {
   font: 400 11px var(--font-mono);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-:where(.an-grid summary) span {
+:where(.an-journey-title) span {
   color: var(--fg-400);
 }
 .an-thin {

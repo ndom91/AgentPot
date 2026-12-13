@@ -109,8 +109,8 @@ export function Journeys({ data, phone }: Props) {
             unlinkedMcp = p === 'mcp' && steps?.length === 3,
             max = Math.max(1, ...(steps ?? []).map((s) => s.count))
           return (
-            <details key={p} open={!phone || p === 'http' || p === 'mcp'}>
-              <summary>
+            <article key={p}>
+              <h3 className="an-journey-title">
                 {name} <small className="an-tag">{protocols[p]}</small>
                 <span>
                   {phone
@@ -119,7 +119,7 @@ export function Journeys({ data, phone }: Props) {
                       ? 'requests · not linked'
                       : unit}
                 </span>
-              </summary>
+              </h3>
               {!steps ? (
                 <div className="an-thin">
                   No {name} lure configured.{' '}
@@ -177,7 +177,7 @@ export function Journeys({ data, phone }: Props) {
                   <p>{unlinkedMcp ? 'No client sent an Mcp-Session-Id, so requests are counted separately.' : note}</p>
                 </>
               )}
-            </details>
+            </article>
           )
         })}
       </div>
