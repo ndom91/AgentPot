@@ -130,6 +130,12 @@
 .an-metrics small {
   color: var(--fg-300);
 }
+.an-metrics [data-trend="positive"] {
+  color: color-mix(in srgb, var(--ok) 75%, var(--fg-400));
+}
+.an-metrics [data-trend="negative"] {
+  color: color-mix(in srgb, var(--danger) 75%, var(--fg-400));
+}
 .an-key {
   margin-block: 12px;
 }

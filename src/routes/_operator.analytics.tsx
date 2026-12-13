@@ -315,6 +315,12 @@ function Controls({ data, phone, search, update }: Props) {
     </fieldset>
   )
 }
+function comparisonTone(current: number | null, previous: number | null, lowerIsBetter: boolean) {
+  if (current === null || previous === null || current === previous) return
+  const improved = lowerIsBetter ? current < previous : current > previous
+  return improved ? 'positive' : 'negative'
+}
+
 function Metrics({
   data: {
     range,
@@ -342,7 +348,7 @@ function Metrics({
               {num(m[k])}
               {rate && m[k] !== null ? ' %' : ''}
             </strong>
-            <small>
+            <small data-trend={comparisonTone(m[k], old, rate)}>
               {!range.compare ? 'Comparison off' : change(m[k], old, rate)}
               {old !== null && (old || rate) ? ` · ${num(old)}${rate ? '%' : ''} before` : ''}
             </small>
