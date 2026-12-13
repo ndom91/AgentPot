@@ -9,6 +9,8 @@ import { afterExit } from '../afterExit'
 import { ListError } from '../ListError'
 import { Switch } from '../Switch'
 import { Tooltip } from '../Tooltip'
+import { useDataReveal } from '../useDataReveal'
+import { useDelayed } from '../useDelayed'
 import { stamp, unpublishedHint } from './format'
 import { useRegistryMutation } from './useRegistryMutation'
 import '../../lures.css'
@@ -23,8 +25,9 @@ export function RegistryPage({ children }: { children: (data: Registry) => React
     refetchInterval: 5000,
     retry: false,
   })
+  const registry = useDataReveal(useDelayed(query.isPending, 500))
   return (
-    <div className="lu">
+    <div className="lu" ref={query.data ? registry : undefined}>
       {query.isError && !query.data?.lures.length ? (
         <ListError things="lures" error={query.error} retry={() => void query.refetch()} />
       ) : !query.data ? (

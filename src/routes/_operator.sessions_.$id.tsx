@@ -9,6 +9,7 @@ import { ListError, ListRouteError } from '../components/ListError'
 import { Removed } from '../components/NotFound'
 import { RequestPane } from '../components/RequestPane'
 import { TextLink } from '../components/TextLink'
+import { stepSession } from '../lib/navigation-motion'
 import { refreshOperator } from '../lib/operator-cache'
 import { history, sessionKey as key, historySearch as search } from '../lib/session-history'
 import type { Conversation } from '../server/conversation-detail'
@@ -85,7 +86,12 @@ function Head({ data }: { data: Conversation }) {
     const target = delta < 0 ? position?.previous : position?.next
     if (!position || !target) return
     const page = Math.ceil((position.position + delta) / 50)
-    void navigate({ to: '/sessions/$id', params: { id: target }, search: { ...filters, requests: undefined, page } })
+    void navigate({
+      to: '/sessions/$id',
+      params: { id: target },
+      search: { ...filters, requests: undefined, page },
+      viewTransition: stepSession(delta),
+    })
   }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

@@ -35,7 +35,7 @@ export function SkeletonRows({ count = 5 }: { count?: number }) {
 
 export function RetentionSkeleton() {
   return (
-    <div className="retention" role="status" aria-label="Loading retention">
+    <div className="retention" role="status" aria-label="Loading retention" data-page-skeleton>
       <div className="toolbar">
         <h1>Retention</h1>
       </div>
@@ -77,7 +77,7 @@ function PageSkeleton({ path }: { path: string }) {
   const title = conversation ? 'Conversation' : pages[path as keyof typeof pages]
   if (path === '/')
     return (
-      <div className="overview" role="status" aria-label="Loading overview">
+      <div className="overview" role="status" aria-label="Loading overview" data-page-skeleton>
         <div className="toolbar">
           <h1>Overview</h1>
         </div>
@@ -103,7 +103,7 @@ function PageSkeleton({ path }: { path: string }) {
       </div>
     )
   return (
-    <div className="page-skeleton" role="status">
+    <div className="page-skeleton" role="status" data-page-skeleton>
       <div className="toolbar">
         <h1>{title}</h1>
         <span className="sr-only"> Loading…</span>

@@ -5,6 +5,72 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Only snapshot the changing workspace or panel. Keep navigation and live data in place. */
+  :root:active-view-transition {
+    view-transition-name: none;
+  }
+  :root:active-view-transition-type(page) .workspace {
+    view-transition-name: workspace;
+  }
+  :root:active-view-transition-type(lure) [data-lure-title] {
+    view-transition-name: attr(data-lure-title type(<custom-ident>));
+  }
+  :root:active-view-transition-type(hour) .ov-numbers,
+  :root:active-view-transition-type(preview) .sl-content,
+  :root:active-view-transition-type(rail) #lure-panel {
+    view-transition-name: panel;
+  }
+  @media (max-width: 767px) {
+    :root:active-view-transition-type(rail) #lure-panel {
+      view-transition-name: none;
+    }
+    :root:active-view-transition-type(rail) .lu-layout {
+      view-transition-name: panel;
+    }
+  }
+  :root:active-view-transition-type(inspector) .request-list {
+    view-transition-name: event-list;
+  }
+  :root:active-view-transition-type(inspector) .request-pane {
+    view-transition-name: inspector;
+  }
+  .reveal-data {
+    animation: reveal-data var(--motion-fast) ease-out;
+  }
+  ::view-transition-group(*) {
+    animation-duration: var(--motion-open);
+    animation-timing-function: var(--motion-ease);
+  }
+  ::view-transition-group(panel),
+  ::view-transition-group(workspace) {
+    animation-duration: var(--motion-fast);
+  }
+  ::view-transition-old(event-list),
+  ::view-transition-new(event-list) {
+    height: 100%;
+    object-fit: none;
+    object-position: left top;
+  }
+  :root:active-view-transition-type(forward) {
+    --page-distance: 12px;
+  }
+  :root:active-view-transition-type(backward) {
+    --page-distance: -12px;
+  }
+  :root:is(:active-view-transition-type(forward), :active-view-transition-type(backward))::view-transition-new(
+    workspace
+  ),
+  ::view-transition-new(inspector) {
+    animation: page-in var(--motion-open) var(--motion-ease) both;
+  }
+  :root:is(:active-view-transition-type(forward), :active-view-transition-type(backward))::view-transition-old(
+    workspace
+  ) {
+    animation: page-out var(--motion-fast) ease-out both;
+  }
+  ::view-transition-old(inspector) {
+    animation: page-in var(--motion-fast) ease-in reverse both;
+  }
   .ap-switch i,
   .ap-check {
     transition:
@@ -135,8 +201,10 @@
     display: inline-block;
     animation: status-in var(--motion-fast) ease-out;
   }
-  .request-pane {
-    animation: inspector-in var(--motion-open) var(--motion-ease);
+  @supports not selector(:active-view-transition-type(inspector)) {
+    .request-pane {
+      animation: inspector-in var(--motion-open) var(--motion-ease);
+    }
   }
   /* Wandering "other visitor" cells on the grid pages. Durations match FADE in GridField.tsx. */
   .grid-visitor {
@@ -208,6 +276,18 @@
   margin-right: 4px;
   vertical-align: middle;
   color: var(--accent-text);
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: var(--page-distance, 12px) 0;
+  }
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+    translate: calc(-1 * var(--page-distance)) 0;
+  }
 }
 @keyframes tab-slide {
   from {

@@ -10,6 +10,8 @@ import { Copy } from '../components/lures/Common'
 import { SelectFilter } from '../components/SelectFilter'
 import { ListenerContext } from '../components/SidebarStatus'
 import { Switch } from '../components/Switch'
+import { useDataReveal } from '../components/useDataReveal'
+import { useDelayed } from '../components/useDelayed'
 import {
   analyticsQuery,
   change,
@@ -68,7 +70,7 @@ function Analytics() {
   const span = Date.parse(to) - Date.parse(from)
   useEffect(() => {
     if (!search.from || !search.to)
-      void navigate({ search: { ...search, from, to }, replace: true, resetScroll: false })
+      void navigate({ search: { ...search, from, to }, replace: true, resetScroll: false, viewTransition: false })
   }, [search, from, to, navigate])
   const bucket =
     phone && span > day ? 'day' : (search.bucket ?? (span <= day ? '10m' : span <= 7 * day ? 'hour' : 'day'))
@@ -95,6 +97,7 @@ function Analytics() {
       return body as Props['data']
     },
   })
+  const report = useDataReveal(useDelayed(query.isPending, 500))
   if (query.error) return <ListError things="analytics" error={query.error} retry={() => void query.refetch()} />
   const data = query.data
   if (!data)
@@ -118,7 +121,7 @@ function Analytics() {
     data.range.experiments !== (search.experiments ?? 'exclude')
   const props = { data, phone, search, update }
   return (
-    <div className="an">
+    <div className="an" ref={report}>
       <header className="toolbar">
         <div>
           <h1>Analytics</h1>

@@ -165,7 +165,7 @@ function Row({ l, data }: { l: Lure; data: Registry }) {
     <article className="lu-row">
       <div className="lu-name">
         <div className="lu-flex">
-          <Link to="/lures/$id" params={params}>
+          <Link to="/lures/$id" params={params} data-lure-title={`lure-${l.id}`}>
             {l.name}
           </Link>
           <Tag>{l.kind}</Tag>

@@ -5,6 +5,7 @@ import { createIsomorphicFn } from '@tanstack/react-start'
 import { setResponseHeader } from '@tanstack/react-start/server'
 import { ConsoleError } from './components/ConsoleError'
 import { NotFound } from './components/NotFound'
+import { navigationMotion } from './lib/navigation-motion'
 import { routeTree } from './routeTree.gen'
 
 // Start emits inline hydration scripts. Only authorize scripts from this render.
@@ -27,6 +28,7 @@ export function getRouter() {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    defaultViewTransition: navigationMotion(),
     defaultPreload: 'intent',
     // Server render shows a failing route's own error component in place, so every route needs one.
     defaultErrorComponent: ConsoleError,

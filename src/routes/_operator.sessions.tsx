@@ -10,6 +10,7 @@ import { SelectFilter } from '../components/SelectFilter'
 import { SessionPreview } from '../components/sessions/Preview'
 import { SessionRows } from '../components/sessions/Rows'
 import { NoSessionMatch, TrafficEmpty } from '../components/TrafficEmpty'
+import { useDataReveal } from '../components/useDataReveal'
 import { useShell } from '../components/useShell'
 import { type Drill, drill, evidence } from '../lib/analytics'
 import { type SessionSearch, windows } from '../lib/sessions'
@@ -269,9 +270,15 @@ function SessionList() {
     sessions.findIndex((row) => row.key === search.s),
   )
   const selected = sessions[index]?.key
+  const results = useDataReveal(!sessions.length)
   useEffect(() => {
     if (!phone && selected && selected !== search.s)
-      void navigate({ search: (prev) => ({ ...prev, s: selected }), replace: true, resetScroll: false })
+      void navigate({
+        search: (prev) => ({ ...prev, s: selected }),
+        replace: true,
+        resetScroll: false,
+        viewTransition: false,
+      })
   }, [navigate, selected, search.s, phone])
   function select(i: number) {
     const row = sessions[i]
@@ -326,7 +333,7 @@ function SessionList() {
         </div>
         <Filters phone={phone} />
       </header>
-      <div className="sl-layout">
+      <div className="sl-layout" ref={results}>
         <div className="sl-list">
           <nav className="sl-tabs" aria-label="Filter by lure">
             {[{ id: '', name: 'All', count: all, kind: '' }, ...countsByLure].map((tab) =>

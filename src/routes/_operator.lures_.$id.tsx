@@ -106,7 +106,7 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
       <header className="toolbar">
         <div className="lu-flex">
           <Link to="/lures">Lures /</Link>
-          <h1>{saved.name}</h1>
+          <h1 data-lure-title={`lure-${saved.id}`}>{saved.name}</h1>
           <Tag>{d.kind}</Tag>
         </div>
         <div className="lu-flex">

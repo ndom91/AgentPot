@@ -16,6 +16,7 @@ import { RequestPane } from '../components/RequestPane'
 import { RequestTable } from '../components/RequestTable'
 import { SelectFilter } from '../components/SelectFilter'
 import { TrafficEmpty } from '../components/TrafficEmpty'
+import { useDataReveal } from '../components/useDataReveal'
 import { useDelayed } from '../components/useDelayed'
 import { SkeletonRows } from '../components/Workspace'
 import { lureName } from '../lib/event-search'
@@ -143,6 +144,8 @@ function Events() {
   })
   const loadingDetail = inspecting && (detail.isPending || detail.isPlaceholderData)
   const showDetailSkeleton = useDelayed(loadingDetail, 500)
+  const inspector = useDataReveal<HTMLElement>(showDetailSkeleton)
+  const results = useDataReveal(!count)
   const selected = inspecting && !showDetailSkeleton ? detail.data : null
   const showOlderSkeleton = useDelayed(list.isFetchingNextPage)
   // While the previous request is still shown, highlight the row being loaded.
@@ -316,7 +319,7 @@ function Events() {
           <FilterChips chips={extra} change={change} />
         </div>
       )}
-      <div className="request-body">
+      <div className="request-body" ref={results}>
         <div className="request-list" onScroll={(event) => setScrolled(!!count && event.currentTarget.scrollTop > 0)}>
           {!count ? (
             data.relaxed && (
@@ -360,7 +363,7 @@ function Events() {
           )}
         </div>
         {inspecting && (selected || loadingDetail) && (
-          <aside className="request-pane" aria-label="Request detail" aria-busy={loadingDetail}>
+          <aside ref={inspector} className="request-pane" aria-label="Request detail" aria-busy={loadingDetail}>
             {selected ? (
               <RequestPane key={selected.key} row={selected} close={() => choose()} />
             ) : (
