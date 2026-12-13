@@ -4,6 +4,7 @@ import { ALL_SET_FILTER, DEFAULT_STATUS, isSetFilterActive, type SetFilter, setF
 
 export const windows = { '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days', all: 'All retained' }
 export const requestFilters = z.object({
+  session: z.string().min(1).max(128).optional(),
   lures: setFilter.optional(),
   methods: setFilter.optional(),
   statuses: setFilter.optional(),
@@ -38,6 +39,8 @@ export function activeFilters(f: RequestSearch) {
   }
   if (f.lure) add('lure', `Lure: ${lureName(f.lure)}`, { lure: undefined })
   if (f.lureId) add('lureId', `Lure ID: ${f.lureId}`, { lureId: undefined })
+  if (f.session)
+    add('session', f.session === 'none' ? 'Without a session' : `Session: ${f.session}`, { session: undefined })
   if (f.lures && isSetFilterActive(f.lures)) add('lures', `Lure: ${list(f.lures, lureName)}`, { lures: undefined })
   if (f.method) add('method', `Method: ${f.method}`, { method: undefined })
   if (f.methods && isSetFilterActive(f.methods)) add('methods', `Method: ${list(f.methods)}`, { methods: undefined })
@@ -56,7 +59,7 @@ export function eventListFilters(search: RequestSearch) {
   const filters = requestFilters.parse(search)
   // Direct evidence links must still resolve even when the target is a 404.
   if (!filters.status && !filters.statuses)
-    filters.statuses = search.event || search.request ? ALL_SET_FILTER : DEFAULT_STATUS
+    filters.statuses = search.event || search.request || search.session ? ALL_SET_FILTER : DEFAULT_STATUS
   return filters
 }
 

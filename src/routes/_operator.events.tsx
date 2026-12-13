@@ -204,6 +204,7 @@ function Events() {
     return () => document.removeEventListener('keydown', handle)
   })
   const active =
+    filters.session ||
     filters.lureId ||
     filters.peer ||
     filters.from ||
@@ -290,9 +291,10 @@ function Events() {
           <ExportDialog count={count} params={{ ...filters, at: data.now, through: data.through }} />
         </div>
       </header>
-      {filters.peer && (
+      {(filters.peer || filters.session) && (
         <div className="request-strip">
-          Peer {filters.peer}
+          {filters.session && (filters.session === 'none' ? 'Without a session' : `Session ${filters.session}`)}
+          {filters.peer && `${filters.session ? ' · ' : ''}Peer ${filters.peer}`}
           {(filters.from || filters.until) && ` · ${filters.from ?? ''} – ${filters.until ?? ''}`}
         </div>
       )}

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { endpoints, lures } from '../lib/lures'
+import type { SessionSearch } from '../lib/sessions'
 import { sessionPosition } from './conversations'
 import { database, mcpRequests, sessionMessages, writeTransaction } from './database'
 import type { Mention } from './mentions'
@@ -179,17 +180,40 @@ export function* exportConversation(key: string) {
   for (let i = 0; i < ids.length; i += 50) yield* query.all(JSON.stringify(ids.slice(i, i + 50)))
 }
 
-export function getConversation(key: string, q = '', now = Date.now(), page = 1) {
+export function getConversation(key: string, q = '', now = Date.now(), page = 1, filters?: SessionSearch) {
   const db = database()
   db.exec('BEGIN')
   try {
-    return readConversation(key, q, now, page)
+    return readConversation(key, q, now, page, filters)
   } finally {
     db.exec('ROLLBACK')
   }
 }
 
-function readConversation(key: string, q: string, now: number, page: number) {
+// Only object arguments from a recorded interaction belong in the preview.
+export const toolArguments = `CASE WHEN json_valid(evidence) THEN
+  CASE WHEN json_type(evidence,'$.arguments')='object' THEN json_extract(evidence,'$.arguments') END END`
+
+function firstInteraction(ids: string) {
+  const row = database()
+    .prepare(`SELECT ${toolArguments} AS args,capture_status,request_id
+    FROM events WHERE id IN (SELECT value FROM json_each(?)) AND operation='tool_call'
+    ORDER BY timestamp,id LIMIT 1`)
+    .get(ids)
+  if (!row) return null
+  const response = database()
+    .prepare(`SELECT http_status,json_extract(request_meta,'$.toolError') AS toolError
+    FROM events WHERE request_id=nullif(?,'') AND operation='http_request' AND lure='mcp'`)
+    .get(row.request_id)
+  return {
+    args: row.args ? JSON.stringify(JSON.parse(String(row.args)), null, 2) : null,
+    capture: String(row.capture_status),
+    status: response?.http_status == null ? null : Number(response.http_status),
+    toolError: !!response?.toolError,
+  }
+}
+
+function readConversation(key: string, q: string, now: number, page: number, filters?: SessionSearch) {
   const session = selection(key)
   if (!session) return null
   const { id, lure, sql } = session
@@ -271,8 +295,9 @@ function readConversation(key: string, q: string, now: number, page: number) {
       : null,
     ...transcript(rows, config?.script),
     requests: lure === 'mcp' ? sessionRequests(id, page, Number(key.slice(4))) : [],
+    interaction: lure === 'mcp' && stats.tools ? firstInteraction(session.ids) : null,
     nearby: nearbyActivity(peer, lure, summary.started, last),
-    position: sessionPosition(key, q) ?? null,
+    position: sessionPosition(key, q, now, filters) ?? null,
     runs: session.runs,
     revision: session.revision,
     eventCount: session.count,

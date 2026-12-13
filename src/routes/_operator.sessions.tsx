@@ -1,34 +1,29 @@
 import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { X } from 'lucide-react'
+import { ChevronDown, X } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { EmptyState } from '../components/EmptyState'
-import { formatTime } from '../components/Evidence'
+import { usePhone } from '../components/GridField'
 import { ListError, ListRouteError } from '../components/ListError'
-import { TextLink } from '../components/TextLink'
+import { SessionPreview } from '../components/sessions/Preview'
+import { SessionRows } from '../components/sessions/Rows'
 import { NoSessionMatch, TrafficEmpty } from '../components/TrafficEmpty'
 import { useShell } from '../components/useShell'
-
-type SessionSearch = { page?: number; conversation?: string; q?: string; lureId?: string }
-const searchLimit = 128
-
-function pageNumber(page: unknown) {
-  return typeof page === 'number' && Number.isInteger(page) && page > 1 && page <= 10000 ? page : undefined
-}
+import { type SessionSearch, windows } from '../lib/sessions'
 
 function sessionSearch(input: Record<string, unknown>): SessionSearch {
-  const { conversation } = input
-  const q =
-    typeof input.q === 'string' || typeof input.q === 'number'
-      ? String(input.q).trim().slice(0, searchLimit) || undefined
-      : undefined
-  const list = {
-    page: pageNumber(input.page),
-    q,
-    lureId: typeof input.lureId === 'string' ? input.lureId.slice(0, 80) : undefined,
+  const { conversation, page, q, state, window, s } = input
+  const lure = input.lure ?? input.lureId
+  return {
+    page: typeof page === 'number' && Number.isInteger(page) && page > 1 && page <= 10000 ? page : undefined,
+    q: typeof q === 'string' || typeof q === 'number' ? String(q).trim().slice(0, 128) || undefined : undefined,
+    lure: typeof lure === 'string' ? lure.slice(0, 80) || undefined : undefined,
+    state: state === 'open' || state === 'expired' ? state : undefined,
+    window: window === '24h' || window === '30d' ? window : undefined,
+    s: typeof s === 'string' && s.length <= 128 ? s : undefined,
+    conversation: typeof conversation === 'string' && conversation.length <= 128 ? conversation : undefined,
   }
-  if (typeof conversation !== 'string' || !conversation || conversation.length > 128) return list
-  return { ...list, conversation }
 }
 
 const getSessions = createServerFn({ method: 'GET' })
@@ -41,16 +36,16 @@ const getSessions = createServerFn({ method: 'GET' })
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(data)) if (value !== undefined) params.set(key, String(value))
     await requireOperator(`/sessions?${params}`)
-    const { querySessions } = await import('../server/conversations')
-    return querySessions(data)
+    const { sessionPage } = await import('../server/session-list')
+    return sessionPage(data)
   })
 
 function sessionsQuery(search: SessionSearch) {
   return queryOptions({
     queryKey: ['sessions', search],
     queryFn: ({ signal }) => getSessions({ data: search, signal }),
-    staleTime: 10_000,
-    refetchInterval: (query) => (query.state.data?.sessions.length === 0 ? 10000 : false),
+    staleTime: 10000,
+    refetchInterval: (query) => (query.state.data?.sessions.length ? 60000 : 10000),
   })
 }
 
@@ -66,8 +61,9 @@ export const Route = createFileRoute('/_operator/sessions')({
         replace: true,
       })
   },
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search: { q, page, lure, state, window } }) => ({ q, page, lure, state, window }),
   gcTime: 0,
+  shouldReload: false,
   loader: async ({ context, deps }) => {
     if (!import.meta.env.SSR) await context.queryClient.fetchQuery(sessionsQuery(deps))
   },
@@ -75,138 +71,230 @@ export const Route = createFileRoute('/_operator/sessions')({
   errorComponent: ListRouteError,
 })
 
+function Filters({ phone }: { phone: boolean }) {
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  function apply(form: HTMLFormElement) {
+    clearTimeout(timer.current)
+    const values = Object.fromEntries(new FormData(form))
+    void navigate({ search: sessionSearch({ ...values, lure: search.lure }), replace: true })
+    dialog.current?.close()
+  }
+  const form = (
+    <form
+      className="sl-filters"
+      aria-label="Filter sessions"
+      onSubmit={(event) => {
+        event.preventDefault()
+        apply(event.currentTarget)
+      }}
+      onChange={(event) => {
+        if (phone) return
+        const el = event.currentTarget
+        if (event.target instanceof HTMLSelectElement) apply(el)
+        else {
+          clearTimeout(timer.current)
+          timer.current = setTimeout(() => apply(el), 250)
+        }
+      }}
+    >
+      <label className="ap-filter">
+        State
+        <select key={search.state ?? 'all'} name="state" defaultValue={search.state ?? 'all'}>
+          <option value="all">All</option>
+          <option value="open">Open</option>
+          <option value="expired">Expired</option>
+        </select>
+        <ChevronDown size={12} aria-hidden="true" />
+      </label>
+      <label className="ap-filter">
+        Window
+        <select key={search.window ?? '7d'} name="window" defaultValue={search.window ?? '7d'}>
+          {Object.entries(windows).map(([v, label]) => (
+            <option key={v} value={v}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown size={12} aria-hidden="true" />
+      </label>
+      <input
+        name="q"
+        type="search"
+        defaultValue={search.q}
+        maxLength={128}
+        ref={(el) => {
+          if (el && document.activeElement !== el) el.value = search.q ?? ''
+        }}
+        placeholder="Conversation ID or source address"
+        aria-label="Conversation ID or source address"
+      />
+      {phone && (
+        <button type="submit" className="button button-primary">
+          Apply filters
+        </button>
+      )}
+    </form>
+  )
+  if (!phone) return form
+  return (
+    <>
+      <button className="button button-secondary" type="button" onClick={() => dialog.current?.showModal()}>
+        Filters
+      </button>
+      <dialog
+        className="sl-sheet"
+        ref={dialog}
+        aria-labelledby="sl-filters-title"
+        onClose={() => dialog.current?.querySelector('form')?.reset()}
+      >
+        <div>
+          <h2 id="sl-filters-title">Filters</h2>
+          <button type="button" aria-label="Close filters" onClick={() => dialog.current?.close()}>
+            <X size={18} />
+          </button>
+        </div>
+        {form}
+      </dialog>
+    </>
+  )
+}
+
 function SessionList() {
   const list = useSuspenseQuery(sessionsQuery(Route.useLoaderDeps()))
-  const { sessions, hasMore } = list.data
+  const { sessions, hasMore, countsByLure, wider } = list.data
   const shell = useShell()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
-  const { page = 1, q } = search
+  const phone = usePhone()
+  const { page = 1, q, lure, state, window } = search
+  const index = Math.max(
+    0,
+    sessions.findIndex((row) => row.key === search.s),
+  )
+  const selected = sessions[index]?.key
+  useEffect(() => {
+    if (!phone && selected && selected !== search.s)
+      void navigate({ search: (prev) => ({ ...prev, s: selected }), replace: true, resetScroll: false })
+  }, [navigate, selected, search.s, phone])
+  function select(i: number) {
+    const row = sessions[i]
+    if (!row) return
+    void navigate({ search: { ...search, s: row.key }, replace: true, resetScroll: false })
+  }
   if (list.error) return <ListError things="sessions" error={list.error} retry={() => void list.refetch()} />
   if (!shell) throw new Error('Missing console context')
   const total = shell.stats.sessions
+  const all = countsByLure.reduce((n, t) => n + t.count, 0)
+  const empty = q ? (
+    <NoSessionMatch
+      q={q}
+      days={shell.policy.days}
+      total={total}
+      scoped={!!(lure || state || window || shell.policy.days > 7)}
+    />
+  ) : total || page > 1 ? (
+    <EmptyState
+      kind="filtered"
+      title={
+        page > 1
+          ? 'No sessions on this page'
+          : lure && !state && !window
+            ? 'No sessions for this lure'
+            : 'No session matches these filters'
+      }
+      lead={`${total.toLocaleString('en-US')} sessions stored.`}
+      secondaryActions={
+        wider ? (
+          <Link className="button button-secondary" to="/sessions" search={{ lure, state, window: wider }}>
+            {windows[wider]}
+          </Link>
+        ) : (
+          (lure || state || window || page > 1) && (
+            <Link className="button button-secondary" to="/sessions" search={{}}>
+              Clear filters
+            </Link>
+          )
+        )
+      }
+    />
+  ) : (
+    <TrafficEmpty sessions />
+  )
   return (
     <section className="events-list sessions" aria-labelledby="sessions-title">
       <header className="toolbar">
         <div>
           <h1 id="sessions-title">Sessions</h1>
-          <span className="toolbar-count">
-            {sessions.length}
-            {(q || search.lureId) && ` of ${total.toLocaleString('en-US')}`} shown
-          </span>
+          <span className="toolbar-count">{sessions.length} shown</span>
         </div>
-        <form
-          className="session-search"
-          aria-label="Search sessions"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const value = new FormData(event.currentTarget).get('q')
-            void navigate({ search: { lureId: search.lureId, q: String(value ?? '').trim() || undefined } })
-          }}
-        >
-          <div className="session-query">
-            <input
-              key={q ?? ''}
-              type="search"
-              name="q"
-              defaultValue={q}
-              maxLength={searchLimit}
-              aria-label="Conversation ID or source address"
-              placeholder="Conversation ID or source address"
-            />
-            {q && (
-              <button
-                className="session-clear"
-                type="button"
-                aria-label="Clear search"
-                onClick={() => void navigate({ search: { lureId: search.lureId } })}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-          <button type="submit" className="button button-secondary">
-            Search
-          </button>
-          {search.lureId && (
-            <Link className="button button-ghost" to="/sessions" preload={false} search={{}}>
-              Clear
-            </Link>
-          )}
-        </form>
+        <Filters phone={phone} />
       </header>
-      {!sessions.length ? (
-        page > 1 || (search.lureId && !q && total > 0) ? (
-          <EmptyState
-            kind="filtered"
-            title={page > 1 ? 'No sessions on this page' : 'No sessions for this lure'}
-            lead={`${total.toLocaleString('en-US')} sessions stored.`}
-            secondaryActions={
-              total > 0 && (
-                <Link className="button button-secondary" to="/sessions" search={{}}>
-                  View all sessions · {total.toLocaleString('en-US')}
+      <div className="sl-layout">
+        <div className="sl-list">
+          <nav className="sl-tabs" aria-label="Filter by lure">
+            {[{ id: '', name: 'All', count: all, kind: '' }, ...countsByLure].map((tab) =>
+              tab.kind === 'openai' || tab.kind === 'a2a' ? (
+                <button
+                  key={tab.id}
+                  type="button"
+                  disabled
+                  title={
+                    tab.kind === 'openai'
+                      ? 'Completions are recorded as events only'
+                      : 'A2A contexts are recorded in Events'
+                  }
+                >
+                  {tab.name} <span>—</span>
+                </button>
+              ) : (
+                <Link
+                  key={tab.id}
+                  to="/sessions"
+                  search={{ q, state, window, lure: tab.id || undefined }}
+                  preload={false}
+                  activeOptions={{ exact: true }}
+                  aria-current={(lure ?? '') === tab.id ? 'page' : undefined}
+                  data-selected={(lure ?? '') === tab.id}
+                >
+                  {tab.name} <span>{tab.count}</span>
                 </Link>
-              )
-            }
-          />
-        ) : q ? (
-          <NoSessionMatch q={q} days={shell.policy.days} total={total} scoped={!!search.lureId} />
-        ) : (
-          <TrafficEmpty sessions />
-        )
-      ) : (
-        <table className="event-table session-table">
-          <thead>
-            <tr>
-              <th scope="col">Conversation ID</th>
-              <th scope="col">Peer</th>
-              <th scope="col">First activity</th>
-              <th scope="col">Last activity</th>
-              <th scope="col">Messages</th>
-              <th scope="col">State</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sessions.map((row) => (
-              <tr key={row.key}>
-                <th scope="row">
-                  <TextLink
-                    to="/sessions/$id"
-                    params={{ id: row.key }}
-                    preload={false}
-                    search={{ page: search.page, q }}
-                  >
-                    {row.label ? `${row.label} · ` : row.lure === 'mcp' ? 'MCP · ' : ''}
-                    {row.correlation}
-                  </TextLink>
-                </th>
-                <td data-label="Peer">
-                  {row.matchedPeer ?? row.source}
-                  {row.sources > 1 && ` + ${row.sources - 1} more`}
-                </td>
-                <td data-label="First">{formatTime(row.firstActivity)}</td>
-                <td data-label="Last">{formatTime(row.lastActivity)}</td>
-                <td data-label="Messages">{row.messages}</td>
-                <td data-label="State">{row.lure === 'mcp' ? 'Stateless' : row.state}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {sessions.length > 0 && (page > 1 || hasMore) && (
-        <nav className="pagination" aria-label="Session pages">
-          {page > 1 && (
-            <Link className="button button-secondary" to="/sessions" search={{ ...search, page: page - 1 }}>
-              Newer sessions
-            </Link>
+              ),
+            )}
+          </nav>
+          {!sessions.length ? (
+            empty
+          ) : (
+            <SessionRows data={list.data} search={search} index={index} select={select} phone={phone} />
           )}
-          {hasMore && (
-            <Link className="button button-secondary" to="/sessions" search={{ ...search, page: page + 1 }}>
-              Older sessions
-            </Link>
+          {sessions.length > 0 && (page > 1 || hasMore) && (
+            <nav className="pagination" aria-label="Session pages">
+              {page > 1 && (
+                <Link
+                  className="button button-secondary"
+                  to="/sessions"
+                  search={{ ...search, page: page - 1, s: undefined }}
+                >
+                  Newer sessions
+                </Link>
+              )}
+              {hasMore && (
+                <Link
+                  className="button button-secondary"
+                  to="/sessions"
+                  search={{ ...search, page: page + 1, s: undefined }}
+                >
+                  Older sessions
+                </Link>
+              )}
+            </nav>
           )}
-        </nav>
-      )}
+        </div>
+        {!phone && selected && <SessionPreview data={list.data} index={index} select={select} search={search} />}
+      </div>
     </section>
   )
 }

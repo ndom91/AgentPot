@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { useEffect, useRef, useState } from 'react'
@@ -10,26 +10,11 @@ import { Removed } from '../components/NotFound'
 import { RequestPane } from '../components/RequestPane'
 import { TextLink } from '../components/TextLink'
 import { refreshOperator } from '../lib/operator-cache'
+import { history, sessionKey as key, historySearch as search } from '../lib/session-history'
 import type { Conversation } from '../server/conversation-detail'
 import '../conversation.css'
 import '../requests.css'
 
-const key = z.string().min(1).max(128)
-const page = z.int().min(1).max(10000).optional().catch(undefined)
-const search = z.object({ q: z.string().max(128).optional().catch(undefined), page, requests: page })
-const read = createServerFn({ method: 'GET' })
-  .validator(search.extend({ id: key }))
-  .handler(async ({ data }) => {
-    const { requireOperator } = await import('../server/page.server')
-    await requireOperator(`/sessions/${encodeURIComponent(data.id)}`)
-    const completion = /^openai-(\d+)$/.exec(data.id)
-    if (completion) {
-      const { queryRequestDetail } = await import('../server/requests')
-      return queryRequestDetail({ event: Number(completion[1]), lure: 'openai', window: 'all' })
-    }
-    const { getConversation } = await import('../server/conversation-detail')
-    return getConversation(data.id, data.q, Date.now(), data.requests)
-  })
 const remove = createServerFn({ method: 'POST' })
   .validator(z.object({ id: key, revision: z.string().length(64) }))
   .handler(async ({ data }) => {
@@ -40,16 +25,6 @@ const remove = createServerFn({ method: 'POST' })
     const { deleteConversation } = await import('../server/conversation-detail')
     return deleteConversation(data.id, data.revision, user.username ?? user.name)
   })
-function history(id: string, { q, requests }: z.infer<typeof search>) {
-  return queryOptions({
-    queryKey: ['history', id, q, requests],
-    queryFn: ({ signal }) => read({ data: { id, q, requests }, signal }),
-    gcTime: typeof window === 'undefined' ? Infinity : 0,
-    staleTime: 5000,
-    refetchInterval: (query) =>
-      query.state.data && 'state' in query.state.data && query.state.data.state === 'Active' ? 10000 : false,
-  })
-}
 export const Route = createFileRoute('/_operator/sessions_/$id')({
   head: () => ({ meta: [{ title: 'Conversation · AgentPot' }] }),
   validateSearch: search,
@@ -110,7 +85,7 @@ function Head({ data }: { data: Conversation }) {
     const target = delta < 0 ? position?.previous : position?.next
     if (!position || !target) return
     const page = Math.ceil((position.position + delta) / 50)
-    void navigate({ to: '/sessions/$id', params: { id: target }, search: { q: filters.q, page } })
+    void navigate({ to: '/sessions/$id', params: { id: target }, search: { ...filters, requests: undefined, page } })
   }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -136,7 +111,17 @@ function Head({ data }: { data: Conversation }) {
     <header className="conversation-head">
       <div>
         <h1>
-          <TextLink to="/sessions" search={{ q: filters.q, page: filters.page }}>
+          <TextLink
+            to="/sessions"
+            search={{
+              q: filters.q,
+              page: filters.page,
+              state: filters.state,
+              window: filters.window,
+              lure: filters.lure,
+              s: data.key,
+            }}
+          >
             Sessions
           </TextLink>{' '}
           <span>/</span> <bdi title={id}>{id.slice(0, 8)}</bdi>

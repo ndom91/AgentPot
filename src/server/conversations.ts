@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { type Http, template } from '../lib/lure-config.ts'
 import { lures } from '../lib/lures.ts'
+import type { SessionSearch } from '../lib/sessions.ts'
 import { captureTransaction, cursors, type Discovery, writesPaused } from './capture-queue.ts'
 import { database, sessionEntries, sessionMessages } from './database.ts'
 import { type EventEvidence, insertEvent } from './events.mjs'
 import { turn } from './lure-handler.ts'
 
 export type HttpSession = {
+  instance: string | null
   label: string | null
   key: string
   lure: 'agent' | 'mcp'
@@ -99,33 +101,82 @@ export function advanceConversation(
   })
 }
 
-function sessionList(q: string, lureId?: string) {
+function sessionList(q: string, now = Date.now()) {
   // Match peers after grouping so a source filter never shortens a conversation.
   const peer = q ? 'min(CASE WHEN instr(lower(source), lower(?))=1 THEN source END)' : 'NULL'
   const filter = q ? 'HAVING matchedPeer IS NOT NULL OR (length(?)>=4 AND instr(lower(correlation), lower(?)))' : ''
   return {
-    sql: `SELECT lure,correlation,lure_name||CASE WHEN instance IN (SELECT id FROM lures) THEN '' ELSE ' (deleted)' END AS label,case when lure='mcp' then 'mcp-'||min(id) else correlation end as key,
+    sql: `SELECT lure,instance,correlation,lure_name||CASE WHEN instance IN (SELECT id FROM lures) THEN '' ELSE ' (deleted)' END AS label,case when lure='mcp' then 'mcp-'||min(id) else correlation end as key,
     ${peer} AS matchedPeer, min(source) AS source, count(DISTINCT source) AS sources,
-    min(timestamp) AS firstActivity, max(timestamp) AS lastActivity, max(id) AS latestId,count(*) AS messages, ${lifecycle} AS state
+    min(timestamp) AS firstActivity, max(timestamp) AS lastActivity, min(id) AS firstId,count(*) AS messages, ${lifecycle} AS state
     FROM (${sessionEntries}) LEFT JOIN conversations ON lure='agent' AND correlation=conversation_id
-    ${lureId ? 'WHERE instance=?' : ''} GROUP BY lure,instance,correlation ${filter}`,
-    args: [...(q ? [q] : []), Date.now(), ...(lureId ? [lureId] : []), ...(q ? [q, q] : [])],
+    GROUP BY lure,instance,correlation ${filter}`,
+    args: [...(q ? [q] : []), now, ...(q ? [q, q] : [])],
   }
 }
-const ordering = 'ORDER BY lastActivity DESC, latestId DESC'
-export function sessionPosition(key: string, q = '') {
-  const { sql, args } = sessionList(q)
+const ordering = 'ORDER BY firstActivity DESC, firstId DESC'
+export function windowStart(window: SessionSearch['window'], now: number) {
+  return new Date(now - { '24h': 1, '7d': 7, '30d': 30 }[window ?? '7d'] * 86400000).toISOString()
+}
+
+function filteredSessions(q: string, now: number, state: SessionSearch['state'], lure?: string) {
+  const { sql, args } = sessionList(q, now)
+  // MCP is stateless: this is an activity window, never a server-side timeout.
+  const cutoff = new Date(now - lures.agent.idleMinutes * 60000).toISOString()
+  const condition = state
+    ? `AND CASE WHEN lure='mcp' THEN lastActivity ${state === 'open' ? '>' : '<='} ? ELSE state=? END`
+    : ''
+  const stateArgs = state ? [cutoff, state === 'open' ? 'Active' : 'Expired'] : []
+  const filtered = `SELECT * FROM (${sql}) WHERE firstActivity>=? ${condition}`
+  return {
+    filtered,
+    scoped: `${filtered} ${lure ? 'AND coalesce(instance,lure)=?' : ''}`,
+    params: (from: string) => [...args, from, ...stateArgs],
+    scopedParams: (from: string) => [...args, from, ...stateArgs, ...(lure ? [lure] : [])],
+  }
+}
+
+export function sessionPosition(key: string, q = '', now = Date.now(), filters?: SessionSearch) {
+  const { scoped, scopedParams } = filteredSessions(q, now, filters?.state, filters?.lure)
   return database()
     .prepare(`SELECT * FROM (SELECT key,row_number() over w as position,count(*) over() as total,
-    lag(key) over w as previous,lead(key) over w as next FROM (${sql}) WINDOW w AS (${ordering})) WHERE key=?`)
-    .get(...args, key) as { position: number; total: number; previous: string | null; next: string | null } | undefined
+    lag(key) over w as previous,lead(key) over w as next FROM (${scoped}) WINDOW w AS (${ordering})) WHERE key=?`)
+    .get(...scopedParams(filters ? windowStart(filters.window, now) : ''), key) as
+    | { position: number; total: number; previous: string | null; next: string | null }
+    | undefined
 }
-export function querySessions({ page = 1, q = '', lureId }: { page?: number; q?: string; lureId?: string } = {}) {
-  const { sql, args } = sessionList(q, lureId)
+export function querySessions({
+  page = 1,
+  q = '',
+  lureId,
+  from = '',
+  wider = from,
+  state,
+  now = Date.now(),
+}: {
+  page?: number
+  q?: string
+  lureId?: string
+  from?: string
+  wider?: string
+  state?: 'open' | 'expired'
+  now?: number
+} = {}) {
+  const { filtered, scoped, params, scopedParams } = filteredSessions(q, now, state, lureId)
   const sessions = database()
-    .prepare(`${sql} ${ordering} LIMIT ? OFFSET ?`)
-    .all(...args, sessionPageSize + 1, (page - 1) * sessionPageSize) as HttpSession[]
-  return { sessions: sessions.slice(0, sessionPageSize), hasMore: sessions.length > sessionPageSize }
+    .prepare(`${scoped} ${ordering} LIMIT ? OFFSET ?`)
+    .all(...scopedParams(from), sessionPageSize + 1, (page - 1) * sessionPageSize) as HttpSession[]
+  const totals = database()
+    .prepare(`SELECT coalesce(instance,lure) AS id, label, lure,
+    sum(firstActivity>=?) AS n, count(*) AS wider FROM (${filtered}) GROUP BY lure,instance`)
+    .all(from, ...params(wider)) as {
+    id: string
+    label: string | null
+    lure: 'agent' | 'mcp'
+    n: number
+    wider: number
+  }[]
+  return { sessions: sessions.slice(0, sessionPageSize), hasMore: sessions.length > sessionPageSize, totals }
 }
 
 export function queryConversation(

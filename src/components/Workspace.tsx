@@ -6,6 +6,7 @@ import { EmptyGrid } from './overview/CaptureField'
 import { useDelayed } from './useDelayed'
 import '../overview.css'
 import '../retention.css'
+import '../sessions.css'
 
 const pages = {
   '/': 'Overview',
@@ -106,14 +107,21 @@ function PageSkeleton({ path }: { path: string }) {
         <h1>{title}</h1>
         <span className="sr-only"> Loading…</span>
       </div>
-      <div aria-hidden="true">
+      <div aria-hidden="true" className={path === '/sessions' ? 'sl-loading' : undefined}>
         {conversation ? (
           <div className="skeleton-report">
             <SkeletonRows count={2} />
             <SkeletonRows count={2} />
             <SkeletonRows count={2} />
           </div>
-        ) : path === '/events' || path === '/sessions' ? (
+        ) : path === '/sessions' ? (
+          <div className="sl-layout">
+            <div className="sl-list">
+              <SkeletonRows count={3} />
+            </div>
+            <div className="sl-preview" />
+          </div>
+        ) : path === '/events' ? (
           <>
             <div className="skeleton-filters">
               <i />

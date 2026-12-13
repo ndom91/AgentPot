@@ -17,15 +17,15 @@ export type Session = {
   interaction: { event: number; input: number; time: string } | null
 }
 
-function preview(value: unknown, lines?: number) {
+function preview(value: unknown, lines?: number, limit = 600) {
   const raw = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
   if (raw == null) return { text: null, truncated: false }
-  const sample = Array.from(raw).slice(0, 600).join('')
+  const sample = Array.from(raw).slice(0, limit).join('')
   const text = lines ? sample.split('\n', lines).join('\n') : sample
   return { text, truncated: text.length !== raw.length }
 }
 
-function http(id: string | null, input: number) {
+export function httpPreview(id: string | null, input: number, limit = 600) {
   const db = database()
   const where = id ? `${sessionMessages} AND correlation=?` : 'id=?'
   const key = id || input
@@ -48,7 +48,7 @@ function http(id: string | null, input: number) {
     ORDER BY length(message)>0 DESC,timestamp,id LIMIT 1`)
     .get(key)
   const mentions: Mention[] = first?.mentions ? JSON.parse(String(first.mentions)) : []
-  const sample = preview(first?.message || undefined)
+  const sample = preview(first?.message || undefined, undefined, limit)
   const length = sample.text?.length ?? 0
   const answered = script.filter((s) => s.status === 'answered').at(-1)
   const stopped = script.find((s) => s.status === 'asked')
@@ -110,7 +110,7 @@ function describe(s: Session) {
     capture: String(row?.capture_status),
     fullEvent: input,
   }
-  if (s.kind === 'http') return { ...common, ...http(s.id, input) }
+  if (s.kind === 'http') return { ...common, ...httpPreview(s.id, input) }
   if (s.kind === 'a2a')
     return { ...common, key: null, kind: 'a2a' as const, reached: 'SendMessage', ...preview(evidence?.visitor_message) }
   if (s.kind === 'mcp') {

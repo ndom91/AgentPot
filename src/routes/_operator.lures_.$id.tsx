@@ -336,7 +336,7 @@ function ActivityRail({ a, l }: { a: Activity; l: Lure }) {
         <div>
           <div className="lu-between">
             <strong>Sessions</strong>
-            <Link to="/sessions" search={{ lureId: l.id }}>
+            <Link to="/sessions" search={{ lure: l.id }}>
               {a.sessions} {a.sessions === 1 ? 'session' : 'sessions'} →
             </Link>
           </div>

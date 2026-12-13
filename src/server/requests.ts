@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { setFilterIncludes } from '../lib/request-filters'
 import { activeFilters, allRequests, interval, type RequestSearch } from '../lib/requests'
 import { maxRetainedEvents } from '../lib/retention'
-import { database, mcpRequests } from './database'
+import { database, mcpRequests, sessionMessages } from './database'
 import type { Event } from './events.mjs'
 
 type Facts = {
@@ -46,10 +46,33 @@ type Group = {
 }
 type Raw = Pick<Event, 'operation' | 'id' | 'timestamp' | 'detail' | 'correlation' | 'capture_status'>
 
+const requestTime = "coalesce(min(timestamp) FILTER (WHERE operation='http_request'),min(timestamp))"
+const requestGroup = "GROUP BY coalesce(nullif(request_id,''),'event-'||id)"
+const excludeTests = "HAVING count(*) FILTER (WHERE correlation GLOB 'test_*')=0"
+
+export function eventsWithoutSession(from: string, until: string) {
+  const counts = database()
+    .prepare(`SELECT lure, count(*) AS n, sum(unlinked) AS unlinked FROM (
+    SELECT lure, ${requestTime} AS time,
+      count(*) FILTER (WHERE (${sessionMessages}) OR (${mcpRequests}))=0 AS unlinked
+    FROM events ${requestGroup} ${excludeTests}
+  ) WHERE time BETWEEN ? AND ? GROUP BY lure`)
+    .all(from, until)
+  const byLure: Record<string, number> = {}
+  let total = 0
+  let events = 0
+  for (const row of counts) {
+    events += Number(row.n)
+    if (row.unlinked) byLure[String(row.lure)] = Number(row.unlinked)
+    total += Number(row.unlinked)
+  }
+  return { total, byLure, events, from, until }
+}
+
 // Keep evidence out of the grouping scan. A missing request ID must never join unrelated events.
 function grouped(where: string, includeAll = false) {
   return `SELECT coalesce(nullif(request_id,''),'event-'||id) AS key, request_id AS requestId,
-  coalesce(min(timestamp) FILTER (WHERE operation='http_request'),min(timestamp)) AS timestamp,
+  ${requestTime} AS timestamp,
   min(id) AS firstId, lure, source AS peer,
   lure_id AS lureId,lure_name||CASE WHEN lure_id IN (SELECT id FROM lures) THEN '' ELSE ' (deleted)' END AS label,
   max(http_method) AS verb,max(http_path) AS path,max(http_status) AS status,
@@ -57,8 +80,8 @@ function grouped(where: string, includeAll = false) {
   max(http_outcome) AS outcome,max(request_meta) AS meta,
   json_group_array(json_object('id',id,'timestamp',timestamp,'operation',operation,'detail',detail,
     'correlation',correlation,'capture_status',capture_status) ORDER BY id) AS raw
-  FROM events WHERE ${where} GROUP BY coalesce(nullif(request_id,''),'event-'||id)
-  ${includeAll ? '' : "HAVING count(*) FILTER (WHERE correlation GLOB 'test_*')=0"}
+  FROM events WHERE ${where} ${requestGroup}
+  ${includeAll ? '' : excludeTests}
   ORDER BY timestamp DESC,firstId DESC`
 }
 
@@ -116,7 +139,28 @@ function statusKey(row: RequestRecord) {
   return row.rpcError !== null ? 'rpc' : String(row.status ?? 'none')
 }
 
-function matches(row: RequestRecord, filters: RequestSearch) {
+// Resolve an opaque MCP anchor once per scan. The same reported ID on another lure is unrelated.
+function sessionMatch(key?: string) {
+  if (!key) return
+  const anchor = /^mcp-(\d+)$/.exec(key)
+  const mcp =
+    anchor &&
+    database()
+      .prepare(`SELECT lure_id,json_extract(request_meta,'$.session') AS session
+    FROM events WHERE id=? AND ${mcpRequests}`)
+      .get(Number(anchor[1]))
+  return (row: RequestRecord) => {
+    if (row.lure === 'mcp')
+      return key === 'none'
+        ? !row.facts.session
+        : !!mcp && row.lureId === mcp.lure_id && row.facts.session === mcp.session
+    const id = row.lure === 'agent' && row.events.find((event) => event.operation === 'message')?.correlation
+    return key === 'none' ? !id : id === key
+  }
+}
+
+function matches(row: RequestRecord, filters: RequestSearch, session = sessionMatch(filters.session)) {
+  if (session && !session(row)) return false
   if (filters.lure && filters.lure !== row.lure) return false
   if (filters.lures && !setFilterIncludes(filters.lures, row.lure)) return false
   if (filters.methods && !setFilterIncludes(filters.methods, row.method)) return false
@@ -145,12 +189,14 @@ function relax(filters: RequestSearch, now: number, through: number) {
     filter,
     search,
     cutoff: cutoffTime(search, now),
+    session: sessionMatch(search.session),
     count: 0,
   }))
   let total = 0
   for (const row of scan(allRequests, now, through)) {
     total++
-    for (const option of variants) if (row.timestamp >= option.cutoff && matches(row, option.search)) option.count++
+    for (const option of variants)
+      if (row.timestamp >= option.cutoff && matches(row, option.search, option.session)) option.count++
   }
   return [...variants.map(({ filter, count }) => ({ filter, count })), { filter: 'all', count: total }]
 }
@@ -285,6 +331,7 @@ export function queryRequests(
         now,
         filters.lure,
         filters.lureId,
+        filters.session,
         filters.method,
         filters.status,
         filters.lures,
@@ -306,15 +353,16 @@ export function queryRequests(
   const ids: number[] = []
   const starts: number[] = []
   let inWindow = 0
+  const session = sessionMatch(filters.session)
   for (const row of scan(filters, now, through)) {
     inWindow++
     if (countOnly) {
-      if (matches(row, filters)) count++
+      if (matches(row, filters, session)) count++
       continue
     }
     methods.add(row.method)
     statuses.add(statusKey(row))
-    if (!matches(row, filters)) continue
+    if (!matches(row, filters, session)) continue
     const day = row.timestamp.slice(0, 10)
     days[day] = (days[day] ?? 0) + 1
     for (const key of ['peer', 'route', 'session'] as const) {
@@ -368,8 +416,9 @@ export function* exportRequests(
   const starts = new Uint32Array(maxRetainedEvents + 1)
   let count = 0
   let used = 0
+  const session = sessionMatch(filters.session)
   for (const row of scan(filters, now, through)) {
-    if (!matches(row, filters)) continue
+    if (!matches(row, filters, session)) continue
     if (used + row.events.length > ids.length) throw new Error('Export exceeds retention limit')
     for (const event of row.events) ids[used++] = event.id
     starts[++count] = used

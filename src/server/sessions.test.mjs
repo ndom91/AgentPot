@@ -78,15 +78,15 @@ it('links request records to retained messages even across page boundaries', () 
   expect(queryEvents({ event: http.id }).selected.sessionId).toBeNull()
 })
 
-it('pages by most recent activity with a deterministic tie breaker', () => {
+it('pages by newest start with a deterministic tie breaker even when an older session resumes', () => {
   for (let i = 0; i < 51; i++) message(`thread-${i}`)
   message('thread-0')
   const first = querySessions()
   expect(first.sessions).toHaveLength(50)
-  expect(first.sessions[0].correlation).toBe('thread-0')
+  expect(first.sessions[0].correlation).toBe('thread-50')
   expect(first.hasMore).toBe(true)
   const last = querySessions({ page: 2 })
-  expect(last.sessions.map((row) => row.correlation)).toEqual(['thread-1'])
+  expect(last.sessions.map((row) => row.correlation)).toEqual(['thread-0'])
   expect(last.hasMore).toBe(false)
 })
 
