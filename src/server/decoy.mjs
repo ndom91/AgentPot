@@ -114,6 +114,7 @@ function observeRequest(req, res, capture) {
       recordEvent({
         ...capture,
         operation: 'http_request',
+        evidence: outcome === 'finished' ? capture.evidence : undefined,
         detail: capture.discovery,
         requestMeta: capture.meta,
         httpMethod: method,
@@ -317,7 +318,10 @@ export function createDecoyServer(policy = null) {
         req.headers['content-type'] ?? '',
         req.headers['mcp-protocol-version'],
       )
-      if (input?.method === 'tools/list') capture.discovery = capture.meta.tools ? 'tools listed' : 'tools rejected'
+      if (l.kind === 'mcp' && input?.method === 'tools/list') {
+        capture.discovery = capture.meta.tools ? 'tools listed' : 'tools rejected'
+        if (output.body !== null && capture.meta.policy === 'content') capture.evidence = output.body
+      }
       // Correlation only: no server-side session state or authorization depends on this ID.
       if (
         l.kind === 'mcp' &&

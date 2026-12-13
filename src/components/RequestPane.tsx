@@ -42,7 +42,9 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
   const extraHeaders = Object.entries(f.headers ?? {}).filter(([name]) => name !== 'Accept' && name !== 'User-Agent')
   const turn = row.events.find((e) => e.operation === 'message' && row.lure === 'agent')
   const session = turn?.correlation ?? row.mcpKey
-  const content = row.events.filter((e) => e.evidence !== null)
+  const toolList = row.lure === 'mcp' && row.method === 'tools/list'
+  const response = toolList ? row.events.find((e) => e.operation === 'http_request') : undefined
+  const content = row.events.filter((e) => e !== response && e.evidence !== null)
   const rpc = f.rpcError != null ? ` · JSON-RPC error ${f.rpcError}` : f.rpcResult ? ' · JSON-RPC result' : ''
   const capture = row.events.find((e) =>
     ['message', 'chat_completion', 'tool_call'].includes(e.operation),
@@ -142,12 +144,8 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
       </Section>
       <Section title="Response" note="static, from the decoy">
         {f.tools ? (
-          <dl className="listed-tools">
-            {f.tools.map((tool) => (
-              <Field key={tool} label={tool}>
-                read-only
-              </Field>
-            ))}
+          <dl>
+            <Field label="Tools">{f.tools.join(', ') || 'None'}</Field>
           </dl>
         ) : f.server ? (
           <dl>
@@ -161,6 +159,15 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
             {row.status === 202 ? 'No reply (202 Accepted)' : row.result === '—' ? 'Response not recorded' : row.result}
           </p>
         )}
+        {response?.evidence ? (
+          <LazyDetails
+            summary={`Response body · JSON${response.capture_status === 'captured' ? '' : ` · ${response.capture_status}`}`}
+          >
+            <pre className="visitor-text">{response.evidence}</pre>
+          </LazyDetails>
+        ) : toolList && row.status !== 202 ? (
+          <p className="caption">Response body not stored{f.policy === 'metadata-only' ? ' · metadata only' : ''}</p>
+        ) : null}
       </Section>
       {content.length > 0 && (
         <Section title={turn ? 'Transcript' : 'Captured fields'} note={capture}>
@@ -170,7 +177,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
         </Section>
       )}
       <LazyDetails summary={`Underlying events · ${row.events.length}`}>
-        <dl>
+        <dl className="request-id">
           <Field label="Request ID">{row.requestId ?? 'none'}</Field>
         </dl>
         {row.events.map((e) => (

@@ -215,7 +215,7 @@ it('records real MCP results, header provenance, protocol errors and metadata-on
         },
         body: JSON.stringify({ jsonrpc: '2.0', method, params, id }),
       })
-      await response.text()
+      return response.text()
     }
     await send(
       'initialize',
@@ -235,6 +235,7 @@ it('records real MCP results, header provenance, protocol errors and metadata-on
       'client example · protocol 2025-06-18',
     ])
     expect(all[1].events).toHaveLength(3)
+    expect(all[2].events.every((e) => e.evidence === null)).toBe(true)
     expect(all[4].facts).toMatchObject({
       session: 'test-id',
       rpcId: 0,
@@ -243,6 +244,17 @@ it('records real MCP results, header provenance, protocol errors and metadata-on
     })
     expect(JSON.stringify(all)).not.toContain('discard-test')
     expect(queryRequests({ status: 'rpc' }).count).toBe(1)
+
+    process.env.AGENTPOT_CAPTURE = 'content'
+    const body = JSON.parse(await send('tools/list', { cursor: 'discard-test' }, 5))
+    const [latest] = queryRequests({ method: 'tools/list' }).rows
+    const detail = queryRequestDetail({ request: latest.requestId })
+    const response = detail.events.find((e) => e.operation === 'http_request')
+    expect(response.visitor_field).toBeNull()
+    expect(JSON.parse(response.evidence)).toEqual(body)
+    expect(body.result.tools[0].name).toBe('review_task')
+    expect(JSON.stringify(detail)).not.toContain('discard-test')
+    expect(JSON.stringify(latest)).not.toContain('inputSchema')
   } finally {
     server.close()
     server.closeAllConnections()

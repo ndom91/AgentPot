@@ -286,16 +286,14 @@
   color: var(--fg-400);
   font-weight: 400;
 }
-.request-pane .listed-tools > div {
-  grid-template-columns: 1fr auto;
+.request-pane section > .disclosure {
+  margin-top: 8px;
 }
-.request-pane .listed-tools dt {
-  font-family: var(--font-mono);
-  color: var(--fg-200);
+.request-pane .request-id > div {
+  grid-template-columns: auto minmax(0, 1fr);
 }
-.request-pane .listed-tools dd {
-  font-family: var(--font-sans);
-  color: var(--fg-400);
+.request-pane .request-id dd {
+  text-align: right;
 }
 @media (max-width: 1000px) {
   .request-body:has(.request-pane) .request-list {
