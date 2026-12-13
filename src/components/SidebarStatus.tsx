@@ -221,10 +221,12 @@ export function Capture({
           <PurgeTime />
         </dd>
       </dl>
-      <ul className="capture-notes">
-        {listener && <li>{listener.proxied ? 'Peer IP from trusted proxy' : 'Forwarded headers ignored'}</li>}
-        <li>{policy.content ? 'Free text is not scanned for secrets' : 'Metadata only'}</li>
-      </ul>
+      {(listener?.proxied || !policy.content) && (
+        <ul className="capture-notes">
+          {listener?.proxied && <li>Peer IP from trusted proxy</li>}
+          {!policy.content && <li>Metadata only</li>}
+        </ul>
+      )}
     </section>
   )
 }
