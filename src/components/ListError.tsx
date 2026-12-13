@@ -61,8 +61,8 @@ export function ListError({
 export function ListRouteError({ error, reset }: ErrorComponentProps) {
   const router = useRouter()
   const path = useLocation({ select: (l) => l.pathname })
-  const things = path.startsWith('/evaluation')
-    ? 'evaluation runs'
+  const things = path.startsWith('/lures/experiments')
+    ? 'experiment runs'
     : path.startsWith('/sessions/')
       ? 'session'
       : path === '/sessions'

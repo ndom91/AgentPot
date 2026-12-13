@@ -211,7 +211,7 @@ function Actions({ data }: { data: Conversation }) {
     <div className="conversation-actions">
       <Link
         className="button button-secondary"
-        to="/evaluation"
+        to="/lures/experiments"
         search={
           data.reviewEvents.length === 1
             ? { event: data.reviewEvents[0] }
@@ -219,7 +219,7 @@ function Actions({ data }: { data: Conversation }) {
         }
         preload={false}
       >
-        Add to a run review
+        Review in Experiments
       </Link>
       {data.messages > 100 && <p className="caption">The review starts with the first 100 requests.</p>}
       <button
@@ -244,7 +244,7 @@ function Actions({ data }: { data: Conversation }) {
         <h2 id="remove-conversation">Delete conversation?</h2>
         <p>
           This removes {review.lure === 'agent' ? `${review.turns.length} turns` : `${review.messages} requests`},{' '}
-          {review.eventCount} recorded events, their evidence and {review.runs.length} linked evaluation runs for all
+          {review.eventCount} recorded events, their evidence and {review.runs.length} linked experiment runs for all
           operators. This cannot be undone.
         </p>
         {deletion.data === false && <p role="alert">This conversation changed. Reload and review it again.</p>}

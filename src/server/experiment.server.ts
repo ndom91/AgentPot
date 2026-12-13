@@ -12,7 +12,7 @@ export async function runSuite() {
   running = true
   try {
     const enabled = readLures(database()).filter((l) => l.enabled)
-    if (!enabled.length) return []
+    if (!enabled.length) return { ids: [], failed: 0, suite: undefined }
     const execution = promisify(execFile)(process.execPath, ['src/server/experiment.mjs'], {
       env: { AGENTPOT_COMMIT: import.meta.env.AGENTPOT_COMMIT },
       timeout: 20000 + enabled.filter((l) => l.kind === 'openai' && l.config.stream).length * 10000,
@@ -27,7 +27,11 @@ export async function runSuite() {
     const runs: Run[] = JSON.parse(stdout)
     if (enabled.some((l) => !runs.some((r) => r.lureId === l.id && r.version === l.version)))
       throw new Error('Incomplete suite')
-    return saveSuite(runs)
+    return {
+      ids: saveSuite(runs),
+      failed: runs.filter((run) => run.compatibility === 'fail').length,
+      suite: runs[0].suite ?? undefined,
+    }
   } finally {
     running = false
   }

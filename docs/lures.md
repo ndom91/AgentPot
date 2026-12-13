@@ -18,11 +18,11 @@ To start with a subset, set `AGENTPOT_LURES=agent,mcp`, for example, **before fi
 
 ## Choose how to test
 
-| Action                                                                | Configuration used                     | What gets saved                                 |
-| --------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------- |
-| Send a request to port `8081`                                         | Live, saved lure                       | [Events and applicable sessions](./evidence.md) |
-| Open **Lures → Test**                                                 | Current draft, including unsaved edits | Nothing                                         |
-| Run the [local evaluation suite](./evaluation.md#run-the-local-suite) | Snapshot of each enabled lure          | Evaluation reports only                         |
+| Action                                                       | Configuration used                     | What gets saved                                 |
+| ------------------------------------------------------------ | -------------------------------------- | ----------------------------------------------- |
+| Send a request to port `8081`                                | Live, saved lure                       | [Events and applicable sessions](./evidence.md) |
+| Open **Lures → Test**                                        | Current draft, including unsaved edits | Nothing                                         |
+| Choose [Test all lures](./evaluation.md#run-the-local-suite) | Snapshot of each enabled lure          | Experiment reports only                         |
 
 ## Send a request
 

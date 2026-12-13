@@ -12,7 +12,7 @@ const pages = {
   '/events': 'Events',
   '/sessions': 'Sessions',
   '/lures': 'Lures',
-  '/evaluation': 'Evaluation',
+  '/lures/experiments': 'Experiments',
   '/retention': 'Retention',
 }
 
@@ -120,10 +120,10 @@ function PageSkeleton({ path }: { path: string }) {
             </div>
             <SkeletonRows count={12} />
           </>
-        ) : path === '/evaluation' ? (
+        ) : path === '/lures/experiments' ? (
           <>
             <div className="report-section">
-              <h2>Controlled experiments</h2>
+              <h2>Compare results</h2>
               <SkeletonRows count={2} />
             </div>
             <div className="skeleton-report">

@@ -9,8 +9,8 @@ function fraction({ matched, assessed }: { matched: number; assessed: number }) 
   return assessed ? `${matched}/${assessed}` : '—'
 }
 
-export function Comparison({ runs }: { runs: SavedRun[] }) {
-  const [scope, setScope] = useState('all')
+export function Comparison({ runs, initialSuite }: { runs: SavedRun[]; initialSuite?: string }) {
+  const [scope, setScope] = useState(initialSuite ?? 'all')
   const suites = new Map<string, string>()
   for (const run of runs) {
     if (run.suite && !suites.has(run.suite)) suites.set(run.suite, formatTime(run.timestamp))

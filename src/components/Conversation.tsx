@@ -69,7 +69,7 @@ function Summary({ data: d }: { data: Conversation }) {
         value={
           d.runs.length
             ? d.runs.map((id) => (
-                <TextLink key={id} to="/evaluation" hash={`run-${id}`} search={{}}>
+                <TextLink key={id} to="/lures/experiments" hash={`run-${id}`} search={{}}>
                   #{id}{' '}
                 </TextLink>
               ))

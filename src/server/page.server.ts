@@ -19,13 +19,11 @@ export function listenerSnapshot() {
 
 export function sidebarStats() {
   const counts = database()
-    .prepare(`SELECT count(*) AS sessions,
-    (SELECT count(*) FROM evaluations) AS runs
+    .prepare(`SELECT count(*) AS sessions
     FROM (SELECT 1 FROM (${sessionEntries}) GROUP BY lure,instance,correlation)`)
     .get()
   return {
     sessions: Number(counts?.sessions),
-    runs: Number(counts?.runs),
     lures: Number(database().prepare('SELECT count(*) AS n FROM lures').get()?.n),
   }
 }

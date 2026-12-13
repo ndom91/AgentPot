@@ -25,6 +25,7 @@ import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as ApiExportRouteImport } from './routes/api/export'
 import { Route as ApiOverviewRouteImport } from './routes/api/overview'
 import { Route as OperatorLuresIdRouteImport } from './routes/_operator.lures_.$id'
+import { Route as OperatorLuresExperimentsRouteImport } from './routes/_operator.lures_.experiments'
 import { Route as OperatorLuresNewRouteImport } from './routes/_operator.lures_.new'
 import { Route as OperatorSessionsIdRouteImport } from './routes/_operator.sessions_.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -108,6 +109,12 @@ const OperatorLuresIdRoute = OperatorLuresIdRouteImport.update({
   path: '/lures/$id',
   getParentRoute: () => OperatorRoute,
 } as any)
+const OperatorLuresExperimentsRoute =
+  OperatorLuresExperimentsRouteImport.update({
+    id: '/lures_/experiments',
+    path: '/lures/experiments',
+    getParentRoute: () => OperatorRoute,
+  } as any)
 const OperatorLuresNewRoute = OperatorLuresNewRouteImport.update({
   id: '/lures_/new',
   path: '/lures/new',
@@ -140,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/api/export': typeof ApiExportRoute
   '/api/overview': typeof ApiOverviewRoute
   '/lures/$id': typeof OperatorLuresIdRoute
+  '/lures/experiments': typeof OperatorLuresExperimentsRoute
   '/lures/new': typeof OperatorLuresNewRoute
   '/sessions/$id': typeof OperatorSessionsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -160,6 +168,7 @@ export interface FileRoutesByTo {
   '/api/overview': typeof ApiOverviewRoute
   '/': typeof OperatorIndexRoute
   '/lures/$id': typeof OperatorLuresIdRoute
+  '/lures/experiments': typeof OperatorLuresExperimentsRoute
   '/lures/new': typeof OperatorLuresNewRoute
   '/sessions/$id': typeof OperatorSessionsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -182,6 +191,7 @@ export interface FileRoutesById {
   '/api/overview': typeof ApiOverviewRoute
   '/_operator/': typeof OperatorIndexRoute
   '/_operator/lures_/$id': typeof OperatorLuresIdRoute
+  '/_operator/lures_/experiments': typeof OperatorLuresExperimentsRoute
   '/_operator/lures_/new': typeof OperatorLuresNewRoute
   '/_operator/sessions_/$id': typeof OperatorSessionsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -204,6 +214,7 @@ export interface FileRouteTypes {
     | '/api/export'
     | '/api/overview'
     | '/lures/$id'
+    | '/lures/experiments'
     | '/lures/new'
     | '/sessions/$id'
     | '/api/auth/$'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/api/overview'
     | '/'
     | '/lures/$id'
+    | '/lures/experiments'
     | '/lures/new'
     | '/sessions/$id'
     | '/api/auth/$'
@@ -245,6 +257,7 @@ export interface FileRouteTypes {
     | '/api/overview'
     | '/_operator/'
     | '/_operator/lures_/$id'
+    | '/_operator/lures_/experiments'
     | '/_operator/lures_/new'
     | '/_operator/sessions_/$id'
     | '/api/auth/$'
@@ -375,6 +388,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OperatorLuresIdRouteImport
       parentRoute: typeof OperatorRoute
     }
+    '/_operator/lures_/experiments': {
+      id: '/_operator/lures_/experiments'
+      path: '/lures/experiments'
+      fullPath: '/lures/experiments'
+      preLoaderRoute: typeof OperatorLuresExperimentsRouteImport
+      parentRoute: typeof OperatorRoute
+    }
     '/_operator/lures_/new': {
       id: '/_operator/lures_/new'
       path: '/lures/new'
@@ -409,6 +429,7 @@ interface OperatorRouteChildren {
   OperatorSettingsRoute: typeof OperatorSettingsRoute
   OperatorIndexRoute: typeof OperatorIndexRoute
   OperatorLuresIdRoute: typeof OperatorLuresIdRoute
+  OperatorLuresExperimentsRoute: typeof OperatorLuresExperimentsRoute
   OperatorLuresNewRoute: typeof OperatorLuresNewRoute
   OperatorSessionsIdRoute: typeof OperatorSessionsIdRoute
 }
@@ -423,6 +444,7 @@ const OperatorRouteChildren: OperatorRouteChildren = {
   OperatorSettingsRoute: OperatorSettingsRoute,
   OperatorIndexRoute: OperatorIndexRoute,
   OperatorLuresIdRoute: OperatorLuresIdRoute,
+  OperatorLuresExperimentsRoute: OperatorLuresExperimentsRoute,
   OperatorLuresNewRoute: OperatorLuresNewRoute,
   OperatorSessionsIdRoute: OperatorSessionsIdRoute,
 }

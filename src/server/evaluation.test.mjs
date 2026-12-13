@@ -42,10 +42,11 @@ it('runs discovery controls and synthetic interactions in isolation and respects
   const initial = queryEvents().total
   try {
     process.env.AGENTPOT_LURES = 'agent,openai,mcp'
-    const ids = await runSuite()
+    const { ids, failed, suite } = await runSuite()
+    expect(failed).toBe(0)
     const runs = listRuns().filter((row) => ids.includes(row.id))
     expect(runs).toHaveLength(6)
-    expect(new Set(runs.map((row) => row.suite)).size).toBe(1)
+    expect(new Set(runs.map((row) => row.suite))).toEqual(new Set([suite]))
     for (const row of runs) {
       expect(row.compatibility).toBe('pass')
       expect(row.metrics.discovery).toBe(true)
@@ -59,7 +60,7 @@ it('runs discovery controls and synthetic interactions in isolation and respects
     expect(queryEvents().total).toBe(initial)
     const { database } = await import('./database')
     database().exec("UPDATE lures SET enabled=0 WHERE kind!='http'")
-    expect(await runSuite()).toHaveLength(2)
+    expect((await runSuite()).ids).toHaveLength(2)
     database().exec('UPDATE lures SET enabled=1')
     const change = { kind: 'all' }
     const preview = changeRetention(change)
@@ -98,7 +99,7 @@ it('evaluates saved versions separately without copying configuration or traffic
   const before = queryEvents().total
   const saved = writeTransaction((db) => [http, mcp, api, template('a2a')].map((d) => saveLure(db, d)))
   const updated = writeTransaction((db) => saveLure(db, { ...saved[2], name: 'Updated API' }))
-  const ids = await runSuite()
+  const { ids } = await runSuite()
   try {
     const runs = listRuns().filter((r) => ids.includes(r.id) && saved.some((l) => l.id === r.lureId))
     expect(runs).toHaveLength(7)

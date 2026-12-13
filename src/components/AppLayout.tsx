@@ -11,7 +11,7 @@ type Props = {
   username: string
   limitsOpen: boolean
   eventCount: number
-  stats: { sessions: number; runs: number; lures: number }
+  stats: { sessions: number; lures: number }
   policy: { days: number; maxEvents: number; content: boolean }
 }
 
@@ -62,9 +62,6 @@ function SidebarContent({
         </Link>
         <Link to="/lures" preload={false} onClick={onNavigate}>
           Lures <span className="sidebar-count">{stats.lures}</span>
-        </Link>
-        <Link to="/evaluation" search={{}} preload={false} onClick={onNavigate}>
-          Evaluation <span className="sidebar-count">{stats.runs}</span>
         </Link>
         <Link to="/retention" preload={false} onClick={onNavigate}>
           Retention

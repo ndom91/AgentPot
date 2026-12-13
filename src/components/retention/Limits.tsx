@@ -119,7 +119,7 @@ function Impact({ selection, p }: { selection: Selection; p: Preview }) {
         <dd>{num(p.visitorInputs)} affected</dd>
         {!!p.runs && (
           <>
-            <dt>Evaluation runs</dt>
+            <dt>Experiment runs</dt>
             <dd>{num(p.runs)} removed</dd>
           </>
         )}
@@ -226,7 +226,7 @@ export function LimitSettings({
       {preview?.deletes ? (
         <Impact p={preview} selection={selection} />
       ) : preview?.runs ? (
-        <p className="rt-warn">Saving deletes {count(preview.runs, 'evaluation run')}.</p>
+        <p className="rt-warn">Saving deletes {count(preview.runs, 'experiment run')}.</p>
       ) : null}
       <p className="rt-foot">
         Older events are removed until all three limits are met. Cleanup runs at startup, every hour, when a limit

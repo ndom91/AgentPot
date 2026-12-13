@@ -2,9 +2,9 @@ import { createServerFn } from '@tanstack/react-start'
 import { reviewSchema } from '../lib/evaluation'
 import { assertSameOrigin } from './session'
 
-export const getEvaluations = createServerFn({ method: 'GET' }).handler(async () => {
+export const getExperiments = createServerFn({ method: 'GET' }).handler(async () => {
   const { requireOperator } = await import('./page.server')
-  await requireOperator('/evaluation')
+  await requireOperator('/lures/experiments')
   const { listRuns } = await import('./evaluation-store')
   return { runs: listRuns() }
 })

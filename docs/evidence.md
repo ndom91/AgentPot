@@ -1,6 +1,6 @@
 # Events, sessions and retention
 
-[Back to AgentPot](../README.md) · [Lures](./lures.md) · [Evaluation](./evaluation.md)
+[Back to AgentPot](../README.md) · [Lures](./lures.md) · [Experiments](./evaluation.md)
 
 ## Follow a request
 
@@ -55,12 +55,12 @@ The defaults are **7 days, 10,000 events and 512 MiB of stored evidence**. Chang
 
 Each request and interaction counts separately. An HTTP turn needs two rows. If you previously set a limit of one event, raise it to allow follow-ups. Other traffic can still evict an active conversation at low limits.
 
-The byte limit counts UTF-8 evidence after redaction and truncation, plus stored request metadata even in metadata-only mode. On upgrade, existing metadata counts at the next cleanup. The cap excludes SQLite overhead, indexes, evaluation reports and logs.
+The byte limit counts UTF-8 evidence after redaction and truncation, plus stored request metadata even in metadata-only mode. On upgrade, existing metadata counts at the next cleanup. The cap excludes SQLite overhead, indexes, experiment reports and logs.
 
 ### Delete captures
 
 1. Open **Retention → Delete now**. Choose all events or events before a date (midnight UTC).
-2. Check the preview. Deletion affects every account and can remove [linked evaluations](./evaluation.md#compare-results).
+2. Check the preview. Deletion affects every account and can remove [linked experiments](./evaluation.md#compare-results).
 3. Confirm the deletion. To delete everything, type `delete everything` exactly. If the event set changes, review the updated count and confirm again. Capture continues after deletion.
 
 Retention shows 30 days of purge history, the database size and its write-ahead log size. Deleting rows may leave the SQLite file the same size. SQLite secure deletion overwrites deleted content in database pages, but older copies may remain in the write-ahead log, filesystem snapshots, backups and exports.

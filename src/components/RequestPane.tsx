@@ -205,11 +205,11 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
         {parseLure(row.lure) && row.lure !== 'unmatched' && (
           <Link
             className="button button-secondary"
-            to="/evaluation"
+            to="/lures/experiments"
             search={{ event: row.events[0].id }}
             preload={false}
           >
-            Add to a run review
+            Review in Experiments
           </Link>
         )}
         <span role="status">

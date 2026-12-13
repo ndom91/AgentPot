@@ -940,7 +940,7 @@ input {
     gap: 16px;
   }
 }
-.evaluation summary {
+.experiments summary {
   cursor: pointer;
   padding: 14px 0;
   font-weight: 500;
@@ -987,7 +987,7 @@ input {
     grid-template-columns: 110px 1fr;
   }
 }
-.evaluation summary:hover {
+.experiments summary:hover {
   color: var(--accent-text);
 }
 .review-panel,

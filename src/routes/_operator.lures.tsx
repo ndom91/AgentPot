@@ -1,3 +1,4 @@
+import { useMutation } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { EmptyState } from '../components/EmptyState'
 import {
@@ -15,6 +16,8 @@ import {
 import { relative, stamp } from '../components/lures/format'
 import { Personas } from '../components/lures/Personas'
 import { type Kind, kinds, type Lure, routes } from '../lib/lure-config'
+import { refreshOperator } from '../lib/operator-cache'
+import { runExperiments } from '../server/evaluation'
 
 export const Route = createFileRoute('/_operator/lures')({
   head: () => ({ meta: [{ title: 'Lures · AgentPot' }] }),
@@ -22,13 +25,18 @@ export const Route = createFileRoute('/_operator/lures')({
 })
 function Inventory({ data }: { data: Registry }) {
   const { lures } = data
+  const enabled = lures.filter((l) => l.enabled).length
+  const suite = useMutation({
+    mutationFn: () => runExperiments(),
+    onSuccess: (result, _, __, { client }) => (result?.ids.length ? refreshOperator(client, 'experiments') : undefined),
+  })
   return (
     <>
-      <header className="toolbar">
+      <header className="toolbar lu-inventory-toolbar">
         <div>
           <h1>Lures</h1>
           <span className="toolbar-count">
-            {lures.filter((l) => l.enabled).length} enabled<span className="lu-wide"> · {lures.length} configured</span>
+            {enabled} enabled<span className="lu-wide"> · {lures.length} configured</span>
           </span>
         </div>
         <div className="lu-flex">
@@ -39,11 +47,42 @@ function Inventory({ data }: { data: Registry }) {
           >
             Personas
           </button>
+          <Link className={secondary} to="/lures/experiments" search={{}} preload={false}>
+            Experiments
+          </Link>
+          <button
+            type="button"
+            className={secondary}
+            disabled={!enabled || suite.isPending}
+            onClick={() => suite.mutate()}
+            title={
+              enabled ? 'Test saved, enabled lures locally. Only the reports are saved.' : 'Enable a lure to run tests.'
+            }
+          >
+            {suite.isPending ? 'Testing…' : 'Test all lures'}
+          </button>
           <Link className={primary} to="/lures/new">
             ＋ New<span className="lu-wide">&nbsp;lure</span>
           </Link>
         </div>
       </header>
+      <div role="status" className="lu-test-result">
+        {suite.isPending && 'Testing enabled lures with isolated local requests…'}
+        {suite.isError && 'Could not verify the tests. Check Experiments before retrying.'}
+        {suite.isSuccess &&
+          (suite.data === null ? (
+            'Tests are already running. Check Experiments shortly.'
+          ) : !suite.data.ids.length ? (
+            'Enable a lure to run tests.'
+          ) : (
+            <>
+              {suite.data.ids.length - suite.data.failed} of {suite.data.ids.length} checks passed.{' '}
+              <Link to="/lures/experiments" search={{ suite: suite.data.suite }}>
+                View results →
+              </Link>
+            </>
+          ))}
+      </div>
       {lures.length ? (
         <>
           <div className="lu-row lu-labels">

@@ -7,7 +7,7 @@ import { clock, count, date, ExportSelection, type Report, useAction, usePreview
 type Manual = { everything: true } | { before: string }
 const sessionCount = (p: Preview) => count(p.sessions.partial.length + p.sessions.removed.length, 'session')
 const summary = (events: number, sessions: string, runs: number) =>
-  `${count(events)}, ${sessions} and ${count(runs, 'evaluation run')}`
+  `${count(events)}, ${sessions} and ${count(runs, 'experiment run')}`
 
 function Confirmation({ selection, close }: { selection: Manual; close: (message?: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -57,7 +57,7 @@ function Confirmation({ selection, close }: { selection: Manual; close: (message
               <>
                 <li>
                   {count(p.deletes)}, {sessionCount(p)}, {count(p.visitorInputs, 'visitor input')} and{' '}
-                  {count(p.runs, 'evaluation run')}.
+                  {count(p.runs, 'experiment run')}.
                 </li>
                 <li>Lures, personas, users and settings stay. Capture continues right away.</li>
               </>
@@ -72,7 +72,7 @@ function Confirmation({ selection, close }: { selection: Manual; close: (message
                     ? `${count(p.visitorInputs, 'visitor input')} affected.`
                     : 'No visitor inputs are affected.'}
                 </li>
-                {!!p.runs && <li>{count(p.runs, 'evaluation run')} will also be deleted.</li>}
+                {!!p.runs && <li>{count(p.runs, 'experiment run')} will also be deleted.</li>}
               </>
             )}
             <li>This can't be undone. Files shrink after the next compaction.</li>
@@ -116,7 +116,7 @@ function Confirmation({ selection, close }: { selection: Manual; close: (message
               { ...selection, token: p.token, confirm: all ? typed : true },
               {
                 onSuccess: (result) =>
-                  close(`Deleted ${count(result.removed)} and ${count(result.removedRuns, 'evaluation run')}.`),
+                  close(`Deleted ${count(result.removed)} and ${count(result.removedRuns, 'experiment run')}.`),
                 onError: () => type(''),
               },
             )

@@ -12,7 +12,7 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="./docs/lures.md">Decoy endpoints</a> ·
-  <a href="./docs/evaluation.md">Evaluation</a> ·
+  <a href="./docs/evaluation.md">Experiments</a> ·
   <a href="./docs/evidence.md">What gets stored</a> ·
   <a href="./docs/configuration.md">Configuration</a>
 </p>
@@ -71,7 +71,7 @@ AgentPot starts with three enabled decoys and five preset personas. Open [Lures]
 | ---------------------------------------------------------------- | -------------------------------------------------------- |
 | Connect an HTTP, OpenAI, MCP or A2A client and customize replies | [Lures and personas](./docs/lures.md)                    |
 | Follow a session, export evidence or change retention            | [Events and storage](./docs/evidence.md)                 |
-| Test saved lures or compare how agents behave                    | [Evaluation](./docs/evaluation.md)                       |
+| Test saved lures or compare how agents behave                    | [Experiments](./docs/evaluation.md)                      |
 | Configure ports, recover an account or run a local build         | [Configuration and development](./docs/configuration.md) |
 | Publish decoys behind nginx, Traefik or Caddy on a VPS           | [Docker Compose deployment](./docs/deployment.md)        |
 | Run without Docker and put the console behind HTTPS              | [Bare metal and systemd](./docs/bare-metal.md)           |

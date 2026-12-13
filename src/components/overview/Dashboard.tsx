@@ -163,7 +163,7 @@ function Stats({ data, hour }: { data: OverviewData; hour?: Hour }) {
       s.sessions,
       hour || data.range.period === '24h'
         ? `${s.startedThisHour} started this hour`
-        : `${data.stats.startedToday} today · ${data.stats.fromRuns} from evaluation runs`,
+        : `${data.stats.startedToday} today · ${data.stats.fromRuns} from experiment runs`,
     ],
     ['Visitor inputs', s.inputs, `unverified · from ${s.httpSessions} HTTP session${s.httpSessions === 1 ? '' : 's'}`],
     ['Rejected requests', s.rejected, statuses.join(' · ')],

@@ -1,18 +1,18 @@
-# Evaluation
+# Experiments
 
 [Back to AgentPot](../README.md) · [Lures](./lures.md) · [Reading captures](./evidence.md)
 
 | Goal                        | Start here                                    | Output                                       |
 | --------------------------- | --------------------------------------------- | -------------------------------------------- |
-| Check that saved lures work | [Local suite](#run-the-local-suite)           | Reports in Evaluation, no live captures      |
+| Check that saved lures work | [Local suite](#run-the-local-suite)           | Reports in Experiments, no live captures     |
 | Assess a client you tested  | [Manual review](#review-your-own-experiment)  | A report linked to retained events           |
 | Study a model's decisions   | [Model-driven CLI](#run-a-model-driven-study) | A local JSON file, separate from the console |
 
 ## Run the local suite
 
 1. In **Lures**, save your changes and enable the lures you want to test.
-2. Open **Evaluation → Run local suite**. No model or API key is required.
-3. Check **Run history** for compatibility results labeled by lure and version.
+2. Select **Test all lures** in the Lures toolbar. No model or API key is required.
+3. Choose **View results** to compare the checks from this suite. To revisit saved reports, open **Lures → Experiments → Run history**.
 
 AgentPot snapshots each enabled lure's path and configuration. A separate process runs discovery and scripted interactions against a temporary loopback server with an in-memory database.
 
@@ -28,7 +28,7 @@ A successful run shows that the client and decoy exchanged the expected data. It
 ## Review your own experiment
 
 1. Use an authorized local test client with a known synthetic task. Record the client, model, versions and how the client learned about the endpoint.
-2. In **Events** or **Sessions**, choose **Add to a run review**. Alternatively, open **Evaluation → Review captured events**.
+2. In **Events** or **Sessions**, choose **Review in Experiments**. Alternatively, open **Lures → Experiments → Review captured events**.
 3. Include up to 100 event IDs from one lure, including discovery if you want to measure it. The review includes related rows with the same request IDs.
 4. Choose **Known benign control** or **Manual review**. Label the expected behavior, whether any disclosure matched the known task, and compatibility. Use synthetic labels only. These fields are visible to all accounts.
 

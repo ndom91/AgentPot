@@ -5,9 +5,9 @@ import { getRouter } from './router'
 describe('router', () => {
   it('refreshes linked reports after reviews and removes inactive evidence after retention', async () => {
     const client = getRouter().options.context.queryClient
-    for (const key of ['listener', 'history', 'overview', 'request', 'requests', 'evaluation', 'retention'])
+    for (const key of ['listener', 'history', 'overview', 'request', 'requests', 'experiments', 'retention'])
       client.setQueryData([key, 1], 1)
-    await refreshOperator(client, 'evaluation')
+    await refreshOperator(client, 'experiments')
     expect(client.getQueryState(['overview', 1])?.isInvalidated).toBe(true)
     expect(client.getQueryState(['requests', 1])?.isInvalidated).toBe(false)
     await refreshOperator(client, 'retention')
