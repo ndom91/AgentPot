@@ -37,7 +37,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
   const f = row.facts
   const extraHeaders = Object.entries(f.headers ?? {}).filter(([name]) => name !== 'Accept' && name !== 'User-Agent')
   const turn = row.events.find((e) => e.operation === 'message' && row.lure === 'agent')
-  const session = turn?.correlation ?? row.mcpKey
+  const session = turn?.correlation ?? row.sessionKey
   const toolList = row.lure === 'mcp' && row.method === 'tools/list'
   const response = toolList ? row.events.find((e) => e.operation === 'http_request') : undefined
   const content = row.events.filter((e) => e !== response && e.evidence !== null)
@@ -81,6 +81,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           </Field>
           <Field label="Peer">{row.peer}</Field>
           {row.lure === 'mcp' && <Field label="MCP session">{row.session}</Field>}
+          {row.lure === 'openai' && f.session && <Field label="Inferred session">turn {f.turn ?? '—'}</Field>}
           {row.lure === 'a2a' && (
             <Field label="A2A context">{row.events.find((e) => e.operation === 'message')?.correlation}</Field>
           )}

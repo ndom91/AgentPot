@@ -4,11 +4,15 @@ import { setFilterIncludes } from '../lib/request-filters'
 import { activeFilters, allRequests, interval, lureFilters, type RequestSearch } from '../lib/requests'
 import { maxRetainedEvents } from '../lib/retention'
 import { evidenceContext, evidenceFilter, runIds } from './analytics-facts'
-import { database, mcpRequests, sessionMessages } from './database'
+import { database, llmRequests, mcpRequests, sessionMessages } from './database'
 import type { Event } from './events.mjs'
 
 type Facts = {
   issuedSession?: boolean
+  turn?: number
+  historyLength?: number
+  threadKey?: string
+  systemKey?: string | null
   started?: boolean
   hasMessage?: boolean
   followUp?: boolean
@@ -74,7 +78,7 @@ export function eventsWithoutSession(from: string, until: string) {
   const counts = database()
     .prepare(`SELECT lure, count(*) AS n, sum(unlinked) AS unlinked FROM (
     SELECT lure, ${requestTime} AS time,
-      count(*) FILTER (WHERE (${sessionMessages}) OR (${mcpRequests}))=0 AS unlinked
+      count(*) FILTER (WHERE (${sessionMessages}) OR (${mcpRequests}) OR (${llmRequests}))=0 AS unlinked
     FROM events ${requestGroup} ${excludeTests}
   ) WHERE time BETWEEN ? AND ? GROUP BY lure`)
     .all(from, until)
@@ -162,18 +166,19 @@ function statusKey(row: RequestRecord) {
 // Resolve an opaque MCP anchor once per scan. The same reported ID on another lure is unrelated.
 function sessionMatch(key?: string) {
   if (!key) return
-  const anchor = /^mcp-(\d+)$/.exec(key)
-  const mcp =
+  const anchor = /^(mcp|llm)-(\d+)$/.exec(key)
+  const lure = anchor?.[1] === 'llm' ? 'openai' : 'mcp'
+  const thread =
     anchor &&
     database()
       .prepare(`SELECT lure_id,json_extract(request_meta,'$.session') AS session
-    FROM events WHERE id=? AND ${mcpRequests}`)
-      .get(Number(anchor[1]))
+    FROM events WHERE id=? AND ${lure === 'mcp' ? mcpRequests : llmRequests}`)
+      .get(Number(anchor[2]))
   return (row: RequestRecord) => {
-    if (row.lure === 'mcp')
+    if (row.lure === 'mcp' || (row.lure === 'openai' && (key === 'none' || lure === 'openai')))
       return key === 'none'
         ? !row.facts.session
-        : !!mcp && row.lureId === mcp.lure_id && row.facts.session === mcp.session
+        : !!thread && row.lure === lure && row.lureId === thread.lure_id && row.facts.session === thread.session
     const id = row.lure === 'agent' && row.events.find((event) => event.operation === 'message')?.correlation
     return key === 'none' ? !id : id === key
   }
@@ -255,13 +260,19 @@ export function* scanRange(cutoff: string, through: number, until?: string) {
 
 function detailReader() {
   const raw = database().prepare('SELECT * FROM events WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id')
-  const anchor = database().prepare(
-    `SELECT min(id) AS id FROM events WHERE ${mcpRequests} AND json_extract(request_meta,'$.session')=? AND lure_id IS ?`,
-  )
+  const anchors = {
+    mcp: database().prepare(
+      `SELECT min(id) AS id FROM events WHERE ${mcpRequests} AND json_extract(request_meta,'$.session')=? AND lure_id IS ?`,
+    ),
+    llm: database().prepare(
+      `SELECT min(id) AS id FROM events WHERE ${llmRequests} AND json_extract(request_meta,'$.session')=? AND lure_id IS ?`,
+    ),
+  }
   return (row: RequestRecord) => {
-    const first = row.lure === 'mcp' && row.facts.session ? anchor.get(row.facts.session, row.lureId)?.id : null
+    const kind = row.lure === 'mcp' ? 'mcp' : row.lure === 'openai' ? 'llm' : null
+    const first = kind && row.facts.session ? anchors[kind].get(row.facts.session, row.lureId)?.id : null
     const events = raw.all(JSON.stringify(row.events.map((e) => e.id))) as (Event & { request_meta: string | null })[]
-    return { ...row, events, mcpKey: first ? `mcp-${first}` : null }
+    return { ...row, events, sessionKey: first ? `${kind}-${first}` : null }
   }
 }
 export type RequestDetail = ReturnType<ReturnType<typeof detailReader>>

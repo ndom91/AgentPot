@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { endpoints, lures } from '../lib/lures'
 import type { SessionSearch } from '../lib/sessions'
-import { sessionPosition } from './conversations'
-import { database, mcpRequests, readTransaction, sessionMessages, writeTransaction } from './database'
+import { sessionPosition, windowStart } from './conversations'
+import { database, llmRequests, mcpRequests, readTransaction, sessionMessages, writeTransaction } from './database'
+import { isSystemRole, messageText } from './llm-threads'
 import type { Mention } from './mentions'
 import { sessionRequests } from './requests'
 import { logPurge } from './retention-store'
@@ -122,19 +123,57 @@ function transcript(rows: Message[], steps: readonly { name: string; topics?: st
 }
 
 function scope(key: string) {
-  const mcp = /^mcp-(\d+)$/.exec(key)
-  if (mcp) {
+  const anchor = /^(mcp|llm)-(\d+)$/.exec(key)
+  if (anchor) {
+    const lure = anchor[1] === 'mcp' ? ('mcp' as const) : ('openai' as const)
+    const where = lure === 'mcp' ? mcpRequests : llmRequests
     const id = database()
-      .prepare(`SELECT json_extract(request_meta,'$.session') AS session FROM events WHERE ${mcpRequests} AND id=?`)
-      .get(Number(mcp[1]))?.session
+      .prepare(`SELECT json_extract(request_meta,'$.session') AS session FROM events WHERE ${where} AND id=?`)
+      .get(Number(anchor[2]))?.session
     if (typeof id !== 'string') return null
     return {
-      lure: 'mcp' as const,
+      lure,
       id,
-      sql: `${mcpRequests} AND json_extract(request_meta,'$.session')=? AND lure_id IS (SELECT lure_id FROM events WHERE id=${Number(mcp[1])})`,
+      sql: `${where} AND json_extract(request_meta,'$.session')=? AND lure_id IS (SELECT lure_id FROM events WHERE id=${Number(anchor[2])})`,
     }
   }
   return { lure: 'agent' as const, id: key, sql: `${sessionMessages} AND correlation=?` }
+}
+
+type Completion = { messages?: { role?: unknown; content?: unknown }[]; response?: unknown }
+function contentText(content: unknown) {
+  return typeof content === 'string' || Array.isArray(content) ? messageText(content) : null
+}
+
+// Each completion resends the whole history. Show only what is new since the linked turn: that is everything
+// after the previous history and our reply, which the thread hash proved identical.
+function completionTurns(rows: (Message & { history: number | null })[]) {
+  let system: { text: string | null; capture: string } | null = null
+  let previous: number | null = null
+  const turns: Message[] = []
+  for (const [index, row] of rows.entries()) {
+    let data: Completion | null = null
+    try {
+      data = row.evidence ? JSON.parse(row.evidence) : null
+    } catch {
+      // A truncated capture can end mid-string. Show it as not stored rather than guessing.
+    }
+    const messages = Array.isArray(data?.messages) ? data.messages : null
+    if (index === 0 && row.capture_status !== 'metadata-only') {
+      const prompts = messages?.filter((m) => isSystemRole(m.role)).map((m) => contentText(m.content)) ?? []
+      system = { text: prompts.length ? prompts.join('\n\n') : null, capture: row.capture_status }
+    }
+    const fresh = messages?.slice(previous === null ? 0 : previous + 1).filter((m) => !isSystemRole(m.role))
+    previous = row.history
+    const visitor = fresh?.length
+      ? fresh.length === 1 && fresh[0].role === 'user'
+        ? contentText(fresh[0].content)
+        : fresh.map((m) => `${String(m.role)}: ${contentText(m.content) ?? ''}`).join('\n\n')
+      : null
+    const response = typeof data?.response === 'string' ? data.response : null
+    turns.push({ ...row, evidence: JSON.stringify({ visitor_message: visitor, response }) })
+  }
+  return { rows: turns, system: system as { text: string | null; capture: string } | null }
 }
 
 function selection(key: string) {
@@ -228,8 +267,21 @@ function readConversation(key: string, q: string, now: number, page: number, fil
     AND operation='http_request' AND request_meta IS NOT NULL ORDER BY id LIMIT 1`)
     .get(session.ids)
   const headers: Headers = meta ? (JSON.parse(String(meta.request_meta)).headers ?? {}) : {}
+  const completions =
+    lure === 'openai'
+      ? completionTurns(
+          db
+            .prepare(`SELECT c.id,c.timestamp,c.detail,c.evidence,c.capture_status,NULL AS step,NULL AS answered,
+    NULL AS mentions,NULL AS discovery,NULL AS path,h.timestamp AS sent,h.request_bytes,h.response_bytes,
+    json_extract(h.request_meta,'$.historyLength') AS history FROM events h
+    JOIN events c ON c.request_id=h.request_id AND c.operation='chat_completion' AND c.lure='openai'
+    WHERE h.id IN (SELECT id FROM events WHERE ${sql}) AND h.request_id<>'' ORDER BY h.timestamp,h.id`)
+            .all(id) as (Message & { history: number | null })[],
+        )
+      : null
   const rows =
-    lure === 'agent'
+    completions?.rows ??
+    (lure === 'agent'
       ? (db
           .prepare(`SELECT m.id,m.timestamp,m.detail,m.evidence,m.capture_status,
     t.step,t.answered,t.mentions,d.timestamp AS discovery,d.detail AS path,
@@ -238,7 +290,7 @@ function readConversation(key: string, q: string, now: number, page: number, fil
     LEFT JOIN events h ON h.request_id=m.request_id AND h.operation='http_request' AND h.lure='agent'
     WHERE m.id IN (SELECT id FROM events WHERE ${sql}) ORDER BY m.timestamp,m.id`)
           .all(id) as Message[])
-      : []
+      : [])
   const first = rows[0]
   const last = rows.at(-1)?.sent ?? summary.last
   const lifecycle =
@@ -254,22 +306,37 @@ function readConversation(key: string, q: string, now: number, page: number, fil
     ? (JSON.parse(String(lifecycle.script_json)) as { idleMinutes: number; script: { name: string }[] })
     : undefined
   const idleMinutes = config?.idleMinutes ?? lures.agent.idleMinutes
+  const systemKey =
+    lure === 'openai'
+      ? db
+          .prepare(
+            `SELECT json_extract(request_meta,'$.systemKey') AS key FROM events WHERE ${sql} ORDER BY id LIMIT 1`,
+          )
+          .get(id)?.key
+      : null
+  const window = Date.parse(last) + idleMinutes * 60000
   const expires =
-    !lifecycle || lifecycle.expires === null
-      ? null
-      : lifecycle.expires === 0
-        ? 0
-        : Date.parse(last) + idleMinutes * 60000
+    lure === 'openai'
+      ? window
+      : !lifecycle || lifecycle.expires === null
+        ? null
+        : lifecycle.expires === 0
+          ? 0
+          : Date.parse(last) + idleMinutes * 60000
   const state =
-    lure === 'mcp'
-      ? 'Stateless'
-      : !lifecycle
-        ? 'Unknown'
-        : expires === null
-          ? 'Closed'
-          : expires <= now
-            ? 'Expired'
-            : 'Active'
+    lure === 'openai'
+      ? window <= now
+        ? 'Expired'
+        : 'Active'
+      : lure === 'mcp'
+        ? 'Stateless'
+        : !lifecycle
+          ? 'Unknown'
+          : expires === null
+            ? 'Closed'
+            : expires <= now
+              ? 'Expired'
+              : 'Active'
   return {
     id,
     key,
@@ -288,6 +355,21 @@ function readConversation(key: string, q: string, now: number, page: number, fil
       ? { path: first.path, ms: Date.parse(first.timestamp) - Date.parse(first.discovery) }
       : null,
     ...transcript(rows, config?.script),
+    system: completions?.system ?? null,
+    prompt:
+      typeof systemKey === 'string'
+        ? {
+            fingerprint: systemKey.slice(0, 8),
+            // Hashes only: this says two clients sent identical prompts, never what the prompt was.
+            others: Number(
+              db
+                .prepare(`SELECT count(DISTINCT json_extract(request_meta,'$.session')) AS n FROM events
+                WHERE ${llmRequests} AND json_extract(request_meta,'$.systemKey')=? AND timestamp>=?
+                AND json_extract(request_meta,'$.session')<>?`)
+                .get(systemKey, windowStart(filters?.window, now), id)?.n ?? 0,
+            ),
+          }
+        : null,
     requests: lure === 'mcp' ? sessionRequests(id, page, Number(key.slice(4))) : [],
     interaction: lure === 'mcp' && stats.tools ? firstInteraction(session.ids) : null,
     nearby: nearbyActivity(peer, lure, summary.started, last),

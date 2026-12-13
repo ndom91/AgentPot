@@ -11,7 +11,7 @@ export type HttpSession = {
   instance: string | null
   label: string | null
   key: string
-  lure: 'agent' | 'mcp'
+  lure: 'agent' | 'mcp' | 'openai'
   state: 'Active' | 'Completed' | 'Expired' | 'Unknown'
   correlation: string
   matchedPeer: string | null
@@ -106,7 +106,7 @@ function sessionList(q: string, now = Date.now()) {
   const peer = q ? 'min(CASE WHEN instr(lower(source), lower(?))=1 THEN source END)' : 'NULL'
   const filter = q ? 'HAVING matchedPeer IS NOT NULL OR (length(?)>=4 AND instr(lower(correlation), lower(?)))' : ''
   return {
-    sql: `SELECT lure,instance,correlation,lure_name||CASE WHEN instance IN (SELECT id FROM lures) THEN '' ELSE ' (deleted)' END AS label,case when lure='mcp' then 'mcp-'||min(id) else correlation end as key,
+    sql: `SELECT lure,instance,correlation,lure_name||CASE WHEN instance IN (SELECT id FROM lures) THEN '' ELSE ' (deleted)' END AS label,case lure when 'mcp' then 'mcp-'||min(id) when 'openai' then 'llm-'||min(id) else correlation end as key,
     ${peer} AS matchedPeer, min(source) AS source, count(DISTINCT source) AS sources,
     min(timestamp) AS firstActivity, max(timestamp) AS lastActivity, min(id) AS firstId,count(*) AS messages, ${lifecycle} AS state
     FROM (${sessionEntries}) LEFT JOIN conversations ON lure='agent' AND correlation=conversation_id
@@ -121,10 +121,10 @@ export function windowStart(window: SessionSearch['window'], now: number) {
 
 function filteredSessions(q: string, now: number, state: SessionSearch['state'], lure?: string) {
   const { sql, args } = sessionList(q, now)
-  // MCP is stateless: this is an activity window, never a server-side timeout.
+  // MCP and completion threads are stateless: this is an activity window, never a server-side timeout.
   const cutoff = new Date(now - lures.agent.idleMinutes * 60000).toISOString()
   const condition = state
-    ? `AND CASE WHEN lure='mcp' THEN lastActivity ${state === 'open' ? '>' : '<='} ? ELSE state=? END`
+    ? `AND CASE WHEN lure IN ('mcp','openai') THEN lastActivity ${state === 'open' ? '>' : '<='} ? ELSE state=? END`
     : ''
   const stateArgs = state ? [cutoff, state === 'open' ? 'Active' : 'Expired'] : []
   const filtered = `SELECT * FROM (${sql}) WHERE firstActivity>=? ${condition}`
@@ -172,7 +172,7 @@ export function querySessions({
     .all(from, ...params(wider)) as {
     id: string
     label: string | null
-    lure: 'agent' | 'mcp'
+    lure: 'agent' | 'mcp' | 'openai'
     n: number
     wider: number
   }[]

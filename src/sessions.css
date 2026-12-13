@@ -526,3 +526,21 @@
     min-height: var(--control-h);
   }
 }
+.sl-preview .sl-inferred {
+  margin-left: 6px;
+  border: 1px solid var(--line-300);
+  padding: 0 5px;
+  color: var(--fg-300);
+  font: 500 10px / 16px var(--font-mono);
+  text-transform: uppercase;
+}
+.sl-system summary {
+  cursor: pointer;
+  color: var(--fg-300);
+  font: var(--sl-mono);
+}
+.sl-system pre {
+  margin-top: 8px;
+  max-height: 320px;
+  overflow: auto;
+}

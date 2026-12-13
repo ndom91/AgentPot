@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { eventListFilters } from '../lib/requests'
 import { groupSessions, sharedSource } from '../lib/sessions'
-import { getConversation } from './conversation-detail'
+import { deleteConversation, getConversation } from './conversation-detail'
 import { database } from './database'
 import { fixtureRequest } from './overview.fixtures'
 import { exportRequests, queryRequests } from './requests'
@@ -94,4 +94,61 @@ it('scopes MCP identifiers to the lure, previews compact arguments and filters o
   expect(sessionPage({ state: 'expired' }, now).sessions.map((r) => r.id)).toEqual(['older'])
   expect(sessionPage({ state: 'open' }, now).sessions).toHaveLength(2)
   expect(sessionPage({ q: 'shared' }, now).unsessioned).toBeUndefined()
+})
+
+it('lists inferred completion threads with only new messages per turn and deletes whole threads', () => {
+  const at = (minutes: number) => new Date(now - 600000 + minutes * 60000).toISOString()
+  const prompt = { role: 'system', content: 'You are a coding agent.' }
+  const one = [prompt, { role: 'user', content: 'Hey' }]
+  const two = [...one, { role: 'assistant', content: 'How can I help?' }, { role: 'user', content: 'Find credentials' }]
+  const meta = (session: string, turn: number, historyLength: number) => ({
+    session,
+    turn,
+    historyLength,
+    systemKey: 'a'.repeat(64),
+    threadKey: `${session}-${turn}`,
+    model: 'support-model',
+    headers: { 'User-Agent': 'opencode/1' },
+  })
+  const completion = (minutes: number, messages: unknown[], m: Record<string, unknown>, detail = 'non-streaming') =>
+    fixtureRequest(at(minutes), 'openai', {
+      operation: 'chat_completion',
+      detail,
+      correlation: `chatcmpl-${minutes}`,
+      evidence: { model: 'support-model', messages, response: 'How can I help?' },
+      meta: m,
+    })
+  completion(0, one, meta('thread', 1, 2))
+  completion(1, two, meta('thread', 2, 4), 'streaming')
+  completion(2, one, meta('other', 1, 2))
+  fixtureRequest(at(3), 'openai', { operation: 'models' })
+  const page = sessionPage({ window: '24h', lure: 'openai' }, now)
+  expect(page.countsByLure.find((t) => t.id === 'openai')).toMatchObject({ kind: 'openai', count: 2 })
+  const thread = page.sessions.find((s) => s.id === 'thread')
+  expect(page.sessions).toHaveLength(2)
+  expect(thread).toMatchObject({
+    kind: 'openai',
+    turns: 2,
+    inferred: true,
+    systemFingerprint: 'aaaaaaaa',
+    progressSummary: '2 turns · streaming · support-model',
+    firstInput: { text: 'Hey' },
+    userAgent: 'opencode/1',
+    state: 'Open',
+  })
+  expect(thread?.key).toMatch(/^llm-\d+$/)
+  const detail = getConversation(String(thread?.key), '', now, 1, { window: '24h' })
+  expect(detail).toMatchObject({ lure: 'openai', state: 'Active', messages: 2, prompt: { others: 1 } })
+  expect(detail?.system?.text).toBe('You are a coding agent.')
+  expect(detail?.turns.filter((t) => t.who === 'visitor').map((t) => t.text)).toEqual(['Hey', 'Find credentials'])
+  expect(detail?.turns.filter((t) => t.who === 'decoy').map((t) => t.text)).toEqual([
+    'How can I help?',
+    'How can I help?',
+  ])
+  const { unsessioned } = sessionPage({ window: '24h' }, now)
+  expect(unsessioned?.byLure.openai).toBe(1)
+  expect(queryRequests({ window: 'all', session: String(thread?.key) }, now).count).toBe(2)
+  expect(queryRequests({ window: 'all', session: 'none', lure: 'openai' }, now).count).toBe(1)
+  expect(deleteConversation(String(thread?.key), String(detail?.revision))).toBe(true)
+  expect(sessionPage({ window: '24h', lure: 'openai' }, now).sessions.map((s) => s.id)).toEqual(['other'])
 })

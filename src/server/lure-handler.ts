@@ -15,6 +15,7 @@ import {
 } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
 import { agentCard, sendMessage } from './a2a.ts'
+import { type Linker, threadKeys } from './llm-threads.ts'
 
 export function discoveryCard(l: Extract<Draft, { kind: 'http' }>, start: string) {
   return {
@@ -176,7 +177,15 @@ function tokens(text: string) {
   return Math.ceil(Buffer.byteLength(text) / 4)
 }
 
-function completion(c: OpenAI, op: string, input: unknown, log: Log, meta: Meta, created: number): Output {
+function completion(
+  c: OpenAI,
+  op: string,
+  input: unknown,
+  log: Log,
+  meta: Meta,
+  created: number,
+  link?: Linker,
+): Output {
   const { model } = c
   meta.model = model
   if (op === 'models' || op === 'model') {
@@ -261,6 +270,14 @@ function completion(c: OpenAI, op: string, input: unknown, log: Log, meta: Meta,
   const usage = { prompt_tokens, completion_tokens, total_tokens: prompt_tokens + completion_tokens }
   const id = `${chat ? 'chatcmpl' : 'cmpl'}-${randomUUID()}`
   meta.followUp = messages.some((m) => m.role === 'assistant')
+  if (chat && link) {
+    const { selfKey, systemKey, parentKey } = threadKeys(data.messages ?? [], reply)
+    Object.assign(meta, link({ parentKey, selfKey, systemKey }), {
+      threadKey: selfKey,
+      systemKey,
+      historyLength: messages.length,
+    })
+  }
   log(op, id, streaming ? 'streaming' : 'non-streaming', { model, messages, response: reply })
   const base = {
     id,
@@ -305,11 +322,12 @@ export function handleProtocol(
   accept = 'application/json, text/event-stream',
   contentType = 'application/json',
   version?: string,
+  link?: Linker,
 ) {
   if (d.kind === 'mcp') return handleMcp(d, input, log, meta, accept, contentType, version)
   if (d.kind === 'openai') {
     const created = 'createdAt' in d && typeof d.createdAt === 'string' ? Date.parse(d.createdAt) : Date.now()
-    return completion(d.config, operation, input, log, meta, Math.floor(created / 1000))
+    return completion(d.config, operation, input, log, meta, Math.floor(created / 1000), link)
   }
   throw new Error('HTTP agent requires a conversation')
 }

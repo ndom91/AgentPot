@@ -313,3 +313,18 @@
     grid-template-columns: 92px 1fr;
   }
 }
+.system-prompt summary {
+  cursor: pointer;
+  color: var(--fg-300);
+}
+.system-prompt pre {
+  margin-top: 8px;
+  max-height: 480px;
+  overflow: auto;
+  background: var(--bg-400);
+  color: var(--fg-100);
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 12px / 1.6 var(--font-mono);
+}

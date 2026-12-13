@@ -179,7 +179,8 @@ it('uses the saved retention window without claiming a particular ID was purged'
 
 it('reports a failing list query with the server log ID and no empty result or server details', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-  fixtureRequest(time, 'openai')
+  // MCP and completion transport rows have JSON expression indexes, so only an HTTP row can hold malformed metadata.
+  fixtureRequest(time, 'agent')
   database().exec("UPDATE events SET request_meta='invalid'")
   const error = await Promise.resolve()
     .then(() => queryRequests(allRequests, now))

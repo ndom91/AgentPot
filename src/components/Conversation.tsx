@@ -42,9 +42,17 @@ function Summary({ data: d }: { data: Conversation }) {
         note={`${date.format(new Date(d.started)).replace(',', '')} · UTC`}
       />
       <Fact label="Active for" value={elapsed(Date.parse(d.last) - Date.parse(d.started))} />
-      <Fact label={agent ? 'Visitor turns' : 'Requests'} value={d.messages} />
+      <Fact label={agent ? 'Visitor turns' : d.lure === 'openai' ? 'Completions' : 'Requests'} value={d.messages} />
       {agent ? (
         <Fact label="Script reached" value={`${reached?.id ?? '0'} of ${d.script.length}`} />
+      ) : d.lure === 'openai' ? (
+        <Fact
+          label="System prompt"
+          value={d.prompt?.fingerprint ?? 'None sent'}
+          note={
+            d.prompt ? `${d.prompt.others} other ${d.prompt.others === 1 ? 'session' : 'sessions'} sent it` : undefined
+          }
+        />
       ) : (
         <Fact label="Tools called" value={d.tools} />
       )}
@@ -106,37 +114,7 @@ function Transcript({ data: d }: { data: Conversation }) {
       <section>
         <Heading note={`times ${short ? `are ${prefix.slice(11)}:xx` : 'in'} UTC`}>Transcript</Heading>
         <ol className="turns">
-          {d.turns.map((turn, i) => (
-            <li key={`${turn.event}-${turn.who}`}>
-              <div>
-                <time dateTime={turn.time} title={turn.time}>
-                  {turn.time.slice(short ? 17 : 11, 23)}
-                </time>
-                <small>{i === 0 ? 'first' : turn.gap === null ? '—' : `+${elapsed(turn.gap)}`}</small>
-              </div>
-              {turn.who === 'visitor' ? (
-                <div>
-                  <div className="turn-head">
-                    <ProvenanceTag />
-                    <small>
-                      event {turn.event} · {bytes(turn.bytes)}
-                    </small>
-                  </div>
-                  <pre dir="auto">
-                    <MarkedText turn={turn} />
-                  </pre>
-                </div>
-              ) : (
-                <div className="decoy-turn">
-                  <div className="turn-head">
-                    <strong>Decoy</strong>
-                    <small>{turn.step ? `${turn.step} · ` : ''}scripted</small>
-                  </div>
-                  <p>{turn.text ?? 'Response not stored'}</p>
-                </div>
-              )}
-            </li>
-          ))}
+          <Turns data={d} short={short} />
           {d.state === 'Expired' && !!d.expires && (
             <li className="turn-end">
               <time dateTime={new Date(d.expires).toISOString()}>{clock(new Date(d.expires).toISOString())}</time>
@@ -154,6 +132,81 @@ function Transcript({ data: d }: { data: Conversation }) {
           )}
         </ol>
       </section>
+    </>
+  )
+}
+
+function Completions({ data: d }: { data: Conversation }) {
+  const prefix = d.started.slice(0, 16)
+  const short = d.turns.every((t) => t.time.startsWith(prefix))
+  return (
+    <>
+      {d.system && (
+        <section>
+          <Heading note={<ProvenanceTag />}>System prompt</Heading>
+          <details className="system-prompt">
+            <summary>
+              {d.system.text === null
+                ? 'Not stored'
+                : `${Array.from(d.system.text).length.toLocaleString('en-GB')} characters`}
+              {d.system.capture !== 'captured' && ` · ${d.system.capture}`}
+            </summary>
+            {d.system.text !== null && <pre dir="auto">{d.system.text}</pre>}
+          </details>
+        </section>
+      )}
+      <section>
+        <Heading note={`new messages per request · times ${short ? `are ${prefix.slice(11)}:xx` : 'in'} UTC`}>
+          Transcript
+        </Heading>
+        <ol className="turns">
+          <Turns data={d} short={short} />
+          {d.state === 'Expired' && !!d.expires && (
+            <li className="turn-end">
+              <time dateTime={new Date(d.expires).toISOString()}>{clock(new Date(d.expires).toISOString())}</time>
+              <p>No follow-up within {d.idleMinutes} min.</p>
+            </li>
+          )}
+        </ol>
+      </section>
+    </>
+  )
+}
+
+function Turns({ data: d, short }: { data: Conversation; short: boolean }) {
+  return (
+    <>
+      {d.turns.map((turn, i) => (
+        <li key={`${turn.event}-${turn.who}`}>
+          <div>
+            <time dateTime={turn.time} title={turn.time}>
+              {turn.time.slice(short ? 17 : 11, 23)}
+            </time>
+            <small>{i === 0 ? 'first' : turn.gap === null ? '—' : `+${elapsed(turn.gap)}`}</small>
+          </div>
+          {turn.who === 'visitor' ? (
+            <div>
+              <div className="turn-head">
+                <ProvenanceTag />
+                <small>
+                  event {turn.event} · {bytes(turn.bytes)}
+                </small>
+              </div>
+              <pre dir="auto">
+                <MarkedText turn={turn} />
+              </pre>
+            </div>
+          ) : (
+            <div className="decoy-turn">
+              <div className="turn-head">
+                <strong>Decoy</strong>
+                <small>{turn.step ? `${turn.step} · ` : ''}scripted</small>
+              </div>
+              <p>{turn.text ?? 'Response not stored'}</p>
+            </div>
+          )}
+        </li>
+      ))}
     </>
   )
 }
@@ -200,7 +253,7 @@ function Details({ data: d, actions }: { data: Conversation; actions: ReactNode 
       <section>
         <Heading>Observed</Heading>
         <dl>
-          <Observed label="Conversation">
+          <Observed label={d.lure === 'openai' ? 'Inferred session' : 'Conversation'}>
             <bdi>{d.id}</bdi>
           </Observed>
           <Observed label="Peer">
@@ -323,7 +376,13 @@ export function ConversationBody({ data, filters, actions }: Props) {
       <Summary data={data} />
       <div className="conversation-body">
         <div className="conversation-main">
-          {data.lure === 'agent' ? <Transcript data={data} /> : <MCPRequests data={data} filters={filters} />}
+          {data.lure === 'agent' ? (
+            <Transcript data={data} />
+          ) : data.lure === 'openai' ? (
+            <Completions data={data} />
+          ) : (
+            <MCPRequests data={data} filters={filters} />
+          )}
         </div>
         <Details data={data} actions={actions} />
       </div>

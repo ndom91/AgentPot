@@ -14,8 +14,11 @@ export function visibleTraffic(table: 'events' | 'e') {
     SELECT 1 FROM events t WHERE t.request_id=nullif(${table}.request_id,'') AND t.correlation GLOB 'test_*')`
 }
 export const mcpRequests = `lure='mcp' AND operation='http_request' AND json_extract(request_meta,'$.session') <> '' AND ${visibleTraffic('events')}`
+// Completion threads are inferred from resent history by llm-threads.ts. The decoy issues every ID.
+export const llmRequests = `lure='openai' AND operation='http_request' AND json_extract(request_meta,'$.session') <> '' AND ${visibleTraffic('events')}`
 export const sessionEntries = `SELECT id,lure,lure_id AS instance,lure_name,correlation,source,timestamp FROM events WHERE ${sessionMessages}
- UNION ALL SELECT id,lure,lure_id,lure_name,json_extract(request_meta,'$.session'),source,timestamp FROM events WHERE ${mcpRequests}`
+ UNION ALL SELECT id,lure,lure_id,lure_name,json_extract(request_meta,'$.session'),source,timestamp FROM events WHERE ${mcpRequests}
+ UNION ALL SELECT id,lure,lure_id,lure_name,json_extract(request_meta,'$.session'),source,timestamp FROM events WHERE ${llmRequests}`
 let db: DatabaseSync | undefined
 
 export function database() {
@@ -81,7 +84,13 @@ export function database() {
       UPDATE retention SET evidenceBytes=evidenceBytes-length(CAST(OLD.mentions AS BLOB));
     END;
     CREATE INDEX IF NOT EXISTS mcp_sessions ON events(json_extract(request_meta,'$.session'))
-      WHERE lure='mcp' AND operation='http_request';`)
+      WHERE lure='mcp' AND operation='http_request';
+    CREATE INDEX IF NOT EXISTS llm_sessions ON events(json_extract(request_meta,'$.session'))
+      WHERE lure='openai' AND operation='http_request';
+    CREATE INDEX IF NOT EXISTS llm_threads ON events(json_extract(request_meta,'$.threadKey'))
+      WHERE lure='openai' AND operation='http_request';
+    CREATE INDEX IF NOT EXISTS llm_prompts ON events(json_extract(request_meta,'$.systemKey'))
+      WHERE lure='openai' AND operation='http_request';`)
     store.exec(`CREATE TABLE IF NOT EXISTS listener_gaps(start INTEGER PRIMARY KEY, end INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS events_peer_time ON events(source,timestamp)`)
     migrateRetention(store)

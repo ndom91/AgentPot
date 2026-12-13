@@ -10,11 +10,13 @@ import { MarkedText } from '../Conversation'
 import { ProvenanceTag } from '../Evidence'
 import { ListError } from '../ListError'
 import { bytes } from '../RequestTable'
+import { Hint } from '../Tooltip'
 import { useClipboard } from '../useClipboard'
-import { idle, type ListProps, Lure } from './Rows'
+import { activity, idle, inferredHint, type ListProps, Lure } from './Rows'
 
 type Http = Extract<SessionRow, { kind: 'http' }>
 type Mcp = Extract<SessionRow, { kind: 'mcp' }>
+type Llm = Extract<SessionRow, { kind: 'openai' }>
 
 function CopyId({ id }: { id: string }) {
   const { copy, message } = useClipboard()
@@ -48,36 +50,7 @@ function Transcript({ row, detail }: { row: Http; detail: Conversation }) {
       )}
       <section>
         <h3>Transcript</h3>
-        {detail.turns.slice(0, 8).map((t, index) => {
-          const gap = index === 0 ? 'first' : t.gap === null ? '—' : `+${elapsed(t.gap)}`
-          return (
-            <div key={`${t.event}:${t.who}`} className="sl-turn">
-              {t.who === 'visitor' ? (
-                <>
-                  <div>
-                    <ProvenanceTag /> {gap} · {bytes(t.bytes)}
-                  </div>
-                  <pre className="visitor-text">
-                    <MarkedText turn={t} />
-                  </pre>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <strong>Decoy</strong> {t.step && `${t.step} · `}
-                    {gap}
-                  </div>
-                  <p>{t.text ?? 'Content not stored'}</p>
-                </>
-              )}
-            </div>
-          )
-        })}
-        {detail.turns.length > 8 && (
-          <Link to="/sessions/$id" params={{ id: row.key }} search={true} className="sl-more">
-            Show all {detail.turns.length} turns
-          </Link>
-        )}
+        <TurnList row={row} detail={detail} />
         {row.state === 'Expired' && row.expiresAt && (
           <p className="sl-end">
             {clock(new Date(row.expiresAt).toISOString())} · expired after {row.idleMinutes} min
@@ -100,6 +73,79 @@ function Transcript({ row, detail }: { row: Http; detail: Conversation }) {
               </span>
             ))}
           </div>
+        </section>
+      )}
+    </>
+  )
+}
+
+function TurnList({ row, detail }: { row: SessionRow; detail: Conversation }) {
+  const unit = row.kind === 'openai' ? 'messages' : 'turns'
+  return (
+    <>
+      {detail.turns.slice(0, 8).map((t, index) => {
+        const gap = index === 0 ? 'first' : t.gap === null ? '—' : `+${elapsed(t.gap)}`
+        return (
+          <div key={`${t.event}:${t.who}`} className="sl-turn">
+            {t.who === 'visitor' ? (
+              <>
+                <div>
+                  <ProvenanceTag /> {gap} · {bytes(t.bytes)}
+                </div>
+                <pre className="visitor-text">
+                  <MarkedText turn={t} />
+                </pre>
+              </>
+            ) : (
+              <>
+                <div>
+                  <strong>Decoy</strong> {t.step && `${t.step} · `}
+                  {gap}
+                </div>
+                <p>{t.text ?? 'Content not stored'}</p>
+              </>
+            )}
+          </div>
+        )
+      })}
+      {detail.turns.length > 8 && (
+        <Link to="/sessions/$id" params={{ id: row.key }} search={true} className="sl-more">
+          Show all {detail.turns.length} {unit}
+        </Link>
+      )}
+    </>
+  )
+}
+
+function Completions({ row, detail }: { row: Llm; detail: Conversation }) {
+  return (
+    <>
+      <section>
+        <h3>
+          Transcript <small>{row.progressSummary}</small>
+        </h3>
+        <p className="sl-end">Only the new messages from each request are shown.</p>
+        <TurnList row={row} detail={detail} />
+        {row.state === 'Expired' && (
+          <p className="sl-end">
+            {clock(new Date(row.expiresAt).toISOString())} · no follow-up within {row.idleMinutes} min
+          </p>
+        )}
+      </section>
+      {detail.system && (
+        <section>
+          <h3>
+            System prompt <small>as sent, not verified</small>
+          </h3>
+          <details className="sl-system">
+            <summary>
+              {detail.system.text === null
+                ? 'Not stored'
+                : `${Array.from(detail.system.text).length.toLocaleString('en-GB')} characters`}
+              {detail.system.capture !== 'captured' && ` · ${detail.system.capture}`}
+            </summary>
+            {detail.system.text !== null && <pre className="visitor-text">{detail.system.text}</pre>}
+          </details>
         </section>
       )}
     </>
@@ -159,16 +205,27 @@ function Facts({ row, detail: d }: { row: SessionRow; detail: Conversation }) {
           ['Full ID', row.id],
           ['Found via', d.found?.path ? `GET ${d.found.path}` : 'Not recorded'],
         ]
-      : [
-          ['Session header', `${row.id} · ${row.clientSent ? 'client-sent' : 'recorded'}`],
-          ['clientInfo', row.client ?? 'Not recorded'],
-        ]
+      : row.kind === 'mcp'
+        ? [
+            ['Session header', `${row.id} · ${row.clientSent ? 'client-sent' : 'recorded'}`],
+            ['clientInfo', row.client ?? 'Not recorded'],
+          ]
+        : [
+            ['Inferred ID', row.id],
+            ['Model', row.model ?? 'Not recorded'],
+            [
+              'System prompt',
+              row.systemFingerprint
+                ? `${row.systemFingerprint}${d.prompt?.others ? ` · same as ${d.prompt.others} other ${d.prompt.others === 1 ? 'session' : 'sessions'}` : ''}`
+                : 'None sent',
+            ],
+          ]
   facts.push(
     ['Peer', `${d.peer}${d.peers > 1 ? ` +${d.peers - 1}` : ''}`],
     ['User-Agent', d.headers['User-Agent'] ?? 'Not stored'],
     ['Active', `${d.started.slice(11, 23)} – ${d.last.slice(11, 23)}`],
   )
-  if (row.kind === 'http') facts.push(['Bytes', `${bytes(d.received)} in · ${bytes(d.sent)} out`])
+  if (row.kind !== 'mcp') facts.push(['Bytes', `${bytes(d.received)} in · ${bytes(d.sent)} out`])
   return (
     <dl className="sl-facts">
       {facts.map(([name, value]) => (
@@ -194,7 +251,7 @@ export function SessionPreview({ data, index, select, search }: ListProps) {
   useEffect(() => {
     for (const key of [previous, next]) if (key) void client.prefetchQuery(history(key, { q, state, lure, window }))
   }, [previous, next, client, q, state, lure, window])
-  const n = row.kind === 'http' ? row.messages : row.calls
+  const n = activity(row)
   return (
     <aside className="sl-preview" aria-label="Session preview">
       <header>
@@ -211,10 +268,16 @@ export function SessionPreview({ data, index, select, search }: ListProps) {
           </button>
         </div>
         <div>
-          <Lure row={row} /> ·{' '}
+          <Lure row={row} />
+          {row.kind === 'openai' && (
+            <Hint className="sl-inferred" label={inferredHint}>
+              Inferred
+            </Hint>
+          )}{' '}
+          ·{' '}
           <span>
             {row.state} {idle(row, data.now)}
-            {row.kind === 'mcp'
+            {row.kind !== 'http'
               ? ` · ${row.idleMinutes} min activity window`
               : row.state === 'Open' &&
                 row.expiresAt &&
@@ -227,7 +290,13 @@ export function SessionPreview({ data, index, select, search }: ListProps) {
           <ListError compact things="session" error={query.error} retry={() => void query.refetch()} />
         ) : detail ? (
           <>
-            {row.kind === 'http' ? <Transcript row={row} detail={detail} /> : <Calls row={row} detail={detail} />}
+            {row.kind === 'http' ? (
+              <Transcript row={row} detail={detail} />
+            ) : row.kind === 'mcp' ? (
+              <Calls row={row} detail={detail} />
+            ) : (
+              <Completions row={row} detail={detail} />
+            )}
             <Facts row={row} detail={detail} />
           </>
         ) : (

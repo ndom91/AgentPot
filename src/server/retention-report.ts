@@ -14,7 +14,7 @@ function affectedSessions(db: DatabaseSync, ids: string) {
     members AS (SELECT s.lure,s.instance,s.correlation,s.id AS anchor,e.id
       FROM (${sessionEntries}) s JOIN events a ON a.id=s.id
       JOIN events e ON e.id=a.id OR (e.request_id=nullif(a.request_id,'') AND e.lure=s.lure))
-    SELECT CASE WHEN lure='mcp' THEN 'mcp-'||min(anchor) ELSE correlation END AS key,
+    SELECT CASE lure WHEN 'mcp' THEN 'mcp-'||min(anchor) WHEN 'openai' THEN 'llm-'||min(anchor) ELSE correlation END AS key,
       correlation AS id,count(DISTINCT id) AS total,count(DISTINCT id) FILTER(WHERE id NOT IN affected) AS kept
       FROM members GROUP BY lure,instance,correlation HAVING kept<total ORDER BY min(anchor)`)
     .all(ids) as {

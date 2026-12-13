@@ -23,13 +23,13 @@ const starts = {
       the client initializes a session or sends a <code>Mcp-Session-Id</code>
     </>
   ),
-  openai: 'never: completions are recorded as events only',
+  openai: 'the visitor sends a chat completion; follow-ups that resend our reply join it',
   a2a: 'never: A2A messages are recorded as events only',
 }
 const descriptions = {
   http: 'requests without a first message',
   mcp: 'requests without a session header',
-  openai: 'completions and model lists',
+  openai: 'model lists and failed or legacy completions',
   a2a: 'Agent Cards and direct messages',
   unrouted: 'probes for paths no lure serves',
 }

@@ -9,7 +9,9 @@ import { ListError, ListRouteError } from '../components/ListError'
 import { Removed } from '../components/NotFound'
 import { PageSkeleton } from '../components/PageSkeleton'
 import { RequestPane } from '../components/RequestPane'
+import { inferredHint } from '../components/sessions/Rows'
 import { TextLink } from '../components/TextLink'
+import { Hint } from '../components/Tooltip'
 import { stepSession } from '../lib/navigation-motion'
 import { refreshOperator } from '../lib/operator-cache'
 import { history, sessionKey as key, historySearch as search } from '../lib/session-history'
@@ -133,6 +135,11 @@ function Head({ data }: { data: Conversation }) {
           {message || 'Copy ID'}
         </button>
         <span className="session-state">{state}</span>
+        {data.lure === 'openai' && (
+          <Hint className="session-state" label={inferredHint}>
+            Inferred
+          </Hint>
+        )}
       </div>
       <div>
         {position && (

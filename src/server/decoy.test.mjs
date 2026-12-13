@@ -325,6 +325,48 @@ describe('decoy protocols', () => {
     expect(stats.events).toBe(queryEvents({ lure: 'mcp' }).matching)
   })
 
+  it('links a streaming follow-up that resends our reply into the same inferred session', async () => {
+    const client = new OpenAI({ baseURL: `${url}/v1`, apiKey: 'not-stored' })
+    const meta = (id) => {
+      const db = new DatabaseSync(process.env.AGENTPOT_DB)
+      try {
+        return JSON.parse(
+          db.prepare("SELECT request_meta FROM events WHERE request_id=? AND operation='http_request'").get(id)
+            .request_meta,
+        )
+      } finally {
+        db.close()
+      }
+    }
+    const waitFor = async (id) => {
+      for (let i = 0; i < 50 && !listEvents().some((e) => e.request_id === id && e.operation === 'http_request'); i++)
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      return meta(id)
+    }
+    const messages = [
+      { role: 'system', content: 'Linked session test prompt' },
+      { role: 'user', content: 'first turn' },
+    ]
+    const first = await client.chat.completions.create({ model: 'support-model', messages }).withResponse()
+    const reply = first.data.choices[0].message.content
+    const stream = await client.chat.completions
+      .create({
+        model: 'support-model',
+        stream: true,
+        messages: [...messages, { role: 'assistant', content: reply }, { role: 'user', content: 'second turn' }],
+      })
+      .withResponse()
+    for await (const _ of stream.data);
+    const other = await client.chat.completions.create({ model: 'support-model', messages }).withResponse()
+    const [a, b, c] = await Promise.all(
+      [first, stream, other].map(({ response }) => waitFor(response.headers.get('x-request-id'))),
+    )
+    expect(a).toMatchObject({ turn: 1, historyLength: 2 })
+    expect(b).toMatchObject({ session: a.session, turn: 2, historyLength: 4, systemKey: a.systemKey })
+    expect(c.session).not.toBe(a.session)
+    expect(JSON.stringify([a, b, c])).not.toContain('Linked session test prompt')
+  })
+
   it('redacts sensitive keys in nested structured content without scanning free text', async () => {
     const response = await fetch(`${url}/v1/chat/completions?api_key=query-secret`, {
       method: 'POST',

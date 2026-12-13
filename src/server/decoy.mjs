@@ -11,6 +11,7 @@ import { database } from './database.ts'
 import { startMaintenance } from './decoy-maintenance.mjs'
 import { clientAddress, privateBind, proxiedDecoy, proxyPolicy } from './deployment.ts'
 import { heartbeat, listenerStopped, recordEvent } from './events.mjs'
+import { threadLinker } from './llm-threads.ts'
 import { apiError, chunks, discoveryCard, handleProtocol, unknownModel } from './lure-handler.ts'
 import { readLures } from './lure-store.ts'
 
@@ -320,6 +321,7 @@ export function createDecoyServer(policy = null) {
         req.headers.accept ?? '',
         req.headers['content-type'] ?? '',
         req.headers['mcp-protocol-version'],
+        l.kind === 'openai' ? threadLinker(l.id) : undefined,
       )
       if (l.kind === 'mcp' && input?.method === 'tools/list') {
         capture.discovery = capture.meta.tools ? 'tools listed' : 'tools rejected'

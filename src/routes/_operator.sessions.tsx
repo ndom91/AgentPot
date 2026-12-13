@@ -356,17 +356,8 @@ function SessionList({ search }: { search: SessionSearch }) {
         <div className="sl-list">
           <nav className="sl-tabs" aria-label="Filter by lure">
             {[{ id: '', name: 'All', count: all, kind: '' }, ...countsByLure].map((tab) =>
-              tab.kind === 'openai' || tab.kind === 'a2a' ? (
-                <button
-                  key={tab.id}
-                  type="button"
-                  disabled
-                  title={
-                    tab.kind === 'openai'
-                      ? 'Completions are recorded as events only'
-                      : 'A2A contexts are recorded in Events'
-                  }
-                >
+              tab.kind === 'a2a' ? (
+                <button key={tab.id} type="button" disabled title="A2A contexts are recorded in Events">
                   {tab.name} <span>—</span>
                 </button>
               ) : (

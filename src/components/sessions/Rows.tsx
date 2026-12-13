@@ -27,6 +27,15 @@ export function Lure({ row }: { row: SessionRow }) {
   )
 }
 
+// Each kind counts its own unit of activity: HTTP messages, MCP calls or completion turns.
+export function activity(row: SessionRow) {
+  if (row.kind === 'http') return row.messages
+  if (row.kind === 'mcp') return row.calls
+  return row.turns
+}
+
+export const inferredHint = 'Linked by matching resent message history. The visitor sent no session ID.'
+
 export function idle(row: SessionRow, now: number) {
   if (row.state === 'Open') return `idle ${Math.max(0, Math.floor((now - row.idleSince) / 60000))} min`
   return ''
@@ -54,6 +63,7 @@ function Progress({ row }: { row: SessionRow }) {
           <i key={step.id} data-progress={step.status} />
         ))}
         {row.kind === 'mcp' && row.calls > 6 && `+${row.calls - 6}`}
+        {row.kind === 'openai' && row.turns > 6 && `+${row.turns - 6}`}
       </span>
       <span title={row.progressSummary}>{row.progressSummary}</span>
     </span>
@@ -91,7 +101,7 @@ function Cells({ row, now }: { row: SessionRow; now: number }) {
           {clock(row.startedAt)}
         </time>
         <small>
-          {elapsed(row.activeMs)} · {row.kind === 'http' ? count(row.messages, 'msg') : count(row.calls, 'call')}
+          {elapsed(row.activeMs)} · {count(activity(row), { http: 'msg', mcp: 'call', openai: 'turn' }[row.kind])}
         </small>
       </span>
       <span
@@ -100,7 +110,14 @@ function Cells({ row, now }: { row: SessionRow; now: number }) {
         title={row.state === 'Expired' ? `Expired after ${row.idleMinutes} min idle` : undefined}
       >
         {row.state}
-        <small>{idle(row, now)}</small>
+        <small>
+          {idle(row, now)}
+          {row.kind === 'openai' && (
+            <span className="sl-inferred" title={inferredHint}>
+              {row.state === 'Open' ? ' · ' : ''}inferred
+            </span>
+          )}
+        </small>
       </span>
     </>
   )
