@@ -1,5 +1,6 @@
 import { type AnalyticsQuery, type Protocol, previousRange, type Scope, sizes } from '../lib/analytics'
 import { heartbeatInterval, lateMultiplier } from '../lib/listener'
+import { protocolFor } from '../lib/protocols'
 import { annotations, labels, legacyFacts, runIds, success } from './analytics-facts'
 import { database } from './database'
 import { funnels, type Hit, journeys, type Linked } from './journeys'
@@ -15,7 +16,7 @@ export function retained(q: Scope) {
   for (const row of scan({ window: 'all' }, Date.now(), Number.MAX_SAFE_INTEGER)) {
     const time = Date.parse(row.timestamp)
     retainedFrom = time
-    const protocol = (row.lure === 'agent' ? 'http' : row.lure) as Protocol
+    const protocol = protocolFor(row.lure)
     const instance = row.lureId ?? row.lure
     if ((q.protocol && protocol !== q.protocol) || (q.lure && q.lure !== instance) || time >= to) continue
     legacy(row)
@@ -258,6 +259,7 @@ export function queryAnalytics(q: AnalyticsQuery, now = Date.now()) {
     hourlySpike: q.bucket === 'day' ? hourlySpike(current, from, span) : null,
     registry,
     lures,
+    hasLinkedMcp: linked.hasLinkedMcp,
     funnels: funnels(current, linked, new Set(selected.map((l) => l.kind))),
     breakdowns: breakdowns(current, linked.sessions, stats),
   }

@@ -77,7 +77,7 @@ export function journeys(rows: Hit[], prior: Hit[] = []) {
       runs: [...new Set(group.flatMap((r) => r.runs))],
     })
   }
-  return { sessions, unlinked }
+  return { sessions, unlinked, hasLinkedMcp: sessions.some((s) => s.protocol === 'mcp') }
 }
 export type Linked = ReturnType<typeof journeys>['sessions']
 export function dropOff(sessions: Linked, { reached, notReached }: Pick<Drill, 'reached' | 'notReached'>) {
@@ -87,7 +87,11 @@ export function dropOff(sessions: Linked, { reached, notReached }: Pick<Drill, '
       (!notReached || !s.steps.includes(notReached)),
   )
 }
-export function funnels(rows: Hit[], { sessions, unlinked }: ReturnType<typeof journeys>, configured: Set<string>) {
+export function funnels(
+  rows: Hit[],
+  { sessions, unlinked, hasLinkedMcp }: ReturnType<typeof journeys>,
+  configured: Set<string>,
+) {
   function independent(name: string, count: number, note = '') {
     return { name, count, note, id: '', direct: 0, converted: null as number | null, lost: 0, next: '' }
   }
@@ -142,7 +146,7 @@ export function funnels(rows: Hit[], { sessions, unlinked }: ReturnType<typeof j
       : null,
     mcp: !configured.has('mcp')
       ? null
-      : sessions.some((s) => s.protocol === 'mcp')
+      : hasLinkedMcp
         ? [...mcp, independent('Unlinked requests', unlinked.length, counts.join(' · '))]
         : counts.map((n, i) => independent(mcp[i].name, n)),
     openai: configured.has('openai')

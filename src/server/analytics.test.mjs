@@ -67,13 +67,17 @@ it('never joins by IP or by an unreturned server-issued MCP session; drill-down 
   hit('mcp', null, { rpcMethod: 'initialize', issuedSession: true, session: 'unused' })
   hit('mcp', null, { rpcMethod: 'tools/list' })
   hit('mcp', null, { rpcMethod: 'tools/call', rpcResult: true })
-  expect(queryAnalytics(q, now).funnels.mcp.map((s) => s.count)).toEqual([1, 1, 1])
-  expect(queryAnalytics(q, now).metrics.current.depth).toBeNull()
+  const unlinked = queryAnalytics(q, now)
+  expect(unlinked.hasLinkedMcp).toBe(false)
+  expect(unlinked.funnels.mcp.map((s) => s.count)).toEqual([1, 1, 1])
+  expect(unlinked.metrics.current.depth).toBeNull()
   hit('mcp', null, { session: 'listed', rpcMethod: 'tools/list' })
   hit('mcp', null, { session: 'direct', rpcMethod: 'tools/call', rpcResult: true })
   const { current } = retained(q)
   const sessions = journeys(current).sessions
-  const mcp = queryAnalytics(q, now).funnels.mcp
+  const linked = queryAnalytics(q, now)
+  expect(linked.hasLinkedMcp).toBe(true)
+  const mcp = linked.funnels.mcp
   expect(mcp[2]).toMatchObject({ direct: 1, converted: 0 })
   expect(mcp[1].lost).toBe(1)
   expect(dropOff(sessions, { reached: 'list', notReached: 'invoke' }).map((s) => s.id)).toEqual(['listed'])

@@ -88,7 +88,7 @@ export type OpenAI = z.infer<typeof openai>
 export const kinds = { http: 'HTTP agent', openai: 'OpenAI-compatible', mcp: 'MCP server', a2a: 'A2A agent' }
 export const protocol = '2025-06-18'
 export const protocols = ['2025-11-25', protocol, '2025-03-26']
-export const family = (kind: Kind) => (kind === 'http' ? 'agent' : kind)
+export { family } from './protocols.ts'
 export const personaSchema = z.object({
   id: z.string(),
   name,

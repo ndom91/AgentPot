@@ -106,7 +106,7 @@ export function Journeys({ data, phone }: Props) {
             return null
           const [name, unit, note] = panels[p],
             steps = data.funnels[p],
-            unlinkedMcp = p === 'mcp' && steps?.length === 3,
+            unlinkedMcp = p === 'mcp' && steps && !data.hasLinkedMcp,
             max = Math.max(1, ...(steps ?? []).map((s) => s.count))
           return (
             <article key={p}>

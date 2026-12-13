@@ -1,14 +1,15 @@
 import { z } from 'zod'
 import type { queryAnalytics } from '../server/analytics'
 
-export const protocols = { http: 'HTTP', mcp: 'MCP', openai: 'OpenAI', a2a: 'A2A', unmatched: 'Unrouted' }
-export type Protocol = keyof typeof protocols
+import { family, protocols } from './protocols'
+
+export { type Protocol, protocols } from './protocols'
 export const day = 86400000
 export const sizes = { '10m': 600000, hour: 3600000, day }
 export const scope = z.object({
   from: z.iso.datetime(),
   to: z.iso.datetime(),
-  protocol: z.enum(['http', 'mcp', 'openai', 'a2a', 'unmatched']).optional(),
+  protocol: z.enum(Object.keys(protocols) as (keyof typeof protocols)[]).optional(),
   lure: z.string().max(80).optional(),
   experiments: z.enum(['exclude', 'include']).optional(),
 })
@@ -69,7 +70,7 @@ export function evidence(q: Scope) {
   return {
     from: q.from,
     until: iso(Date.parse(q.to) - 1),
-    lure: q.protocol === 'http' ? ('agent' as const) : q.protocol,
+    lure: q.protocol && family(q.protocol),
     lureId: q.lure,
     experiments: q.experiments ?? ('exclude' as const),
     window: 'all' as const,
