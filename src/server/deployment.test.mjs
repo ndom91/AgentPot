@@ -54,10 +54,10 @@ function send(host, path, ip, body) {
 }
 
 it('requires a single trusted remote proxy for a private listener', () => {
-  const bind = { AGENTPOT_BIND_IP: '10.0.22.64', AGENTPOT_PROXY_IP: '10.0.22.1' }
+  const bind = { AGENTPOT_BIND_IP: '10.0.0.20', AGENTPOT_PROXY_IP: '10.0.0.10' }
   expect(privateBind({})).toBeNull()
-  expect(privateBind(bind)).toBe('10.0.22.64')
-  for (const ip of ['', '0.0.0.0', '::', '172.32.0.1', '192.168.10.0/24', '10.0.22.300']) {
+  expect(privateBind(bind)).toBe('10.0.0.20')
+  for (const ip of ['', '0.0.0.0', '::', '172.32.0.1', '10.0.0.0/24', '10.0.0.300']) {
     expect(() => privateBind({ ...bind, AGENTPOT_BIND_IP: ip })).toThrow()
     expect(() => privateBind({ ...bind, AGENTPOT_PROXY_IP: ip })).toThrow()
   }

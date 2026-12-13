@@ -4,8 +4,8 @@ Run the production build as an unprivileged user on a dedicated Linux host. Only
 
 | Public hostname                                  | Same-host upstream      | [Remote proxy](#remote-proxy) example | Cookies  |
 | ------------------------------------------------ | ----------------------- | ------------------------------------- | -------- |
-| `agentpot.example.com` (console)                 | `http://127.0.0.1:3000` | `http://10.0.22.64:3001`              | Preserve |
-| `llm.example.com` and `mcp.example.com` (decoys) | `http://[::1]:8081`     | `http://10.0.22.64:8081`              | Strip    |
+| `agentpot.example.com` (console)                 | `http://127.0.0.1:3000` | `http://10.0.0.20:3001`               | Preserve |
+| `llm.example.com` and `mcp.example.com` (decoys) | `http://[::1]:8081`     | `http://10.0.0.20:8081`               | Strip    |
 
 **Port 3000 already in use?** Set `PORT=3001` in `.env`, replace `3000` with `3001` in the loopback URLs and console upstream below, then restart. Keep the public `BETTER_AUTH_URL` unchanged if HTTPS still uses port 443.
 
@@ -99,23 +99,23 @@ location / {
 
 ### Remote proxy
 
-For example, AgentPot runs in a Proxmox LXC at `10.0.22.64` and Traefik runs on the host. Create the operator first. Keep the HTTPS URL and decoy names from step 2. Add or replace these settings in `.env`:
+This example uses `10.0.0.0/24`, with AgentPot at `10.0.0.20` and a reverse proxy at `10.0.0.10`. Replace both addresses with your own. Keep the HTTPS URL and decoy names from step 2 and add these settings to `.env`:
 
 ```dotenv
 PORT=3001
-AGENTPOT_BIND_IP=10.0.22.64
-AGENTPOT_PROXY_IP=10.0.22.1
+AGENTPOT_BIND_IP=10.0.0.20
+AGENTPOT_PROXY_IP=10.0.0.10
 ```
 
-**Replace `10.0.22.1` with Traefik's source IP as seen by the LXC.** For host networking, check `ip route get 10.0.22.64` on Proxmox and look for `src`. A containerized proxy may use a different address due to routing or NAT. Both addresses must be distinct private IPv4 addresses. Without an HTTPS `BETTER_AUTH_URL`, the console stays on loopback.
+Use the proxy's source IP as seen by AgentPot. On the proxy host, run `ip route get 10.0.0.20` and look for `src`. A containerized proxy may use a different address due to routing or NAT. Both addresses must be distinct private IPv4 addresses. Without an HTTPS `BETTER_AUTH_URL`, the console stays on loopback.
 
-Use `http://10.0.22.64:3001` for the console service and `http://10.0.22.64:8081` for the decoy service. Keep the routers separate: the decoy middleware strips cookies. Use a trusted private network for these HTTP connections. Restrict both ports to the proxy at the Proxmox firewall; systemd IP filtering may be unavailable in an LXC.
+Use `http://10.0.0.20:3001` for the console service and `http://10.0.0.20:8081` for the decoy service. Keep the routers separate: the decoy middleware strips cookies. Use a trusted private network for these HTTP connections. Restrict both ports to the proxy at the firewall; systemd IP filtering may be unavailable in an LXC.
 
-In the unit below, keep `IPAddressDeny=any` and `IPAddressAllow=localhost`. Add a second allow rule for the **proxy**, not the LXC:
+In the unit below, keep `IPAddressDeny=any` and `IPAddressAllow=localhost`. Allow only the **proxy's** address, not the entire subnet:
 
 ```ini
 [Service]
-IPAddressAllow=10.0.22.1/32
+IPAddressAllow=10.0.0.10/32
 ```
 
 Apply this change when [installing the unit](#5-run-at-boot-with-systemd). If it's already installed, run `sudo systemctl daemon-reload` and `sudo systemctl restart agentpot`.
