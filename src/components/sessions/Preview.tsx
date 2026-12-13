@@ -66,7 +66,7 @@ function Transcript({ row, detail }: { row: Http; detail: Conversation }) {
           <div className="sl-mentions">
             {detail.mentions.map((m) => (
               <span key={`${m.kind}:${m.value}`}>
-                {m.kind}{' '}
+                <span>{m.kind}</span>
                 <bdi>
                   {m.value} ×{m.count}
                 </bdi>

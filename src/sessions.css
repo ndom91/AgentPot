@@ -348,10 +348,18 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.sl-mentions span {
+.sl-mentions > span {
+  display: inline-flex;
   border: 1px solid var(--line-200);
-  padding: 2px 8px;
   color: var(--fg-400);
+}
+.sl-mentions > span > * {
+  padding: 2px 8px;
+}
+/* A theme-neutral tint keeps the key distinct on both the dark and light panel. */
+.sl-mentions > span > span {
+  border-right: 1px solid var(--line-200);
+  background: color-mix(in srgb, var(--fg-100) 6%, transparent);
 }
 .sl-mentions bdi,
 .sl-facts dd {
