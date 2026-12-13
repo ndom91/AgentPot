@@ -360,6 +360,12 @@
 .ov-bottom section:first-child {
   border-right: 1px solid var(--line-200);
 }
+.ov-bottom .empty-state:is([data-kind="waiting"], [data-kind="none-yet"]) {
+  margin-inline: auto;
+  padding-top: 50px;
+  align-items: center;
+  text-align: center;
+}
 .ov-section-head {
   min-height: 20px;
   font-size: 12px;
@@ -516,7 +522,8 @@
   }
 }
 .ov-quiet {
-  width: 100%;
+  width: min(100%, 620px);
+  text-align: left;
   border-top: 1px solid var(--line-100);
 }
 .ov-quiet li {

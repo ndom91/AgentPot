@@ -42,6 +42,7 @@ export function LiveTail({ data, now }: { data: OverviewData; now: number }) {
   const { tail, decoy, newEvents } = data
   const [pause, setPause] = useState<Pause>()
   const [initial] = useState(data.through)
+  const rows = pause?.rows ?? tail
   const pending = newEvents - (pause?.count ?? 0)
   return (
     <>
@@ -83,16 +84,18 @@ export function LiveTail({ data, now }: { data: OverviewData; now: number }) {
           </p>
         </>
       )}
-      <div className="ov-tail-head">
-        <span>UTC</span>
-        <span>Lure</span>
-        <span>Request</span>
-        <span>Status</span>
-      </div>
+      {!!rows.length && (
+        <div className="ov-tail-head">
+          <span>UTC</span>
+          <span>Lure</span>
+          <span>Request</span>
+          <span>Status</span>
+        </div>
+      )}
       <div className="ov-tail">
         <Announce count={newEvents} />
         <div aria-live="off">
-          {(pause?.rows ?? tail).map((r) => (
+          {rows.map((r) => (
             <Link key={r.id} to="/events" search={{ event: r.id }} preload={false} data-new={r.id > initial}>
               <time dateTime={r.timestamp}>{r.timestamp.slice(11, 23)}</time>
               <span title={r.lureId ?? undefined}>
