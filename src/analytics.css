@@ -293,6 +293,13 @@
   border-bottom: var(--edge);
   font-size: 12px;
 }
+@media (min-width: 768px) {
+  .an-scroll :is(td, th):first-child {
+    width: 46px;
+    padding-left: 6px;
+    text-align: left;
+  }
+}
 .an-scroll :is(td, th):nth-child(2) {
   position: sticky;
   left: 0;
