@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { template } from '../lib/lure-config'
 import { hourFilter } from '../lib/overview'
+import { eventListFilters } from '../lib/requests'
 import { database } from './database'
 import { testDraft } from './lure-handler'
 import { queryOverview } from './overview'
@@ -38,6 +39,33 @@ it('groups retained activity by UTC day and preserves the start of an ongoing se
   })
   expect(queryOverview('24h', now).stats).toMatchObject({ events: 4, inputs: 2, startedToday: 1 })
   expect(queryOverview('30d', now).stats.events).toBe(6)
+})
+
+it('scopes counts, captured inputs and rejection details to the selected UTC hour', () => {
+  const message = { operation: 'message', correlation: 'ongoing', evidence: { visitor_message: 'hello' } }
+  fixtureRequest('2026-01-03T09:59:59.999Z', 'agent', message)
+  fixtureRequest('2026-01-03T10:00:00.000Z', 'agent', message)
+  fixtureRequest('2026-01-03T10:01:00.000Z', 'agent', message)
+  fixtureRequest('2026-01-03T10:09:00.000Z', 'agent', { ...message, correlation: 'metadata-only', evidence: undefined })
+  fixtureRequest('2026-01-03T10:59:59.999Z', 'unmatched', { status: 404 })
+  fixtureRequest('2026-01-03T11:00:00.000Z', 'unmatched', { status: 405 })
+  const { hours, range, stats } = queryOverview('24h', now)
+  const index = hours.length - 24 + 10
+  expect(hours[index]).toMatchObject({
+    events: 4,
+    sessions: 2,
+    startedThisHour: 1,
+    inputs: 2,
+    httpSessions: 1,
+    interactions: 3,
+    rejected: 1,
+    statuses: { 404: 1 },
+    byLure: { unrouted: 1 },
+  })
+  expect(hours[index - 1]).toMatchObject({ sessions: 1, startedThisHour: 1, inputs: 1, httpSessions: 1 })
+  expect(hours[index + 1]).toMatchObject({ sessions: 0, inputs: 0, statuses: { 405: 1 } })
+  expect(stats).toMatchObject({ events: 6, sessions: 2, inputs: 3, httpSessions: 1, rejected: 2 })
+  expect(queryRequests(eventListFilters(hourFilter(range, index))).count).toBe(4)
 })
 
 it('counts all HTTP errors but returns only the latest ten without evidence', () => {

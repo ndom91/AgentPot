@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Component, type ReactNode, useState } from 'react'
-import { type OverviewData, type Period, rangeFor, relative } from '../../lib/overview'
+import { type Hour, type OverviewData, type Period, rangeFor, rankedStatuses, relative } from '../../lib/overview'
 import { ListError } from '../ListError'
 import { Modal, Tag } from '../lures/Common'
 import { unpublishedHint } from '../lures/format'
@@ -144,31 +144,39 @@ function Strip({ data }: { data: OverviewData }) {
   )
 }
 
-function Stats({ data }: { data: OverviewData }) {
-  const s = data.stats
-  const statuses = s.statuses.slice(0, 2).map(({ status, n }) => `${status} ×${n}`)
-  if (s.statuses.length > 2) statuses.push(`+${s.statuses.slice(2).reduce((sum, r) => sum + r.n, 0)}`)
+function Stats({ data, hour }: { data: OverviewData; hour?: Hour }) {
+  const s = hour ?? data.stats
+  const rejected = hour ? rankedStatuses(hour.statuses) : data.stats.statuses
+  const statuses = rejected.slice(0, 2).map(({ status, n }) => `${status} ×${n}`)
+  if (rejected.length > 2) statuses.push(`+${rejected.slice(2).reduce((sum, r) => sum + r.n, 0)}`)
+  const scope = hour
+    ? `${days.format(new Date(hour.day))} ${String(hour.hour).padStart(2, '0')}:00 UTC · ${hour.byLure.unrouted ?? 0} unrouted`
+    : s.events
+      ? `${data.stats.eventsToday} today · ${data.unrouted.requests} unrouted`
+      : data.lastEvent
+        ? '—'
+        : 'nothing recorded yet'
   const stats = [
-    ['Events', s.events, `${s.eventsToday} today · ${data.unrouted.requests} unrouted`],
+    ['Events', s.events, scope],
     [
       'Sessions',
       s.sessions,
-      data.range.period === '24h'
+      hour || data.range.period === '24h'
         ? `${s.startedThisHour} started this hour`
-        : `${s.startedToday} today · ${s.fromRuns} from evaluation runs`,
+        : `${data.stats.startedToday} today · ${data.stats.fromRuns} from evaluation runs`,
     ],
     ['Visitor inputs', s.inputs, `unverified · from ${s.httpSessions} HTTP session${s.httpSessions === 1 ? '' : 's'}`],
     ['Rejected requests', s.rejected, statuses.join(' · ')],
   ] as const
   return (
-    <dl className="ov-stats">
+    <dl className="ov-stats" aria-live="polite" aria-atomic="true">
       {stats.map(([label, value, note]) => (
         <div key={label}>
           <dt>{label}</dt>
           <dd className={!value ? 'ov-zero' : label === 'Rejected requests' ? 'ov-warn' : ''}>
             {value.toLocaleString('en-US')}
           </dd>
-          <dd>{value ? note : label === 'Events' && !data.lastEvent ? 'nothing recorded yet' : '—'}</dd>
+          <dd>{value || label === 'Events' ? note : '—'}</dd>
         </div>
       ))}
     </dl>
@@ -211,6 +219,34 @@ class Block extends Component<
   }
 }
 
+function CaptureSummary({
+  data,
+  range,
+  now,
+  retry,
+}: Pick<Props, 'data' | 'now' | 'retry'> & { range: OverviewData['range'] }) {
+  const [index, pin] = useState<number>()
+  const pinned = index !== undefined && data?.hours[index]?.outside ? undefined : index
+  return (
+    <div className="ov-hero">
+      <div className="ov-chart">
+        <Block label="capture field" retry={retry}>
+          {data ? <CaptureField data={data} now={now} pinned={pinned} pin={pin} /> : <EmptyGrid range={range} />}
+        </Block>
+      </div>
+      <div className="ov-numbers">
+        <Block label="stats" retry={retry}>
+          {data ? (
+            <Stats data={data} hour={pinned === undefined ? undefined : data.hours[pinned]} />
+          ) : (
+            <div className="ov-placeholder" />
+          )}
+        </Block>
+      </div>
+    </div>
+  )
+}
+
 export function Dashboard({ period, data, checked, now, change, retry }: Props) {
   const range = data?.range ?? rangeFor(period, new Date(now))
   return (
@@ -241,18 +277,7 @@ export function Dashboard({ period, data, checked, now, change, retry }: Props) 
           {data ? <Strip data={data} /> : <div className="ov-placeholder" />}
         </Block>
       </div>
-      <div className="ov-hero">
-        <div className="ov-chart">
-          <Block label="capture field" retry={retry}>
-            {data ? <CaptureField data={data} now={now} /> : <EmptyGrid range={range} />}
-          </Block>
-        </div>
-        <div className="ov-numbers">
-          <Block label="stats" retry={retry}>
-            {data ? <Stats data={data} /> : <div className="ov-placeholder" />}
-          </Block>
-        </div>
-      </div>
+      <CaptureSummary key={`${range.first}-${period}`} data={data} range={range} now={now} retry={retry} />
       <div className="ov-bottom">
         <section>
           <Block label="latest interaction" retry={retry} error={data?.errors.interaction}>

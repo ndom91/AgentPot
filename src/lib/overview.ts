@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { listenerStatus } from '../server/events.mjs'
 import type { queryOverview } from '../server/overview'
 import { shortDuration } from './listener.ts'
+import { ALL_SET_FILTER } from './request-filters.ts'
 
 export const overviewWindow = z.enum(['24h', '7d', '30d'])
 export type Period = z.infer<typeof overviewWindow>
@@ -28,7 +29,11 @@ export function emptyHours(range: ReturnType<typeof rangeFor>) {
       events: 0,
       interactions: 0,
       sessions: 0,
+      startedThisHour: 0,
+      inputs: 0,
+      httpSessions: 0,
       rejected: 0,
+      statuses: {} as Record<number, number>,
       byLure: {} as Record<string, number>,
       outside: time + hourMs <= start || time > end,
     }
@@ -39,9 +44,16 @@ export function hourFilter(range: ReturnType<typeof rangeFor>, index: number) {
   const time = range.first + index * hourMs
   return {
     window: 'all' as const,
+    statuses: ALL_SET_FILTER,
     from: new Date(Math.max(time, Date.parse(range.from))).toISOString(),
     until: new Date(Math.min(time + hourMs - 1, Date.parse(range.until))).toISOString(),
   }
+}
+
+export function rankedStatuses(counts: Record<number, number>) {
+  return Object.entries(counts)
+    .map(([status, n]) => ({ status: Number(status), n }))
+    .sort((a, b) => b.n - a.n || a.status - b.status)
 }
 
 export function decoyState(decoy: ReturnType<typeof listenerStatus>) {

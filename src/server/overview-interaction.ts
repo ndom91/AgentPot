@@ -13,7 +13,7 @@ export type Session = {
   last: string
   hour: number
   fromRun: boolean
-  captured: boolean
+  inputHour: number
   interaction: { event: number; input: number; time: string } | null
 }
 

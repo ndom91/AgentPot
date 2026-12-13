@@ -155,8 +155,11 @@ function Detail({ index, data, close, mobile }: { index: number; data: GridData;
   )
 }
 
-function Grid({ data, loading }: { data: GridData; loading: boolean }) {
+type Selection = { pinned: number | undefined; pin: (index: number | undefined) => void }
+
+function Grid({ data, pinned, pin }: { data: GridData } & Partial<Selection>) {
   const { range, hours } = data
+  const loading = !pin
   const mobile = useSyncExternalStore(
     subscribe,
     () => matchMedia(phone).matches,
@@ -170,7 +173,6 @@ function Grid({ data, loading }: { data: GridData; loading: boolean }) {
   const height = 20 + pitch * range.days
   const now = hours.length - 24 + Number(range.until.slice(11, 13))
   const [focus, setFocus] = useState(now)
-  const [pinned, pin] = useState<number>()
   const [hover, show] = useState<number>()
   const selection = pinned ?? hover
   const selected = selection !== undefined && !hours[selection].outside ? selection : undefined
@@ -180,9 +182,13 @@ function Grid({ data, loading }: { data: GridData; loading: boolean }) {
   const summary = `${filled.reduce((sum, h) => sum + h.events, 0)} events across ${count(filled.length, 'non-empty hour')} UTC. ${count(filled.filter((h) => h.interactions).length, 'hour')} with visitor interactions.`
   const days = hours.filter((h) => !h.hour).map((h, i) => ({ day: h.day, cells: hours.slice(i * 24, i * 24 + 24) }))
   const close = useCallback(() => {
-    pin(undefined)
+    pin?.(undefined)
     show(undefined)
-  }, [])
+  }, [pin])
+  function toggle(i: number) {
+    if (pinned === i) close()
+    else pin?.(i)
+  }
   useEffect(() => {
     if (selected === undefined) return
     function dismiss(e: Event) {
@@ -212,7 +218,7 @@ function Grid({ data, loading }: { data: GridData; loading: boolean }) {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      pin(i)
+      if (!e.repeat) toggle(i)
       return
     }
     const next = (
@@ -220,7 +226,7 @@ function Grid({ data, loading }: { data: GridData; loading: boolean }) {
     )[e.key]
     if (!hours[next] || hours[next].outside) return
     e.preventDefault()
-    pin(undefined)
+    pin?.(undefined)
     grid.current?.querySelector<SVGRectElement>(`[data-hour="${next}"]`)?.focus()
   }
   const x = (i: number) => offset + (i % 24) * pitch
@@ -228,7 +234,7 @@ function Grid({ data, loading }: { data: GridData; loading: boolean }) {
   const square = (i: number, d: number) => `M${x(i) - d} ${y(i) - d}h${size + 2 * d}v${size + 2 * d}h-${size + 2 * d}Z`
   return (
     <fieldset
-      aria-label="Hourly events. Use arrow keys to move, Enter or Space to select."
+      aria-label="Hourly events. Use arrow keys to move, Enter or Space to toggle the hour filter."
       className="cf-grid"
       ref={grid}
       style={{ maxWidth: width }}
@@ -294,7 +300,7 @@ function Grid({ data, loading }: { data: GridData; loading: boolean }) {
                     },
                     onClick: () => {
                       setFocus(i)
-                      pin(i)
+                      toggle(i)
                     },
                     onKeyDown: (e: KeyboardEvent<SVGRectElement>) => move(e, i),
                   }
@@ -345,7 +351,7 @@ function Grid({ data, loading }: { data: GridData; loading: boolean }) {
 }
 
 const HourGrid = memo(Grid)
-export function CaptureField({ data, now }: { data: OverviewData; now: number }) {
+export function CaptureField({ data, now, pinned, pin }: { data: OverviewData; now: number } & Selection) {
   const { range } = data
   return (
     <section className="ov-field">
@@ -354,13 +360,13 @@ export function CaptureField({ data, now }: { data: OverviewData; now: number })
         <small>
           {range.period === '24h'
             ? `cells before ${dayLabel.format(new Date(range.from)).split(/[ ,]/)[0]} ${range.from.slice(11, 13)}:00 are outside the window`
-            : '1 cell = 1 hour · click a cell to filter Events'}
+            : '1 cell = 1 hour'}
         </small>
       </div>
       <p>
         <Hint data={data} now={now} />
       </p>
-      <HourGrid key={`${range.first}-${range.days}`} data={data} loading={false} />
+      <HourGrid data={data} pinned={pinned} pin={pin} />
       <Legend />
     </section>
   )
@@ -371,7 +377,7 @@ export function EmptyGrid({ range }: Pick<GridData, 'range'>) {
     <section className="ov-field">
       <h2>Capture field</h2>
       <div className="ov-placeholder" />
-      <Grid data={{ range, hours: emptyHours(range), lures: [] }} loading />
+      <Grid data={{ range, hours: emptyHours(range), lures: [] }} />
       <Legend />
     </section>
   )

@@ -1,6 +1,6 @@
 import { newErrorId } from '../lib/error-id.ts'
 import type { Kind } from '../lib/lure-config.ts'
-import { decoyState, emptyHours, hourMs, type Period, rangeFor } from '../lib/overview.ts'
+import { decoyState, emptyHours, hourMs, type Period, rangeFor, rankedStatuses } from '../lib/overview.ts'
 import { visitorInput } from './capture-schema.ts'
 import { database, visibleTraffic } from './database.ts'
 import { endpointBases } from './deployment.ts'
@@ -130,7 +130,7 @@ function aggregate(period: Period, now: Date, since: number) {
   const lures = inventory(size)
   const byId = new Map(lures.map((l) => [l.id, l]))
   const unrouted = counts(size)
-  const statuses = new Map<number, number>()
+  const statuses: Record<number, number> = {}
   const sessions = new Map<string, Session>()
   const recent: Session[] = []
   const stats = {
@@ -172,14 +172,18 @@ function aggregate(period: Period, now: Date, since: number) {
     lure.buckets[Math.min(size - 1, Math.floor((time - start) / width))]++
     stats.events++
     if (r.timestamp.startsWith(today)) stats.eventsToday++
-    if (r.captured) stats.inputs++
+    if (r.captured) {
+      stats.inputs++
+      cell.inputs++
+    }
     cell.events++
     cell.byLure[id] = (cell.byLure[id] ?? 0) + 1
     if (r.status && r.status >= 400 && r.status < 600) {
       stats.rejected++
       cell.rejected++
+      cell.statuses[r.status] = (cell.statuses[r.status] ?? 0) + 1
       lure.rejected++
-      statuses.set(r.status, (statuses.get(r.status) ?? 0) + 1)
+      statuses[r.status] = (statuses[r.status] ?? 0) + 1
     }
     if (r.interacted) {
       cell.interactions++
@@ -198,7 +202,7 @@ function aggregate(period: Period, now: Date, since: number) {
         started: r.timestamp,
         last: r.timestamp,
         fromRun: false,
-        captured: false,
+        inputHour: -1,
         hour: -1,
         interaction: null,
       }
@@ -207,7 +211,11 @@ function aggregate(period: Period, now: Date, since: number) {
     session.first = Math.min(session.first, r.id)
     session.started = r.timestamp
     session.fromRun ||= !!r.fromRun
-    session.captured ||= !!r.captured
+    // Rows are newest first, so each session visits a given hour only once.
+    if (r.session && kind === 'http' && r.captured && session.inputHour !== index) {
+      cell.httpSessions++
+      session.inputHour = index
+    }
     if (r.session && session.hour !== index) {
       cell.sessions++
       session.hour = index
@@ -236,13 +244,14 @@ function aggregate(period: Period, now: Date, since: number) {
   for (const s of sessions.values()) {
     if (!s.id) continue
     stats.sessions++
+    if (s.started >= range.from) hours[s.hour].startedThisHour++
     if (s.started.startsWith(today)) stats.startedToday++
     if (s.started.startsWith(current)) {
       stats.startedThisHour++
       stats.newByKind[s.kind]++
     }
     if (s.fromRun) stats.fromRuns++
-    if (s.captured && s.kind === 'http') stats.httpSessions++
+    if (s.inputHour !== -1) stats.httpSessions++
   }
   const errors: { interaction?: string; tail?: string } = {}
   let latestInteraction = null
@@ -284,7 +293,7 @@ function aggregate(period: Period, now: Date, since: number) {
     newEvents,
     stats: {
       ...stats,
-      statuses: [...statuses].map(([status, n]) => ({ status, n })).sort((a, b) => b.n - a.n || a.status - b.status),
+      statuses: rankedStatuses(statuses),
     },
     decoy: decoyState(decoy),
     base: endpointBases(decoy?.address),
