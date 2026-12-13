@@ -1,11 +1,12 @@
 import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { ChevronDown, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { EmptyState } from '../components/EmptyState'
 import { usePhone } from '../components/GridField'
 import { ListError, ListRouteError } from '../components/ListError'
+import { SelectFilter } from '../components/SelectFilter'
 import { SessionPreview } from '../components/sessions/Preview'
 import { SessionRows } from '../components/sessions/Rows'
 import { NoSessionMatch, TrafficEmpty } from '../components/TrafficEmpty'
@@ -187,26 +188,20 @@ function Filters({ phone }: { phone: boolean }) {
         }
       }}
     >
-      <label className="ap-filter">
-        State
-        <select key={search.state ?? 'all'} name="state" defaultValue={search.state ?? 'all'}>
-          <option value="all">All</option>
-          <option value="open">Open</option>
-          <option value="expired">Expired</option>
-        </select>
-        <ChevronDown size={12} aria-hidden="true" />
-      </label>
-      <label className="ap-filter">
-        Window
-        <select key={search.window ?? '7d'} name="window" defaultValue={search.window ?? '7d'}>
-          {Object.entries(windows).map(([v, label]) => (
-            <option key={v} value={v}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={12} aria-hidden="true" />
-      </label>
+      <SelectFilter
+        key={search.state ?? 'all'}
+        label="State"
+        name="state"
+        defaultValue={search.state ?? 'all'}
+        options={{ all: 'All', open: 'Open', expired: 'Expired' }}
+      />
+      <SelectFilter
+        key={search.window ?? '7d'}
+        label="Window"
+        name="window"
+        defaultValue={search.window ?? '7d'}
+        options={windows}
+      />
       <input
         name="q"
         type="search"

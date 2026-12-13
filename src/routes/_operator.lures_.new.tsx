@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { primary, type Registry, RegistryPage, Tag } from '../components/lures/Common'
 import { Field, FormContext, firstError, PathField, Section } from '../components/lures/Fields'
 import { useRegistryMutation } from '../components/lures/useRegistryMutation'
+import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { applyPersona, type Kind, kinds, problems, protocol, template } from '../lib/lure-config'
 
@@ -87,7 +88,7 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
               />
               <label>
                 Persona
-                <select
+                <Select
                   value={d.personaId}
                   onChange={(e) => {
                     const persona = data.personas[e.target.selectedIndex]
@@ -101,7 +102,7 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <small>{p?.description}</small>
               </label>
               <div className="lu-full">

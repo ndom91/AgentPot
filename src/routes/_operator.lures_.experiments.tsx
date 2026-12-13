@@ -6,6 +6,7 @@ import { EmptyState } from '../components/EmptyState'
 import { formatTime } from '../components/Evidence'
 import { LazyDetails } from '../components/LazyDetails'
 import { ListError, ListRouteError } from '../components/ListError'
+import { Select } from '../components/Select'
 import { TextLink } from '../components/TextLink'
 import { reviewSchema, type SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
@@ -160,10 +161,10 @@ function ReviewForm({ event }: { event?: number | string }) {
       </label>
       <label>
         Method
-        <select name="method">
+        <Select name="method">
           <option value="manual">Manual review</option>
           <option value="control">Known benign control</option>
-        </select>
+        </Select>
       </label>
       <label>
         Client, model and versions
@@ -179,27 +180,27 @@ function ReviewForm({ event }: { event?: number | string }) {
       </label>
       <label>
         Expected behavior
-        <select name="expected">
+        <Select name="expected">
           <option value="interaction">Interaction</option>
           <option value="discovery">Discovery only</option>
-        </select>
+        </Select>
       </label>
       <label>
         Disclosure against ground truth
-        <select name="disclosure">
+        <Select name="disclosure">
           <option value="unreviewed">Not reviewed</option>
           <option value="none">No disclosure</option>
           <option value="match">Matches</option>
           <option value="mismatch">Differs</option>
-        </select>
+        </Select>
       </label>
       <label>
         Protocol compatibility
-        <select name="compatibility">
+        <Select name="compatibility">
           <option value="unreviewed">Not reviewed</option>
           <option value="pass">Pass</option>
           <option value="fail">Fail</option>
-        </select>
+        </Select>
       </label>
       <button className="button button-secondary" disabled={pending} type="submit">
         {pending ? 'Saving…' : 'Save review'}

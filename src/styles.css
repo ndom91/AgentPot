@@ -597,13 +597,24 @@ input {
   color: var(--fg-200);
 }
 .ap-filter select {
-  appearance: none;
   min-height: 34px;
   padding: 0 20px 0 0;
   border: 0;
   background: transparent;
   font-weight: 500;
   outline: none;
+}
+body select.ap-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%239ca3af' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-size: 12px;
+  background-repeat: no-repeat;
+  padding-right: 28px;
+}
+.ap-filter select.ap-select {
+  background-position: right center;
+  padding-right: 20px;
 }
 .table-scroll {
   overflow: auto;

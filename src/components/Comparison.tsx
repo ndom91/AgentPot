@@ -4,6 +4,7 @@ import type { SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
 import { formatTime } from './Evidence'
 import { LazyDetails } from './LazyDetails'
+import { Select } from './Select'
 
 function fraction({ matched, assessed }: { matched: number; assessed: number }) {
   return assessed ? `${matched}/${assessed}` : '—'
@@ -29,7 +30,7 @@ export function Comparison({ runs, initialSuite }: { runs: SavedRun[]; initialSu
         <h2 id="comparison-title">Compare results</h2>
         <label>
           Reports
-          <select value={current} onChange={(event) => setScope(event.target.value)}>
+          <Select value={current} onChange={(event) => setScope(event.target.value)}>
             <option value="all">All saved runs</option>
             <option value="reviews">Operator reviews</option>
             {[...suites].map(([id, time]) => (
@@ -37,7 +38,7 @@ export function Comparison({ runs, initialSuite }: { runs: SavedRun[]; initialSu
                 Suite · {time}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
       {!selected.length ? (
@@ -137,13 +138,13 @@ function PairControls({
         <div key={index === 0 ? 'left' : 'right'}>
           <label>
             Run {index === 0 ? 'A' : 'B'}
-            <select value={run.id} onChange={(event) => (index === 0 ? setA : setB)(Number(event.target.value))}>
+            <Select value={run.id} onChange={(event) => (index === 0 ? setA : setB)(Number(event.target.value))}>
               {runs.map((item) => (
                 <option key={item.id} value={item.id} disabled={item.id === (index === 0 ? right.id : left.id)}>
                   #{item.id} · {item.name} · {item.lureName ?? lures[item.lure].name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <p>
             {run.client} · {run.method}

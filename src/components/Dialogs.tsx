@@ -1,5 +1,6 @@
 import { type ComponentProps, useRef } from 'react'
 import { Checkbox } from './Checkbox'
+import { Select } from './Select'
 
 export function ConfirmDialog(props: ComponentProps<'dialog'>) {
   return <dialog className="confirm-dialog" {...props} />
@@ -49,10 +50,10 @@ export function ExportDialog({
           )}
           <label>
             Format
-            <select name="format">
+            <Select name="format">
               <option value="json">JSON</option>
               <option value="jsonl">JSONL</option>
-            </select>
+            </Select>
           </label>
           {!session && (
             <label className="raw-toggle">

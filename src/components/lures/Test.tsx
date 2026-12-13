@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { type Draft, enumValues, type Lure, protocol, toolParams } from '../../lib/lure-config'
 import { sandbox } from '../../server/lure-actions'
 import { Checkbox } from '../Checkbox'
+import { Select } from '../Select'
 import { Copy, Options, primary, Tabs, Tag } from './Common'
 
 type Exchange = Awaited<ReturnType<typeof sandbox>>
@@ -282,12 +283,12 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
                       </small>
                     </span>
                     {p.type === 'boolean' || p.type === 'enum' ? (
-                      <select id={id} value={value} onChange={(e) => change(e.target.value)}>
+                      <Select id={id} value={value} onChange={(e) => change(e.target.value)}>
                         <option value="">—</option>
                         {(p.type === 'boolean' ? ['true', 'false'] : enumValues(p)).map((v) => (
                           <option key={v}>{v}</option>
                         ))}
-                      </select>
+                      </Select>
                     ) : (
                       <textarea id={id} rows={2} value={value} onChange={(e) => change(e.target.value)} />
                     )}
@@ -364,7 +365,7 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
         <>
           <label>
             Operation
-            <select
+            <Select
               value={operation}
               disabled={pending}
               onChange={(e) => {
@@ -377,7 +378,7 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
                   {label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {(operation === 'completion' || operation === 'embeddings') && (
             <label>
@@ -391,11 +392,11 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
                 edit(messages.map((v, j) => (i === j ? { ...m, ...patch } : v)))
               return (
                 <div key={m.id} className="lu-message">
-                  <select aria-label="Role" value={m.role} onChange={(e) => update({ role: e.target.value })}>
+                  <Select aria-label="Role" value={m.role} onChange={(e) => update({ role: e.target.value })}>
                     {['user', 'system', 'assistant'].map((r) => (
                       <option key={r}>{r}</option>
                     ))}
-                  </select>
+                  </Select>
                   <textarea
                     rows={3}
                     aria-label="Message"

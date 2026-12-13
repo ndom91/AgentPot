@@ -12,6 +12,7 @@ import {
   toolParams,
 } from '../../lib/lure-config'
 import { Checkbox } from '../Checkbox'
+import { Select } from '../Select'
 import { Switch } from '../Switch'
 import { Options, secondary, Tag } from './Common'
 import { Field, Mark, PathField, Protocol, Section, useForm } from './Fields'
@@ -358,11 +359,11 @@ function Model({ d }: { d: Extract<Draft, { kind: 'openai' }> }) {
         <div className="lu-fields">
           <label>
             Split reply by <Mark field="config.split" />
-            <select value={c.split} onChange={(e) => update({ split: e.target.value as typeof c.split })}>
+            <Select value={c.split} onChange={(e) => update({ split: e.target.value as typeof c.split })}>
               {['word', 'character', 'sentence'].map((v) => (
                 <option key={v}>{v}</option>
               ))}
-            </select>
+            </Select>
           </label>
           <Field
             field="config.delay"
@@ -567,14 +568,14 @@ function ToolEditor({
       </div>
       <label>
         Response type <Mark field={`${f}.fixture`} />
-        <select
+        <Select
           value={t.fixture ?? ''}
           onChange={(e) => edit({ fixture: (e.target.value || undefined) as Tool['fixture'] })}
         >
           <option value="">Static text</option>
           <option value="lookup">Ticket lookup</option>
           <option value="preview">Ticket status preview</option>
-        </select>
+        </Select>
       </label>
       {t.fixture ? (
         <p>
@@ -599,11 +600,11 @@ function ToolEditor({
                 <Field mono field={`${k}.name`} label="Parameter" value={p.name} change={(name) => change({ name })} />
                 <label>
                   <span>Type</span>
-                  <select value={p.type} onChange={(e) => change({ type: e.target.value as typeof p.type })}>
+                  <Select value={p.type} onChange={(e) => change({ type: e.target.value as typeof p.type })}>
                     {['string', 'number', 'boolean', 'enum'].map((v) => (
                       <option key={v}>{v}</option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <label className="lu-required">
                   <span>Required</span>

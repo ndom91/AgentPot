@@ -4,6 +4,7 @@ import { type Hour, type OverviewData, type Period, rangeFor, rankedStatuses, re
 import { ListError } from '../ListError'
 import { Modal, Tag } from '../lures/Common'
 import { unpublishedHint } from '../lures/format'
+import { SelectFilter } from '../SelectFilter'
 import { Tooltip } from '../Tooltip'
 import { CaptureField, EmptyGrid } from './CaptureField'
 import { Latest } from './Latest'
@@ -258,17 +259,13 @@ export function Dashboard({ period, data, checked, now, change, retry }: Props) 
         </div>
         <div className="ov-line">
           <small>{data && `updated ${relative(checked, now)}`}</small>
-          <label className="ap-filter">
-            Window
-            <select value={period} onChange={(e) => change(e.target.value as Period)}>
-              <option value="24h">Last 24 hours</option>
-              <option value="7d">Last 7 days</option>
-              <option value="30d">Last 30 days</option>
-            </select>
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-              <path d="m2 3.5 3 3 3-3" stroke="currentColor" />
-            </svg>
-          </label>
+          <SelectFilter
+            label="Window"
+            value={period}
+            defaultValue="24h"
+            options={{ '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days' }}
+            onChange={(value) => change(value as Period)}
+          />
         </div>
       </header>
       {data && !data.decoy.listening && <Down decoy={data.decoy} now={now} />}
