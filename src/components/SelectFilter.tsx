@@ -187,7 +187,7 @@ export function SelectFilter(props: Props) {
         >
           <Popover.Popup
             initialFocus={searchable ? inputRef : listRef}
-            className={`filter-popup flex ${searchable ? 'w-[max(var(--anchor-width),280px)]' : 'w-(--anchor-width)'} max-w-[var(--available-width)] max-h-[var(--available-height)] flex-col overflow-hidden rounded border border-(--line-300) bg-(--bg-300) font-mono text-[12px]/[16px] shadow-lg outline-none motion-safe:transition-[opacity,transform] duration-100 ease-out data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0`}
+            className={`filter-popup flex ${searchable ? 'w-[max(var(--anchor-width),260px)]' : 'w-(--anchor-width)'} max-w-[var(--available-width)] max-h-[var(--available-height)] flex-col overflow-hidden rounded border border-(--line-300) bg-(--bg-300) font-mono text-[12px]/[16px] shadow-lg outline-none motion-safe:transition-[opacity,transform] duration-100 ease-out data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0`}
           >
             <Popover.Title className="sr-only">{label} filter</Popover.Title>
             {searchable && (
