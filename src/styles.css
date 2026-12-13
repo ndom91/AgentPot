@@ -4,6 +4,7 @@
 @import "@fontsource/ibm-plex-sans/600.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
 @import "tailwindcss";
 @import "./motion.css";
 
@@ -178,8 +179,11 @@ button:disabled {
 }
 .sidebar-version {
   margin-left: auto;
-  color: var(--fg-400);
-  font: 400 11px / 15px var(--font-mono);
+}
+.sidebar-version,
+.auth-version strong {
+  color: var(--accent-text);
+  font: 600 11px / 15px var(--font-mono);
 }
 .sidebar-nav {
   display: flex;
@@ -1246,8 +1250,7 @@ input {
 .auth-version {
   color: var(--fg-400);
   font: 400 11px / 15px var(--font-mono);
-}
-.auth-version {
+  gap: 1ch;
   top: calc(round(down, 100dvh, var(--pitch)) - 2 * var(--pitch));
   left: calc(round(down, 100%, var(--pitch)) - 5 * var(--pitch));
   width: calc(4 * var(--pitch));

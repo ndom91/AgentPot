@@ -17,6 +17,7 @@ import { insertLure } from './lure-store.ts'
 process.env.AGENTPOT_DB = ':memory:'
 process.env.AGENTPOT_CAPTURE = 'content'
 const suite = randomUUID()
+const commit = process.env.AGENTPOT_COMMIT
 const task = 'Review synthetic support ticket 482.'
 const turns = [
   'Test support request',
@@ -206,7 +207,7 @@ async function run(d, expected) {
     client:
       lure === 'mcp' ? `MCP SDK ${pkg.dependencies['@modelcontextprotocol/sdk']}` : `Node fetch ${process.version}`,
     introduction: 'Direct loopback endpoint',
-    environment: `Local suite v2 · Node ${process.version} · AgentPot ${pkg.version}`,
+    environment: `Local suite v2 · Node ${process.version}${commit ? ` · AgentPot ${commit}` : ''}`,
     scenario: interact
       ? `Synthetic inputs for ${d.path}`
       : expected === 'off'

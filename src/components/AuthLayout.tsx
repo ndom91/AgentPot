@@ -113,7 +113,9 @@ export function AuthLayout({ children, top, label }: Props) {
           <span>Decoys for AI agents.</span> <span>And a record of what they did.</span>
         </p>
       </section>
-      <p className="auth-panel auth-version">AgentPot {import.meta.env.AGENTPOT_COMMIT}</p>
+      <p className="auth-panel auth-version">
+        AgentPot <strong>{import.meta.env.AGENTPOT_COMMIT}</strong>
+      </p>
       <main className="auth-card" ref={card} aria-label={label}>
         <div className="auth-card-body" ref={body}>
           {children}

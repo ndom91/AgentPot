@@ -281,7 +281,7 @@ function RunData({ run }: { run: SavedRun }) {
       <dt>Client</dt>
       <dd>{run.client}</dd>
       <dt>Environment</dt>
-      <dd>{run.environment}</dd>
+      <dd>{run.suite ? run.environment.replace(/ · AgentPot 0\.0\.0$/, '') : run.environment}</dd>
       {run.suite && (
         <>
           <dt>Suite ID</dt>

@@ -14,7 +14,7 @@ export async function runSuite() {
     const enabled = readLures(database()).filter((l) => l.enabled)
     if (!enabled.length) return []
     const execution = promisify(execFile)(process.execPath, ['src/server/experiment.mjs'], {
-      env: {},
+      env: { AGENTPOT_COMMIT: import.meta.env.AGENTPOT_COMMIT },
       timeout: 20000 + enabled.filter((l) => l.kind === 'openai' && l.config.stream).length * 10000,
       maxBuffer: 1024 * 1024,
     })

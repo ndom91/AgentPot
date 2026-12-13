@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { type ErrorComponentProps, Link, useLocation, useRouter } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { version } from '../../package.json'
 import { newErrorId, readErrorId, topFrames } from '../lib/error-id'
 import { type GridRect, layoutField, PITCH } from '../lib/field'
 import { listenerState, shortDuration } from '../lib/listener'
@@ -196,7 +195,9 @@ export function ConsoleError({ error, reset }: ErrorComponentProps) {
         <img src="/logo-mark.svg" width="20" height="20" alt="" />
         <span>AgentPot</span>
       </div>
-      <p className="auth-panel auth-version">AgentPot v{version}</p>
+      <p className="auth-panel auth-version">
+        AgentPot <strong>{import.meta.env.AGENTPOT_COMMIT}</strong>
+      </p>
       <main className="console-error-panel" ref={panel} aria-labelledby="console-error-heading">
         <div className="console-error-body" ref={body}>
           <div className="console-error-intro">
