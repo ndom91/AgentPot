@@ -4,19 +4,23 @@ import { type Board, day, evidence, iso, num, type Props, type Protocol, protoco
 
 const kinds = Object.keys(protocols) as Protocol[]
 type Bucket = Board['buckets'][number]
-function summary(rows: Bucket[]) {
+function summary(rows: Bucket[], showProtocols = false) {
+  if (rows.every((r) => r.requests === null)) return 'No data'
+  const total = rows.reduce((n, r) => n + (r.requests ?? 0), 0)
+  const answered = rows.reduce((n, r) => n + (r.interactions ?? 0), 0)
+  const experiments = rows.reduce((n, r) => n + r.experimentRequests, 0)
+  const counts = `${num(total)} request${total === 1 ? '' : 's'} · ${num(answered)} interaction${answered === 1 ? '' : 's'}`
+  const label = experiments ? `${counts} · ${num(experiments)} from experiments` : counts
+  if (!showProtocols) return label
+  const sources = new Set(rows.flatMap((r) => r.sourceIds)).size
   const top = kinds
     .map((p) => ({ p, n: rows.reduce((n, r) => n + r.byProtocol[p], 0) }))
     .filter((s) => s.n)
     .sort((a, b) => b.n - a.n)
-  const total = top.reduce((n, t) => n + t.n, 0)
-  const answered = rows.reduce((n, r) => n + (r.interactions ?? 0), 0)
-  const sources = new Set(rows.flatMap((r) => r.sourceIds)).size
-  const experiments = rows.reduce((n, r) => n + r.experimentRequests, 0)
-  return `${num(total)} requests · ${num(answered)} interactions · ${num(sources)} source IPs · ${top
+  return `${label} · ${num(sources)} source IP${sources === 1 ? '' : 's'} · ${top
     .slice(0, 2)
     .map((t) => `${protocols[t.p]} ${Math.round((100 * t.n) / total)}%`)
-    .join(' · ')}${experiments ? ` · ${experiments} experiment requests` : ''}`
+    .join(' · ')}`
 }
 export function Traffic({ data, search, update, phone }: Props) {
   const { range, buckets, cap, spikes, gaps, hourlySpike } = data
@@ -31,15 +35,16 @@ export function Traffic({ data, search, update, phone }: Props) {
     return () => observer.disconnect()
   }, [])
   const selection =
-    drag ??
     search.selection
       ?.split(':')
-      .map((time) => buckets.findIndex((b) => b.start <= Number(time) && b.end > Number(time))) ??
-    []
-  const start = Math.min(...selection),
-    end = Math.max(...selection)
-  const chosen = buckets[start] && buckets[end] ? buckets.slice(start, end + 1) : []
-  const scope = chosen.length ? { ...range, from: iso(buckets[start].start), to: iso(buckets[end].end) } : range
+      .map((time) => buckets.findIndex((b) => b.start <= Number(time) && b.end > Number(time))) ?? []
+  const first = Math.min(...selection),
+    last = Math.max(...selection)
+  const chosen = buckets[first] && buckets[last] ? buckets.slice(first, last + 1) : []
+  const scope = chosen.length ? { ...range, from: iso(buckets[first].start), to: iso(buckets[last].end) } : range
+  // Only the outline moves during a drag, so the header can't shift the chart under the pointer.
+  const start = drag ? Math.min(...drag) : first
+  const end = drag ? Math.max(...drag) : last
   const visible = search.chart ? data.lures.filter((l) => search.pair?.split(',').includes(l.id)) : []
   const shown = kinds.filter((p) => p === 'unmatched' || data.lures.some((l) => l.kind === p))
   const gutter = phone ? 0 : 116,
@@ -104,19 +109,38 @@ export function Traffic({ data, search, update, phone }: Props) {
           </div>
         )}
       </div>
-      {!phone && (
-        <p>
-          Volume against engagement. Hover for details; drag across any row to select an interval. Rows share the time
-          axis, not the scale.
+      {chosen.length ? (
+        <p className="an-selection" role="status">
+          <strong>
+            Selected {stamp(scope.from)} – {stamp(scope.to)} UTC
+          </strong>
+          <span>{summary(chosen)}</span>
         </p>
+      ) : (
+        !phone && <p>Hover for details or drag to select an interval. Rows share the time axis, not the scale.</p>
       )}
       {data.retainedFrom && data.retainedFrom > Date.parse(range.from) && (
         <p>Retained data starts {stamp(data.retainedFrom)} UTC</p>
       )}
-      <p className="an-key">
-        <span>■</span> Requests　■ Interactions　{data.metrics.previous && '┄ Previous period　'}┊ No data{' '}
-        {peak > cap && `　// Bars over ${num(cap)} cut`}
-      </p>
+      <div className="an-between">
+        <p className="an-key">
+          <span>■</span> Requests　■ Interactions　{data.metrics.previous && '┄ Previous period　'}┊ No data{' '}
+          {peak > cap && `　// Bars over ${num(cap)} cut`}
+        </p>
+        {!!chosen.length && (
+          <div className="an-selection-actions">
+            <Link to="/events" search={evidence(scope)}>
+              Open in Events
+            </Link>
+            <Link to="/sessions" search={scope}>
+              Open in Sessions
+            </Link>
+            <button type="button" onClick={clear}>
+              Clear
+            </button>
+          </div>
+        )}
+      </div>
       {!!visible.length && (
         <p>
           Comparing: {visible.map((l) => l.name).join(', ')} ·{' '}
@@ -277,12 +301,12 @@ export function Traffic({ data, search, update, phone }: Props) {
           {hover !== undefined && (
             <rect x={x(hover)} y={1} width={step} height={height} fill="none" stroke="var(--fg-200)" />
           )}
-          {!!chosen.length && (
+          {(drag || chosen.length > 0) && (
             <g>
               <rect
                 x={x(start)}
                 y={1}
-                width={chosen.length * step}
+                width={(end - start + 1) * step}
                 height={height}
                 fill="none"
                 stroke="var(--accent)"
@@ -301,7 +325,7 @@ export function Traffic({ data, search, update, phone }: Props) {
           >
             Spike, no interactions
             <br />
-            {summary(buckets.slice(spike.start, spike.end + 1))} ·{' '}
+            {summary(buckets.slice(spike.start, spike.end + 1), true)} ·{' '}
             {num((buckets[spike.end].end - buckets[spike.start].start) / 3600000)} h
           </aside>
         )}
@@ -363,21 +387,6 @@ export function Traffic({ data, search, update, phone }: Props) {
           </tbody>
         </table>
       </div>
-      {!!chosen.length && (
-        <div className="an-line" role="status">
-          Selected {stamp(scope.from)} – {stamp(scope.to)} UTC{' '}
-          <small>{chosen.every((b) => b.requests === null) ? 'No data' : summary(chosen)}</small>
-          <Link to="/events" search={evidence(scope)}>
-            Open in Events
-          </Link>
-          <Link to="/sessions" search={scope}>
-            Open in Sessions
-          </Link>
-          <button type="button" onClick={clear}>
-            Clear
-          </button>
-        </div>
-      )}
     </section>
   )
 }
