@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Component, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { Breakdowns, exportTables, Journeys, Lures } from '../components/analytics/Tables'
@@ -33,10 +33,16 @@ export const Route = createFileRoute('/_operator/analytics')({
   component: Analytics,
 })
 const ranges = { '24h': 1, '7d': 7, '30d': 30 }
-class SectionBoundary extends Component<{ name: string; children: ReactNode }, { error: Error | null }> {
+class SectionBoundary extends Component<
+  { name: string; data: Props['data']; children: ReactNode },
+  { error: Error | null }
+> {
   state: { error: Error | null } = { error: null }
   static getDerivedStateFromError(error: Error) {
     return { error }
+  }
+  componentDidUpdate(previous: this['props']) {
+    if (this.state.error && previous.data !== this.props.data) this.setState({ error: null })
   }
   render() {
     return this.state.error ? (
@@ -78,6 +84,7 @@ function Analytics() {
   const key = params.toString()
   const query = useQuery({
     queryKey: ['analytics', key],
+    placeholderData: keepPreviousData,
     enabled: !import.meta.env.SSR,
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -102,6 +109,13 @@ function Analytics() {
   function update(patch: Options) {
     void navigate({ search: { ...search, from, to, ...patch }, resetScroll: false, replace: true })
   }
+  // Bucket and comparison changes keep the same evidence links and chart controls.
+  const scopeChanged =
+    data.range.from !== from ||
+    data.range.to !== to ||
+    data.range.protocol !== search.protocol ||
+    data.range.lure !== search.lure ||
+    data.range.experiments !== (search.experiments ?? 'exclude')
   const props = { data, phone, search, update }
   return (
     <div className="an">
@@ -112,7 +126,7 @@ function Analytics() {
         </div>
         <button
           className="button button-secondary"
-          disabled={!data.metrics.current.coverage && !data.metrics.current.requests}
+          disabled={query.isPlaceholderData || (!data.metrics.current.coverage && !data.metrics.current.requests)}
           type="button"
           onClick={() => exportTables(data)}
         >
@@ -129,7 +143,7 @@ function Analytics() {
           lead="Choose a range with retained traffic to see patterns and comparisons."
         />
       ) : (
-        <>
+        <div aria-busy={query.isPlaceholderData} inert={query.isPlaceholderData && scopeChanged}>
           {(
             [
               ['metrics', Metrics],
@@ -139,7 +153,7 @@ function Analytics() {
               ['breakdowns', Breakdowns],
             ] as const
           ).map(([name, Section]) => (
-            <SectionBoundary name={name} key={`${key}-${name}`}>
+            <SectionBoundary name={name} data={data} key={name}>
               <Section {...props} />
             </SectionBoundary>
           ))}
@@ -149,7 +163,7 @@ function Analytics() {
             get an answer; it doesn’t show that it was an AI agent, or that it meant harm. Synthetic test traffic is
             never counted.
           </footer>
-        </>
+        </div>
       )}
     </div>
   )
@@ -163,7 +177,7 @@ function Controls({ data, phone, search, update }: Props) {
     <label>
       <Switch
         label="Include experiments"
-        on={r.experiments === 'include'}
+        on={search.experiments === 'include'}
         change={(enabled) => update({ experiments: enabled ? 'include' : 'exclude' })}
       />{' '}
       Include, labelled
@@ -173,18 +187,18 @@ function Controls({ data, phone, search, update }: Props) {
     <>
       <SelectFilter
         label="Protocol"
-        value={r.protocol}
+        value={search.protocol}
         options={{ '': 'All protocols', ...protocols }}
         onChange={(protocol) => update({ ...reset, protocol: protocol as Protocol | undefined, lure: undefined })}
       />
       <SelectFilter
         label="Lure"
-        value={r.lure}
+        value={search.lure}
         options={{
           '': 'All lures',
           ...Object.fromEntries(
             data.registry
-              .filter((l) => !r.protocol || l.kind === r.protocol)
+              .filter((l) => !search.protocol || l.kind === search.protocol)
               .map((l) => [l.id, l.enabled ? l.name : `${l.name} (off)`]),
           ),
         }}
@@ -256,7 +270,7 @@ function Controls({ data, phone, search, update }: Props) {
         {phone ? (
           <>
             <button type="button" onClick={() => sheet.current?.showModal()}>
-              Filters · {[r.protocol, r.lure, r.experiments === 'include'].filter(Boolean).length}
+              Filters · {[search.protocol, search.lure, search.experiments === 'include'].filter(Boolean).length}
             </button>
             <dialog ref={sheet}>
               <form method="dialog">
@@ -273,7 +287,7 @@ function Controls({ data, phone, search, update }: Props) {
           <Switch
             label="Compare with previous period"
             disabled={!metrics.comparison}
-            on={!!metrics.previous}
+            on={!!metrics.comparison && search.compare !== 0}
             change={(enabled) => update({ compare: Number(enabled) })}
           />{' '}
           Compare {phone ? '' : `with ${dates(r.previous.from, r.from)}`}
