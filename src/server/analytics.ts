@@ -3,33 +3,57 @@ import { heartbeatInterval, lateMultiplier } from '../lib/listener'
 import { protocolFor } from '../lib/protocols'
 import { annotations, labels, legacyFacts, runIds, success } from './analytics-facts'
 import { database } from './database'
-import { funnels, type Hit, journeys, type Linked } from './journeys'
+import { funnels, type History, type Hit, journeys, type Linked } from './journeys'
 import { readLures } from './lure-store'
-import { scan } from './requests'
+import { requestHistory, scanRange } from './requests'
 
-export function retained(q: Scope) {
+export function retained(q: Scope, comparisonStart = Date.parse(q.from)) {
   const runs = annotations(),
     legacy = legacyFacts()
   const rows: Hit[] = []
-  const to = Date.parse(q.to)
+  const from = Date.parse(q.from)
+  const prior: History = { peers: new Set(), issued: new Set() }
+  const older: History = { peers: new Set(), issued: new Set() }
   let retainedFrom: number | null = null
-  for (const row of scan({ window: 'all' }, Date.now(), Number.MAX_SAFE_INTEGER)) {
+  for (const r of requestHistory()) {
+    const time = Date.parse(String(r.earliest))
+    retainedFrom = Math.min(retainedFrom ?? time, time)
+    if (
+      time >= from ||
+      (r.experiment && q.experiments !== 'include') ||
+      (q.protocol && protocolFor(String(r.lure)) !== q.protocol) ||
+      (q.lure && q.lure !== r.instance)
+    )
+      continue
+    prior.peers.add(String(r.source))
+    if (time < comparisonStart) older.peers.add(String(r.source))
+    if (r.context) {
+      const key = JSON.stringify(['a2a', r.instance, r.context])
+      prior.issued.add(key)
+      if (time < comparisonStart) older.issued.add(key)
+    }
+  }
+  for (const row of scanRange(
+    new Date(comparisonStart).toISOString(),
+    Number.MAX_SAFE_INTEGER,
+    new Date(q.to).toISOString(),
+  )) {
     const time = Date.parse(row.timestamp)
-    retainedFrom = time
     const protocol = protocolFor(row.lure)
     const instance = row.lureId ?? row.lure
-    if ((q.protocol && protocol !== q.protocol) || (q.lure && q.lure !== instance) || time >= to) continue
+    if ((q.protocol && protocol !== q.protocol) || (q.lure && q.lure !== instance)) continue
     legacy(row)
     rows.push({ ...row, protocol, instance, time, runs: runIds(row, runs) })
   }
   rows.reverse()
   const visible = q.experiments === 'include' ? rows : rows.filter((r) => !r.runs.length)
-  const from = Date.parse(q.from)
   return {
     retainedFrom,
+    prior,
+    older,
     experiments: rows.filter((r) => r.time >= from && r.runs.length),
     current: visible.filter((r) => r.time >= from),
-    prior: visible.filter((r) => r.time < from),
+    previous: visible.filter((r) => r.time < from),
   }
 }
 type Gap = { start: number; end: number }
@@ -49,9 +73,8 @@ export function coverage(from: number, to: number, first: number | null, gaps: G
   return Math.max(0, to - start - missing)
 }
 const peers = (rows: Hit[]) => new Set(rows.map((r) => r.peer).filter((p) => p && p !== 'unknown'))
-export function metrics(rows: Hit[], prior: Hit[], sessions: Linked, covered: number, earlier: boolean) {
-  const ips = peers(rows),
-    past = peers(prior)
+export function metrics(rows: Hit[], prior: History, sessions: Linked, covered: number, earlier: boolean) {
+  const ips = peers(rows)
   const active = sessions.filter((s) => s.interactions)
   const errors = rows.filter((r) => (r.status ?? 0) >= 400)
   const routed = rows.filter((r) => r.protocol !== 'unmatched')
@@ -59,7 +82,7 @@ export function metrics(rows: Hit[], prior: Hit[], sessions: Linked, covered: nu
     requests: rows.length,
     sources: ips.size,
     interactions: rows.filter(success).length,
-    returning: earlier ? [...ips].filter((ip) => past.has(ip)).length : null,
+    returning: earlier ? [...ips].filter((ip) => prior.peers.has(ip)).length : null,
     depth: active.length ? active.reduce((n, s) => n + s.interactions, 0) / active.length : null,
     errorRate: rows.length ? (100 * errors.length) / rows.length : null,
     lureRate: routed.length ? (100 * errors.filter((r) => r.protocol !== 'unmatched').length) / routed.length : null,
@@ -139,13 +162,11 @@ function breakdowns(rows: Hit[], sessions: Linked, stats: ReturnType<typeof metr
   }
 }
 export function queryAnalytics(q: AnalyticsQuery, now = Date.now()) {
-  const { current, prior, retainedFrom, experiments } = retained(q)
   const from = Date.parse(q.from),
     to = Date.parse(q.to),
     span = to - from,
     size = sizes[q.bucket]
-  const previous = prior.filter((r) => r.time >= from - span),
-    older = prior.filter((r) => r.time < from - span)
+  const { current, prior, previous, older, retainedFrom, experiments } = retained(q, from - span)
   const gaps = interruptions(now)
     .map((g) => ({ start: Math.max(g.start, retainedFrom ?? to, from - span), end: Math.min(g.end, to) }))
     .filter((g) => g.end > g.start)
@@ -193,15 +214,17 @@ export function queryAnalytics(q: AnalyticsQuery, now = Date.now()) {
   const selected = [...known.values()].filter(
     (l) => (!q.protocol || l.kind === q.protocol) && (!q.lure || q.lure === l.id),
   )
+  const byInstance = Map.groupBy(current, (r) => r.instance)
+  const previousByInstance = before ? Map.groupBy(previous, (r) => r.instance) : null
   const lures = selected.map((l) => {
-    const rows = current.filter((r) => r.instance === l.id)
+    const rows = byInstance.get(l.id) ?? []
     return {
       ...l,
       requests: rows.length,
       sources: peers(rows).size,
       interactions: rows.filter(success).length,
       errors: rows.length ? (100 * rows.filter((r) => (r.status ?? 0) >= 400).length) / rows.length : null,
-      previous: before ? previous.filter((r) => r.instance === l.id).length : null,
+      previous: previousByInstance ? (previousByInstance.get(l.id)?.length ?? 0) : null,
       fresh: Date.parse(l.createdAt) >= from && Date.parse(l.createdAt) < to,
     }
   })

@@ -9,25 +9,22 @@ export function activity(db: DatabaseSync, id: string, now: number) {
   const recent: { id: number; time: string; method: string; status: number | null; session: string | null }[] = []
   const sessions = new Set<string>()
   const reached = new Set<string>()
-  const retained = new Set<string>()
+  const lifetime = db
+    .prepare(`SELECT count(*) AS events,max(timestamp) AS last,
+    count(DISTINCT nullif(CASE WHEN operation='message' THEN correlation ELSE json_extract(request_meta,'$.session') END,'')) AS retained
+    FROM events WHERE lure_id=? AND ${visibleTraffic('events')}`)
+    .get(id)
   let requests = 0,
     interactions = 0,
-    rejected = 0,
-    events = 0
-  let last: string | null = null
+    rejected = 0
   const rows = db.prepare(`SELECT id,operation,timestamp,http_status,request_id,correlation,
  json_extract(request_meta,'$.session') AS session,json_extract(request_meta,'$.rpcMethod') AS rpc,
  json_extract(request_meta,'$.requestedTool') AS tool,http_method,http_path,detail
- FROM events WHERE lure_id=? AND ${visibleTraffic('events')} ORDER BY timestamp DESC,id DESC`)
+ FROM events WHERE lure_id=? AND timestamp BETWEEN ? AND ? AND ${visibleTraffic('events')} ORDER BY timestamp DESC,id DESC`)
   const operations = new Map<string, { name: string; conversation: string | null; interaction: boolean }>()
   const http = []
-  for (const r of rows.iterate(id)) {
-    events++
-    last ??= String(r.timestamp)
+  for (const r of rows.iterate(id, new Date(start).toISOString(), new Date(now).toISOString())) {
     const session = r.operation === 'message' ? r.correlation : r.session
-    if (session) retained.add(String(session))
-    const time = Date.parse(String(r.timestamp))
-    if (time < start || time > now) continue
     if (session) sessions.add(String(session))
     if (r.operation === 'http_request') {
       http.push(r)
@@ -62,13 +59,13 @@ export function activity(db: DatabaseSync, id: string, now: number) {
       })
   }
   return {
-    events,
-    retained: retained.size,
+    events: Number(lifetime?.events),
+    retained: Number(lifetime?.retained),
     start,
     buckets,
     requests,
     interactions,
-    last,
+    last: lifetime?.last as string | null,
     rejected,
     methods: [...methods].sort((a, b) => b[1] - a[1]),
     sessions: sessions.size,

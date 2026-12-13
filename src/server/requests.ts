@@ -56,6 +56,20 @@ const requestTime = "coalesce(min(timestamp) FILTER (WHERE operation='http_reque
 const requestGroup = "GROUP BY coalesce(nullif(request_id,''),'event-'||id)"
 const excludeTests = "HAVING count(*) FILTER (WHERE correlation GLOB 'test_*')=0"
 
+// Coverage includes experiments, but returning sources and issued contexts
+// must be scoped separately. Keep the same request clock and test exclusion as Events.
+export function requestHistory() {
+  return database()
+    .prepare(`SELECT lure,instance,source,experiment,context,min(time) AS earliest FROM (
+    SELECT lure,coalesce(lure_id,lure) AS instance,source,${requestTime} AS time,
+      max(id IN (SELECT event_id FROM evaluation_links)) AS experiment,
+      CASE WHEN lure='a2a' AND json_extract(max(request_meta),'$.started')
+        THEN json_group_array(correlation ORDER BY id) FILTER (WHERE operation='message') ->> 0 END AS context
+    FROM events ${requestGroup} ${excludeTests}
+  ) GROUP BY lure,instance,source,experiment,context`)
+    .iterate()
+}
+
 export function eventsWithoutSession(from: string, until: string) {
   const counts = database()
     .prepare(`SELECT lure, count(*) AS n, sum(unlinked) AS unlinked FROM (

@@ -95,6 +95,23 @@ it('excludes synthetic and reviewed traffic, counts a reviewed request only once
   expect(queryAnalytics(include, now).buckets[0].experimentRequests).toBe(1)
   expect(queryRequests(evidence(include), now).rows[0].result).toContain('R-005, R-006')
 })
+it('retains only eligible source and A2A context history before the comparison window', () => {
+  const message = { id: 'ctx', rpcMethod: 'SendMessage', rpcResult: true }
+  const id = hit('a2a', 'message', { ...message, started: true, ms: -3 * day })
+  database().exec(`INSERT INTO evaluations VALUES(27,'now','{}');
+    INSERT INTO evaluation_links VALUES(27,${id - 1})`)
+  hit('a2a', 'message', { ...message, started: false, ms: -day })
+  hit('a2a', 'message', { ...message, started: false })
+  const report = queryAnalytics(q, now)
+  expect(report.metrics.previous.returning).toBe(0)
+  expect(report.metrics.current.returning).toBe(1)
+  const excluded = retained(q)
+  expect(journeys(excluded.current, excluded.prior).sessions[0].direct).toBe('context')
+  const included = { ...q, experiments: 'include' }
+  expect(queryAnalytics(included, now).metrics.previous.returning).toBe(1)
+  const history = retained(included)
+  expect(journeys(history.current, history.prior).sessions[0].direct).not.toBe('context')
+})
 it('keeps experiment and metric restrictions when suggesting which filter to remove', () => {
   const id = hit('openai', 'completion')
   database().exec(`INSERT INTO evaluations VALUES(7,'now','{}'); INSERT INTO evaluation_links VALUES(7,${id})`)

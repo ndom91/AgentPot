@@ -9,13 +9,9 @@ function correlation(r: Hit, source?: Drill['source']) {
     return r.events.find((e) => e.operation === 'chat_completion' || e.operation === 'completion')?.correlation
   return r.protocol === 'mcp' ? r.facts.session : r.events.find((e) => e.operation === 'message')?.correlation
 }
-export function journeys(rows: Hit[], prior: Hit[] = [], source?: Drill['source']) {
+export type History = { peers: Set<string>; issued: Set<string> }
+export function journeys(rows: Hit[], prior?: History, source?: Drill['source']) {
   const groups = new Map<string, Hit[]>()
-  const issued = new Set<string>()
-  for (const r of prior) {
-    const id = correlation(r, source)
-    if (id && r.protocol === 'a2a' && r.facts.started) issued.add(key(r, id))
-  }
   for (const r of rows) {
     const id = correlation(r, source)
     if (!id) continue
@@ -69,7 +65,7 @@ export function journeys(rows: Hit[], prior: Hit[] = [], source?: Drill['source'
       if (!discovery.has(JSON.stringify([first.instance, first.peer]))) direct = 'start'
     } else if (protocol === 'a2a') {
       if (group.some((r) => r.facts.started)) steps.push('send')
-      else if (first.facts.started === false && !issued.has(k)) direct = 'context'
+      else if (first.facts.started === false && !prior?.issued.has(k)) direct = 'context'
       if (interactions >= 2 || direct) steps.push('context')
     } else if (source !== 'overview' || protocol !== 'openai') continue
     sessions.push({
