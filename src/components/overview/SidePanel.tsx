@@ -81,7 +81,7 @@ function Stats({ data }: { data: OverviewData }) {
               <b className={!value ? 'ov-zero' : key === 'rejected' ? 'ov-warn' : undefined}>
                 {value.toLocaleString('en-US')}
               </b>
-              <Bars buckets={s.bars[key]} width={98} height={32} />
+              <Bars buckets={s.bars[key]} width={98} height={56} />
             </div>
             <small>{value ? note : key === 'events' && !data.lastEvent ? 'nothing recorded yet' : '—'}</small>
           </>

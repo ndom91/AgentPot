@@ -178,9 +178,8 @@
   color: var(--fg-100);
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 6px;
-  padding: 10px clamp(12px, 4cqi, 32px);
+  padding: 16px clamp(12px, 4cqi, 32px);
   outline-offset: -2px;
 }
 .ov-stats > a:where(:nth-child(odd)) {
@@ -195,12 +194,23 @@
 }
 .ov-stats a > div {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: flex-end;
+  gap: clamp(12px, 3cqi, 24px);
+  margin-top: auto;
+}
+/* The 30-day field is twice as tall, so pinning would strand the label far above its number. */
+:where(.overview[data-window="30d"]) .ov-stats > a {
+  justify-content: center;
+}
+:where(.overview[data-window="30d"]) .ov-stats a > div {
+  margin-top: 24px;
 }
 .ov-stats svg {
-  min-width: 0;
+  flex: 1;
+  min-width: 48px;
+  max-width: 220px;
+  height: 56px;
+  margin-bottom: 7px;
 }
 .ov-stats b,
 .ov-hour b {
@@ -628,6 +638,8 @@
   }
   .ov-stats svg {
     max-width: 50%;
+    height: 36px;
+    margin-bottom: 5px;
   }
   .ov-inventory {
     order: 1;
