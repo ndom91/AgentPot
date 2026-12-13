@@ -1,6 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
-import { allRequests } from '../../lib/requests'
 import {
   clock,
   elapsed,
@@ -107,17 +106,17 @@ function Cells({ row, now }: { row: SessionRow; now: number }) {
       <span
         className="sl-state"
         data-open={row.state === 'Open'}
-        title={row.state === 'Expired' ? `Expired after ${row.idleMinutes} min idle` : undefined}
+        title={
+          [
+            row.state === 'Expired' && `Expired after ${row.idleMinutes} min idle`,
+            row.kind === 'openai' && inferredHint,
+          ]
+            .filter(Boolean)
+            .join('. ') || undefined
+        }
       >
         {row.state}
-        <small>
-          {idle(row, now)}
-          {row.kind === 'openai' && (
-            <span className="sl-inferred" title={inferredHint}>
-              {row.state === 'Open' ? ' · ' : ''}inferred
-            </span>
-          )}
-        </small>
+        <small>{idle(row, now)}</small>
       </span>
     </>
   )
@@ -127,24 +126,17 @@ function ShortList({ data, search }: Pick<ListProps, 'data' | 'search'>) {
   const { unsessioned: u, wider } = data
   if (!u) return null
   return (
-    <section className="sl-note">
-      <p>{count(u.total, 'event')} had no session.</p>
-      <div>
-        <Link
-          to="/events"
-          className="button button-secondary"
-          preload={false}
-          search={{ ...allRequests, from: u.from, until: u.until, session: 'none' }}
-        >
-          View events without a session
-        </Link>
-        {wider && (
-          <Link to="/sessions" className="button button-ghost" search={{ ...search, window: wider, s: undefined }}>
-            {windows[wider]}
+    <p className="sl-note">
+      {count(u.total, 'event')} had no session.
+      {wider && (
+        <>
+          {' '}
+          <Link className="sl-note-link" to="/sessions" search={{ ...search, window: wider, s: undefined }}>
+            Show {windows[wider].toLowerCase()}
           </Link>
-        )}
-      </div>
-    </section>
+        </>
+      )}
+    </p>
   )
 }
 

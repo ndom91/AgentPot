@@ -90,7 +90,9 @@ function TurnList({ row, detail }: { row: SessionRow; detail: Conversation }) {
             {t.who === 'visitor' ? (
               <>
                 <div>
-                  <ProvenanceTag /> {gap} · {bytes(t.bytes)}
+                  <ProvenanceTag /> {gap}
+                  {/* A completion resends the whole history, so its request size says nothing about this message. */}
+                  {row.kind !== 'openai' && ` · ${bytes(t.bytes)}`}
                 </div>
                 <pre className="visitor-text">
                   <MarkedText turn={t} />
@@ -122,9 +124,8 @@ function Completions({ row, detail }: { row: Llm; detail: Conversation }) {
     <>
       <section>
         <h3>
-          Transcript <small>{row.progressSummary}</small>
+          Transcript <small>new messages per request</small>
         </h3>
-        <p className="sl-end">Only the new messages from each request are shown.</p>
         <TurnList row={row} detail={detail} />
         {row.state === 'Expired' && (
           <p className="sl-end">
@@ -211,12 +212,12 @@ function Facts({ row, detail: d }: { row: SessionRow; detail: Conversation }) {
             ['clientInfo', row.client ?? 'Not recorded'],
           ]
         : [
-            ['Inferred ID', row.id],
+            ['Session ID', row.id],
             ['Model', row.model ?? 'Not recorded'],
             [
               'System prompt',
               row.systemFingerprint
-                ? `${row.systemFingerprint}${d.prompt?.others ? ` · same as ${d.prompt.others} other ${d.prompt.others === 1 ? 'session' : 'sessions'}` : ''}`
+                ? `${row.systemFingerprint}${d.prompt?.others ? ` · ${d.prompt.others} more` : ''}`
                 : 'None sent',
             ],
           ]
@@ -273,15 +274,21 @@ export function SessionPreview({ data, index, select, search }: ListProps) {
             <Hint className="sl-inferred" label={inferredHint}>
               Inferred
             </Hint>
-          )}{' '}
-          ·{' '}
-          <span>
-            {row.state} {idle(row, data.now)}
-            {row.kind !== 'http'
-              ? ` · ${row.idleMinutes} min activity window`
-              : row.state === 'Open' &&
+          )}
+          <span
+            className="sl-status"
+            title={row.kind === 'http' ? undefined : `Open while active within ${row.idleMinutes} min`}
+          >
+            {[
+              row.state,
+              idle(row, data.now),
+              row.kind === 'http' &&
+                row.state === 'Open' &&
                 row.expiresAt &&
-                ` · expires ${new Date(row.expiresAt).toISOString().slice(11, 16)}`}
+                `expires ${new Date(row.expiresAt).toISOString().slice(11, 16)}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
         </div>
       </header>
