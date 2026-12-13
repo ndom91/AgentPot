@@ -7,18 +7,18 @@ import {
 } from '@tanstack/react-query'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { ExportDialog } from '../components/Dialogs'
 import { FilterChips, FilteredEvents } from '../components/FilteredEvents'
 import { ListError, ListRouteError } from '../components/ListError'
 import { Removed } from '../components/NotFound'
+import { PageSkeleton, SkeletonRows } from '../components/PageSkeleton'
 import { RequestPane } from '../components/RequestPane'
 import { RequestTable } from '../components/RequestTable'
 import { SelectFilter } from '../components/SelectFilter'
 import { TrafficEmpty } from '../components/TrafficEmpty'
 import { useDataReveal } from '../components/useDataReveal'
 import { useDelayed } from '../components/useDelayed'
-import { SkeletonRows } from '../components/Workspace'
 import { lureName } from '../lib/event-search'
 import { protocolBadge } from '../lib/protocols'
 import { ALL_SET_FILTER, isSetFilterActive, type SetFilter } from '../lib/request-filters'
@@ -68,6 +68,7 @@ function listQuery(filters: RequestSearch, pages = 1) {
 }
 
 export const Route = createFileRoute('/_operator/events')({
+  pendingComponent: PageSkeleton,
   head: () => ({ meta: [{ title: 'Events · AgentPot' }] }),
   validateSearch: normalizeRequests,
   loaderDeps: ({ search }) => ({
@@ -78,13 +79,16 @@ export const Route = createFileRoute('/_operator/events')({
   }),
   gcTime: 0,
   shouldReload: false,
-  loader: async ({ context, deps, location }) => {
+  loader: async ({ context, deps, location, cause }) => {
     if (import.meta.env.SSR) {
       if ((deps.event || deps.request) && !deps.closed && !(await context.queryClient.fetchQuery(detailQuery(deps))))
         throw notFound()
       return
     }
-    await context.queryClient.fetchInfiniteQuery(listQuery(deps.filters, normalizeRequests(location.search).pages))
+    if (cause !== 'stay')
+      await context.queryClient.ensureInfiniteQueryData(
+        listQuery(deps.filters, normalizeRequests(location.search).pages),
+      )
   },
   notFoundComponent: MissingEvent,
   errorComponent: ListRouteError,
@@ -105,8 +109,8 @@ function options(values: string[], filter: SetFilter) {
 
 function Events() {
   const navigate = Route.useNavigate()
-  const search = Route.useSearch()
-  const { filters } = Route.useLoaderDeps()
+  const search = useDeferredValue(Route.useSearch())
+  const filters = useMemo(() => eventListFilters(search), [search])
   const [scrolled, setScrolled] = useState(false)
   // Hold the current snapshot while reading older events so new rows don't shift the list.
   const follow = !filters.until && !scrolled

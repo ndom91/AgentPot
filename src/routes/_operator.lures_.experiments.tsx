@@ -6,6 +6,7 @@ import { EmptyState } from '../components/EmptyState'
 import { formatTime } from '../components/Evidence'
 import { LazyDetails } from '../components/LazyDetails'
 import { ListError, ListRouteError } from '../components/ListError'
+import { PageSkeleton } from '../components/PageSkeleton'
 import { Select } from '../components/Select'
 import { TextLink } from '../components/TextLink'
 import { reviewSchema, type SavedRun } from '../lib/evaluation'
@@ -22,6 +23,7 @@ function experimentsQuery() {
 }
 
 export const Route = createFileRoute('/_operator/lures_/experiments')({
+  pendingComponent: PageSkeleton,
   head: () => ({ meta: [{ title: 'Experiments · AgentPot' }] }),
   validateSearch: ({
     event,
@@ -35,7 +37,7 @@ export const Route = createFileRoute('/_operator/lures_/experiments')({
   gcTime: 0,
   loader: async ({ context }) => {
     if (import.meta.env.SSR) return
-    await context.queryClient.fetchQuery(experimentsQuery())
+    await context.queryClient.ensureQueryData(experimentsQuery())
   },
   component: Experiments,
   errorComponent: ListRouteError,

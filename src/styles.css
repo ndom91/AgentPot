@@ -484,17 +484,6 @@ button:disabled {
   z-index: 2;
   background: var(--bg-100);
 }
-.workspace-refresh {
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  right: 0;
-  padding: 1px 6px;
-  background: var(--accent-subtle);
-  color: var(--accent-text);
-  font: 11px / 15px var(--font-mono);
-  pointer-events: none;
-}
 .page-skeleton {
   flex: 1;
   min-width: 0;

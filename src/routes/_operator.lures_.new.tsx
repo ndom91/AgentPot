@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { primary, type Registry, RegistryPage, Tag } from '../components/lures/Common'
 import { Field, FormContext, firstError, PathField, Section } from '../components/lures/Fields'
 import { useRegistryMutation } from '../components/lures/useRegistryMutation'
+import { PageSkeleton } from '../components/PageSkeleton'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { applyPersona, type Kind, kinds, problems, protocol, template } from '../lib/lure-config'
@@ -11,6 +12,7 @@ import { registryLoader } from '../lib/registry-query'
 export const Route = createFileRoute('/_operator/lures_/new')({
   preloadStaleTime: 0,
   loader: registryLoader,
+  pendingComponent: PageSkeleton,
   validateSearch: (s: Record<string, unknown>): { kind?: Kind } => ({
     kind: s.kind === 'mcp' || s.kind === 'openai' || s.kind === 'http' || s.kind === 'a2a' ? s.kind : undefined,
   }),

@@ -1,9 +1,8 @@
 import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, useLocation } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useLocation } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { AppLayout } from '../components/AppLayout'
 import { ConsoleError } from '../components/ConsoleError'
-import { Workspace } from '../components/Workspace'
 import { safeNextPath } from '../lib/next-path'
 
 const getShell = createServerFn({ method: 'GET' })
@@ -36,7 +35,7 @@ function Operator() {
   const { data: shell } = useSuspenseQuery(shellQuery(next))
   return (
     <AppLayout {...shell}>
-      <Workspace />
+      <Outlet />
     </AppLayout>
   )
 }

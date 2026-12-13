@@ -2,10 +2,11 @@ import { queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { EmptyState } from '../components/EmptyState'
 import { usePhone } from '../components/GridField'
 import { ListError, ListRouteError } from '../components/ListError'
+import { PageSkeleton } from '../components/PageSkeleton'
 import { SelectFilter } from '../components/SelectFilter'
 import { SessionPreview } from '../components/sessions/Preview'
 import { SessionRows } from '../components/sessions/Rows'
@@ -45,6 +46,10 @@ const getSessions = createServerFn({ method: 'GET' })
     return sessionPage(data)
   })
 
+function sessionFilters({ q, page, lure, state, window }: SessionSearch) {
+  return { q, page, lure, state, window }
+}
+
 function sessionsQuery(search: SessionSearch) {
   return queryOptions({
     queryKey: ['sessions', search],
@@ -55,6 +60,7 @@ function sessionsQuery(search: SessionSearch) {
 }
 
 export const Route = createFileRoute('/_operator/sessions')({
+  pendingComponent: PageSkeleton,
   head: () => ({ meta: [{ title: 'Sessions · AgentPot' }] }),
   validateSearch: sessionSearch,
   beforeLoad: ({ search }) => {
@@ -66,14 +72,14 @@ export const Route = createFileRoute('/_operator/sessions')({
         replace: true,
       })
   },
-  loaderDeps: ({ search }) =>
-    search.from
-      ? search
-      : { q: search.q, page: search.page, lure: search.lure, state: search.state, window: search.window },
+  loaderDeps: ({ search }) => (search.from ? search : sessionFilters(search)),
   gcTime: 0,
   shouldReload: false,
-  loader: async ({ context, deps }) => {
-    if (!import.meta.env.SSR && !deps.from) await context.queryClient.fetchQuery(sessionsQuery(deps))
+  loader: async ({ context, deps, cause }) => {
+    if (import.meta.env.SSR || cause === 'stay') return
+    const scope = drill.safeParse(deps)
+    if (scope.success) await context.queryClient.ensureQueryData(linkedQuery(scope.data))
+    else await context.queryClient.ensureQueryData(sessionsQuery(deps))
   },
   component: Sessions,
   errorComponent: ListRouteError,
@@ -92,15 +98,20 @@ const linkedSessions = createServerFn({ method: 'GET' })
     return { total: matches.length, rows: matches.slice(offset, offset + 50) }
   })
 function Sessions() {
-  const scope = drill.safeParse(Route.useSearch())
-  return scope.success ? <LinkedSessions scope={scope.data} /> : <SessionList />
+  const search = useDeferredValue(Route.useSearch())
+  const scope = drill.safeParse(search)
+  return scope.success ? <LinkedSessions scope={scope.data} /> : <SessionList search={search} />
+}
+function linkedQuery(scope: Drill) {
+  return queryOptions({
+    queryKey: ['sessions', 'linked', scope],
+    queryFn: ({ signal }) => linkedSessions({ data: scope, signal }),
+    staleTime: 10_000,
+  })
 }
 function LinkedSessions({ scope }: { scope: Drill }) {
   const page = scope.page ?? 1
-  const { data } = useSuspenseQuery({
-    queryKey: ['sessions', 'linked', scope],
-    queryFn: ({ signal }) => linkedSessions({ data: scope, signal }),
-  })
+  const { data } = useSuspenseQuery(linkedQuery(scope))
   return (
     <section className="report">
       <header className="toolbar">
@@ -257,11 +268,10 @@ function Filters({ phone }: { phone: boolean }) {
   )
 }
 
-function SessionList() {
-  const list = useSuspenseQuery(sessionsQuery(Route.useLoaderDeps()))
+function SessionList({ search }: { search: SessionSearch }) {
+  const list = useSuspenseQuery(sessionsQuery(sessionFilters(search)))
   const { sessions, hasMore, countsByLure, wider } = list.data
   const shell = useShell()
-  const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const phone = usePhone()
   const { page = 1, q, lure, state, window } = search

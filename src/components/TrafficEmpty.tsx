@@ -10,9 +10,9 @@ import { getRequests } from '../server/request-list'
 import { EmptyState } from './EmptyState'
 import { ListError } from './ListError'
 import { Copy, Tag } from './lures/Common'
+import { SkeletonRows } from './PageSkeleton'
 import { clock, count, date, num } from './retention/shared'
 import { ListenerContext } from './SidebarStatus'
-import { SkeletonRows } from './Workspace'
 
 type Traffic = ReturnType<typeof retainedTraffic>
 type Lure = Traffic['lures'][number]

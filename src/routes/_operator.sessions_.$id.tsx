@@ -7,6 +7,7 @@ import { ConversationBody } from '../components/Conversation'
 import { ConfirmDialog, ExportDialog } from '../components/Dialogs'
 import { ListError, ListRouteError } from '../components/ListError'
 import { Removed } from '../components/NotFound'
+import { PageSkeleton } from '../components/PageSkeleton'
 import { RequestPane } from '../components/RequestPane'
 import { TextLink } from '../components/TextLink'
 import { stepSession } from '../lib/navigation-motion'
@@ -27,6 +28,7 @@ const remove = createServerFn({ method: 'POST' })
     return deleteConversation(data.id, data.revision, user.username ?? user.name)
   })
 export const Route = createFileRoute('/_operator/sessions_/$id')({
+  pendingComponent: PageSkeleton,
   head: () => ({ meta: [{ title: 'Conversation · AgentPot' }] }),
   validateSearch: search,
   loaderDeps: ({ search }) => search,

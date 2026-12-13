@@ -7,6 +7,7 @@ import { EmptyState } from '../components/EmptyState'
 import { PHONE_QUERY, usePhone } from '../components/GridField'
 import { ListError } from '../components/ListError'
 import { Copy } from '../components/lures/Common'
+import { PageSkeleton } from '../components/PageSkeleton'
 import { SelectFilter } from '../components/SelectFilter'
 import { ListenerContext } from '../components/SidebarStatus'
 import { Switch } from '../components/Switch'
@@ -26,9 +27,11 @@ import {
   protocols,
   stamp,
 } from '../lib/analytics'
+import { loadPage } from '../lib/operator-cache'
 import '../analytics.css'
 
 export const Route = createFileRoute('/_operator/analytics')({
+  pendingComponent: PageSkeleton,
   head: () => ({ meta: [{ title: 'Analytics · AgentPot' }] }),
   validateSearch: (raw): Options => options.safeParse(raw).data ?? {},
   preloadStaleTime: 0,
@@ -40,7 +43,7 @@ export const Route = createFileRoute('/_operator/analytics')({
       const now = Date.now()
       const search = options.safeParse(location.search).data ?? {}
       const { query } = analyticsReport(search, now, matchMedia(PHONE_QUERY).matches)
-      await context.queryClient.prefetchQuery(query)
+      await loadPage(context.queryClient, query)
       return now
     },
   },
@@ -90,7 +93,6 @@ function analyticsReport(search: Options, now: number, phone: boolean) {
   const key = params.toString()
   const query = queryOptions({
     queryKey: ['analytics', key],
-    gcTime: 10_000,
     staleTime: 1000,
     queryFn: async ({ signal }) => {
       const response = await fetch(`/api/analytics?${key}`, { signal })
@@ -115,12 +117,27 @@ function Analytics() {
   }, [search, from, to, navigate])
   const query = useQuery({
     ...report,
+    retryOnMount: false,
     placeholderData: keepPreviousData,
     enabled: !import.meta.env.SSR,
-    retryOnMount: false,
     refetchOnWindowFocus: false,
   })
-  if (query.error) return <ListError things="analytics" error={query.error} retry={() => void query.refetch()} />
+  // React Query clears the error as soon as a retry starts. Keep its panel mounted until the result arrives.
+  const [retryError, setRetryError] = useState<Error | null>(null)
+  const error = query.error ?? retryError
+  if (error)
+    return (
+      <ListError
+        things="analytics"
+        error={error}
+        retrying={!!retryError}
+        retry={async () => {
+          setRetryError(error)
+          await query.refetch()
+          setRetryError(null)
+        }}
+      />
+    )
   const data = query.data
   if (!data)
     return (

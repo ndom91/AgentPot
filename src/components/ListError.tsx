@@ -10,11 +10,13 @@ export function ListError({
   things,
   error,
   retry,
+  retrying = false,
   compact,
 }: {
   things: string
   error: unknown
   retry: () => void
+  retrying?: boolean
   compact?: boolean
 }) {
   const listener = useContext(ListenerContext)
@@ -46,8 +48,8 @@ export function ListError({
       title={`Couldn't load ${things}`}
       lead={`${cause} The decoy is separate${listening ? ' and still recording' : ''}.`}
       secondaryActions={
-        <button type="button" className="button button-secondary" onClick={retry}>
-          Try again
+        <button type="button" className="button button-secondary" onClick={retry} disabled={retrying}>
+          {retrying ? 'Retrying…' : 'Try again'}
         </button>
       }
     >

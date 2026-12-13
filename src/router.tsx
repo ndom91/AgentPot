@@ -30,6 +30,8 @@ export function getRouter() {
     scrollRestoration: true,
     defaultViewTransition: navigationMotion(),
     defaultPreload: 'intent',
+    defaultPendingMs: 500,
+    defaultPendingMinMs: 250,
     // Server render shows a failing route's own error component in place, so every route needs one.
     defaultErrorComponent: ConsoleError,
     defaultNotFoundComponent: NotFound,

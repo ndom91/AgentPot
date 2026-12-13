@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ExportDialog } from '../components/Dialogs'
 import { ListError } from '../components/ListError'
 import { Modal } from '../components/lures/Common'
+import { RetentionSkeleton } from '../components/PageSkeleton'
 import { Capture } from '../components/retention/Capture'
 import { DeleteNow, Saved } from '../components/retention/Delete'
 import { LimitSettings, UsageStrip, type Values } from '../components/retention/Limits'
@@ -17,17 +18,18 @@ import {
   usePreview,
   useReport,
 } from '../components/retention/shared'
-import { RetentionSkeleton } from '../components/Workspace'
+import { loadPage } from '../lib/operator-cache'
 import { type CaptureMode, limitError, limitFields } from '../lib/retention'
 
 export const Route = createFileRoute('/_operator/retention')({
+  pendingComponent: RetentionSkeleton,
   head: () => ({ meta: [{ title: 'Retention · AgentPot' }] }),
   gcTime: 0,
   preloadStaleTime: 0,
   loader: {
     staleReloadMode: 'blocking',
     handler: async ({ context, cause }) => {
-      if (!import.meta.env.SSR && cause === 'enter') await context.queryClient.prefetchQuery(reportQuery)
+      if (!import.meta.env.SSR && cause === 'enter') await loadPage(context.queryClient, reportQuery)
     },
   },
   component: Retention,

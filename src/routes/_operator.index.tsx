@@ -3,12 +3,15 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { ListError } from '../components/ListError'
 import { Dashboard } from '../components/overview/Dashboard'
+import { PageSkeleton } from '../components/PageSkeleton'
 import { ListenerContext } from '../components/SidebarStatus'
 import { normalizeEventSearch } from '../lib/event-search'
+import { loadPage } from '../lib/operator-cache'
 import { decoyState, type OverviewData, overviewHour, overviewWindow, type Period } from '../lib/overview'
 import '../overview.css'
 
 export const Route = createFileRoute('/_operator/')({
+  pendingComponent: PageSkeleton,
   head: () => ({ meta: [{ title: 'Overview · AgentPot' }] }),
   validateSearch: (search): { window?: Period; h?: string } => ({
     h: overviewHour.safeParse(search.h).data,
@@ -26,7 +29,7 @@ export const Route = createFileRoute('/_operator/')({
   loader: {
     staleReloadMode: 'blocking',
     handler: async ({ context, deps, cause }) => {
-      if (!import.meta.env.SSR && cause === 'enter') await context.queryClient.prefetchQuery(overviewQuery(deps.period))
+      if (!import.meta.env.SSR && cause !== 'preload') await loadPage(context.queryClient, overviewQuery(deps.period))
     },
   },
   component: Overview,
@@ -36,7 +39,6 @@ function overviewQuery(period: Period) {
   return queryOptions({
     queryKey: ['overview', period],
     staleTime: 1000,
-    gcTime: 10_000,
     queryFn: async ({ signal }): Promise<OverviewData> => {
       const response = await fetch(`/api/overview?window=${period}`, { signal })
       const body = await response.json()

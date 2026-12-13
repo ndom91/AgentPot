@@ -15,6 +15,7 @@ import {
 } from '../components/lures/Common'
 import { relative, stamp } from '../components/lures/format'
 import { Personas } from '../components/lures/Personas'
+import { PageSkeleton } from '../components/PageSkeleton'
 import { Hint } from '../components/Tooltip'
 import { type Kind, kinds, type Lure, routes } from '../lib/lure-config'
 import { refreshOperator } from '../lib/operator-cache'
@@ -24,6 +25,7 @@ import { runExperiments } from '../server/evaluation'
 export const Route = createFileRoute('/_operator/lures')({
   preloadStaleTime: 0,
   loader: registryLoader,
+  pendingComponent: PageSkeleton,
   head: () => ({ meta: [{ title: 'Lures · AgentPot' }] }),
   component: () => <RegistryPage>{(data) => <Inventory data={data} />}</RegistryPage>,
 })

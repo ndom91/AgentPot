@@ -1,14 +1,11 @@
-import { useIsFetching } from '@tanstack/react-query'
-import { Outlet, useRouterState } from '@tanstack/react-router'
-import { Suspense } from 'react'
+import { useLocation } from '@tanstack/react-router'
 import { rangeFor } from '../lib/overview'
 import { EmptyGrid } from './overview/CaptureField'
-import { useDelayed } from './useDelayed'
 import '../overview.css'
 import '../retention.css'
 import '../sessions.css'
 
-const pages = {
+const pages: Record<string, string> = {
   '/': 'Overview',
   '/analytics': 'Analytics',
   '/events': 'Events',
@@ -71,10 +68,10 @@ export function RetentionSkeleton() {
   )
 }
 
-function PageSkeleton({ path }: { path: string }) {
-  if (path === '/retention') return <RetentionSkeleton />
+export function PageSkeleton() {
+  const path = useLocation({ select: (location) => location.pathname })
   const conversation = path.startsWith('/sessions/')
-  const title = conversation ? 'Conversation' : pages[path as keyof typeof pages]
+  const title = conversation ? 'Conversation' : (pages[path] ?? 'Lure')
   if (path === '/')
     return (
       <div className="overview" role="status" aria-label="Loading overview" data-page-skeleton>
@@ -150,35 +147,5 @@ function PageSkeleton({ path }: { path: string }) {
         )}
       </div>
     </div>
-  )
-}
-
-export function Workspace() {
-  const current = useRouterState({ select: (s) => s.resolvedLocation?.pathname })
-  const target = useRouterState({ select: (s) => s.location.pathname })
-  const pending = useRouterState({ select: (s) => s.isLoading })
-  const fetching = useIsFetching({
-    predicate: (q) => !['shell', 'listener', 'overview-hour'].includes(String(q.queryKey[0])),
-  })
-  const switching = useDelayed(
-    pending && !!current && current !== target && (Object.hasOwn(pages, target) || target.startsWith('/sessions/')),
-    500,
-  )
-  const updating = useDelayed((pending && current === target) || fetching > 0, 500)
-  return (
-    <>
-      {updating && !switching && (
-        <span className="workspace-refresh" role="status">
-          Updating…
-        </span>
-      )}
-      {switching ? (
-        <PageSkeleton path={target} />
-      ) : (
-        <Suspense fallback={<PageSkeleton path={target} />}>
-          <Outlet />
-        </Suspense>
-      )}
-    </>
   )
 }

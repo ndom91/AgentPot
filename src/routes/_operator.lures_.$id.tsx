@@ -19,6 +19,7 @@ import { endpointNote, relative, stamp } from '../components/lures/format'
 import { Settings } from '../components/lures/Settings'
 import { Test } from '../components/lures/Test'
 import { useRegistryMutation } from '../components/lures/useRegistryMutation'
+import { PageSkeleton } from '../components/PageSkeleton'
 import { type Draft, type Lure, problems } from '../lib/lure-config'
 import { registryLoader } from '../lib/registry-query'
 import type { Activity } from '../server/lure-activity'
@@ -26,6 +27,7 @@ import type { Activity } from '../server/lure-activity'
 export const Route = createFileRoute('/_operator/lures_/$id')({
   preloadStaleTime: 0,
   loader: registryLoader,
+  pendingComponent: PageSkeleton,
   validateSearch: (s: Record<string, unknown>): { panel?: 'activity' | 'test' } => ({
     panel: s.panel === 'test' ? 'test' : 'activity',
   }),
