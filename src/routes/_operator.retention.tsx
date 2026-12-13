@@ -160,9 +160,8 @@ function Settings({ data }: { data: Report }) {
         {!dirty && !saved && (
           <footer>
             {data.savedAt
-              ? `Limits saved ${stamp(data.savedAt)}${data.savedBy ? ` by ${data.savedBy}` : ''}. `
-              : 'Default limits. '}
-            Saving a lower limit shows what it will delete first.
+              ? `Limits saved ${stamp(data.savedAt)}${data.savedBy ? ` by ${data.savedBy}` : ''}.`
+              : 'Default limits.'}
           </footer>
         )}
       </div>

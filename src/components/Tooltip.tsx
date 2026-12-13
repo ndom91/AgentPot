@@ -29,3 +29,14 @@ export function Tooltip({ label, children, side = 'bottom', align = 'center' }: 
     </RTooltip.Root>
   )
 }
+
+export function Hint({ label, className, children }: { label: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <Tooltip label={label}>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: focusable so keyboard users can open the tooltip */}
+      <span className={className} tabIndex={0}>
+        {children}
+      </span>
+    </Tooltip>
+  )
+}

@@ -5,6 +5,7 @@ import { lures } from '../lib/lures'
 import { formatTime } from './Evidence'
 import { LazyDetails } from './LazyDetails'
 import { Select } from './Select'
+import { Hint } from './Tooltip'
 
 function fraction({ matched, assessed }: { matched: number; assessed: number }) {
   return assessed ? `${matched}/${assessed}` : '—'
@@ -52,9 +53,13 @@ export function Comparison({ runs, initialSuite }: { runs: SavedRun[]; initialSu
                 <th scope="col">Runs</th>
                 <th scope="col">Discovery</th>
                 <th scope="col">Engaged</th>
-                <th scope="col">Expected</th>
+                <th scope="col">
+                  <Hint label="Behavior matched the test case.">Expected</Hint>
+                </th>
                 <th scope="col">Disclosed</th>
-                <th scope="col">Matched</th>
+                <th scope="col">
+                  <Hint label="Correct disclosures among those assessed.">Matched</Hint>
+                </th>
                 <th scope="col">Compatible</th>
               </tr>
             </thead>
@@ -76,10 +81,6 @@ export function Comparison({ runs, initialSuite }: { runs: SavedRun[]; initialSu
               ))}
             </tbody>
           </table>
-          <p className="caption">
-            Fractions count runs with known outcomes. Expected means behavior matched the test case. Matched counts
-            correct disclosures among those assessed. A dash means no applicable data.
-          </p>
           <p>
             {totals.interactions} interactions
             {totals.followUps !== null && ` · ${totals.followUps} HTTP follow-up turns`}

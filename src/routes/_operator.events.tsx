@@ -244,7 +244,6 @@ function Events() {
             <span className="toolbar-count">0 recorded</span>
             {indicator}
           </div>
-          <p className="empty-hint">Filters appear once there's something to filter.</p>
         </header>
         <div className="request-list">
           <TrafficEmpty />
@@ -257,8 +256,8 @@ function Events() {
         <div className="request-heading">
           <h1 id="events-title">Events</h1>
           <span className="toolbar-count">
-            {count} {lure ? `${lureName(lure)} request${count === 1 ? '' : 's'}` : count === 1 ? 'event' : 'events'} ·{' '}
-            {rawCount} raw {rawCount === 1 ? 'event' : 'events'}
+            {count} {lure ? `${lureName(lure)} request${count === 1 ? '' : 's'}` : count === 1 ? 'event' : 'events'}
+            {rawCount > 0 && rawCount !== count && ` · ${rawCount} raw ${rawCount === 1 ? 'event' : 'events'}`}
           </span>
           {indicator}
         </div>

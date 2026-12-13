@@ -224,12 +224,6 @@
 .conversation-details section > p {
   margin-top: 5px;
 }
-.unanswered {
-  margin-top: 12px;
-}
-.unanswered code {
-  margin-top: 4px;
-}
 .conversation-actions {
   border-top: 1px solid var(--line-200);
   padding-top: 16px;

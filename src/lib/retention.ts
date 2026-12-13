@@ -5,7 +5,6 @@ export const limitFields = [
   {
     key: 'days',
     label: 'Retention window',
-    hint: 'Events older than this are removed.',
     min: 1,
     max: 365,
     unit: 'days',
@@ -13,7 +12,6 @@ export const limitFields = [
   {
     key: 'maxEvents',
     label: 'Event cap',
-    hint: 'Oldest events go first when the count is over.',
     min: 2,
     max: maxRetainedEvents,
     unit: 'events',
@@ -21,7 +19,7 @@ export const limitFields = [
   {
     key: 'maxMiB',
     label: 'Evidence cap',
-    hint: 'Captured content and request metadata, UTF-8.',
+    hint: 'Content and request metadata',
     min: 1,
     max: 4096,
     unit: 'MiB',

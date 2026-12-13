@@ -160,27 +160,15 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
           <div className="lu-flex">
             {a.requests} <Spark a={a} />
           </div>
-          <small>incl. 4xx rejections</small>
         </div>
         <div>
           <small>Interactions</small>
           {a.interactions}
-          <small>
-            {{ http: 'visitor messages', mcp: 'tools/call', openai: 'completions', a2a: 'SendMessage' }[saved.kind]}
-          </small>
         </div>
         <div>
           <small>Reached an interaction</small>
           {a.sessions ? `${a.reached} of ${a.sessions}` : '—'}
-          <small>
-            {saved.kind === 'a2a'
-              ? 'contexts'
-              : saved.kind === 'http'
-                ? 'conversations'
-                : a.sessions
-                  ? 'reported sessions'
-                  : 'no session IDs'}
-          </small>
+          {!a.sessions && (saved.kind === 'mcp' || saved.kind === 'openai') && <small>no session IDs</small>}
         </div>
         <div>
           <small>Last activity</small>
@@ -265,9 +253,7 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
             ) : (
               <small>
                 Saved {stamp(saved.updatedAt)}
-                {data.live
-                  ? ' and applied to the decoy. Changes apply from the next request.'
-                  : '. Changes apply when the decoy comes back.'}
+                {!data.live && '. Changes apply when the decoy comes back.'}
               </small>
             )}
           </div>
@@ -343,11 +329,7 @@ function ActivityRail({ a, l }: { a: Activity; l: Lure }) {
               {a.sessions} {a.sessions === 1 ? 'session' : 'sessions'} →
             </Link>
           </div>
-          <p>
-            {a.sessions
-              ? `${a.reached} of ${a.sessions} ${l.kind === 'mcp' ? 'reported sessions called a tool' : 'conversations included a visitor message'}.`
-              : 'No session identifiers were recorded in the last 7 days.'}
-          </p>
+          {!a.sessions && <p>No session identifiers were recorded in the last 7 days.</p>}
         </div>
       )}
       <div>

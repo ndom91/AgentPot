@@ -8,12 +8,12 @@ import { bytes, duration } from './RequestTable'
 import { TextLink } from './TextLink'
 
 const date = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-function Section({ title, note, children }: { title: string; note: ReactNode; children: ReactNode }) {
+function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
     <section>
       <h3>
         {title}
-        <span>{note}</span>
+        {note && <span>{note}</span>}
       </h3>
       {children}
     </section>
@@ -49,6 +49,11 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
   const capture = row.events.find((e) =>
     ['message', 'chat_completion', 'tool_call'].includes(e.operation),
   )?.capture_status
+  const body = content.length ? 'full body' : 'body'
+  const unstored = f.headers ? `Auth and ${body}` : `Headers, auth and ${body}`
+  const bodyNote = content.length
+    ? 'selected fields below'
+    : (capture ?? (f.policy === 'content' ? 'metadata only for this operation' : f.policy))
   async function copyRequest() {
     setCopy('')
     try {
@@ -74,7 +79,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           ×
         </button>
       </header>
-      <Section title="Observed" note="recorded by AgentPot">
+      <Section title="Observed">
         <dl>
           <Field label="Method">{row.verb ?? '—'}</Field>
           <Field label="Path">{row.path ?? 'Not captured'}</Field>
@@ -111,7 +116,6 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           <Field label="Tool">{f.requestedTool}</Field>
           <Field label="Accept">{f.headers?.Accept}</Field>
           <Field label="User-Agent">{f.headers?.['User-Agent']}</Field>
-          {!f.headers && <Field label="Headers">[not stored]</Field>}
         </dl>
         {extraHeaders.length > 0 && (
           <details className="extra-headers disclosure">
@@ -127,22 +131,12 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
             </div>
           </details>
         )}
+        <p className="caption not-stored">
+          {unstored} not stored{bodyNote && ` · ${bodyNote}`} ·{' '}
+          <TextLink to="/retention">Change capture policy</TextLink>
+        </p>
       </Section>
-      <Section title="Not stored" note="capture policy">
-        <dl>
-          <Field label="Authorization">[not stored]</Field>
-          <Field label="Request body">
-            [not stored] ·{' '}
-            {content.length
-              ? 'selected fields only'
-              : (capture ??
-                (f.policy === 'content' ? 'metadata only for this operation' : f.policy) ??
-                'policy unknown')}
-          </Field>
-        </dl>
-        <TextLink to="/retention">Change capture policy</TextLink>
-      </Section>
-      <Section title="Response" note="static, from the decoy">
+      <Section title="Response">
         {f.tools ? (
           <dl>
             <Field label="Tools">{f.tools.join(', ') || 'None'}</Field>
@@ -170,7 +164,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
         ) : null}
       </Section>
       {content.length > 0 && (
-        <Section title={turn ? 'Transcript' : 'Captured fields'} note={capture}>
+        <Section title={turn ? 'Transcript' : 'Captured fields'} note={capture === 'captured' ? undefined : capture}>
           {content.map((e) => (
             <Evidence key={e.id} event={e} />
           ))}

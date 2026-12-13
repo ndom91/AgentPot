@@ -53,14 +53,16 @@ function Experiments() {
       <header className="toolbar">
         <div>
           <TextLink to="/lures">Lures</TextLink> / <h1>Experiments</h1>
-          <span className="toolbar-count">{runs.length} saved runs</span>
+          <span className="toolbar-count">
+            {runs.length} saved {runs.length === 1 ? 'run' : 'runs'}
+          </span>
         </div>
       </header>
       {!runs.length && !selection && (
         <EmptyState
           kind="none-yet"
           title="No experiments yet"
-          lead="Choose Test all lures on the Lures page to check enabled lures with synthetic requests. Only the reports are saved."
+          lead="Run Test all lures from the Lures page. Only reports are saved."
           primaryAction={
             <Link className="button button-primary" to="/lures">
               Go to Lures
@@ -98,9 +100,7 @@ function Experiments() {
       {runs.length > 0 && (
         <section className="run-list" aria-labelledby="run-history">
           <h2 id="run-history">Run history</h2>
-          <p className="caption">
-            Up to 100 runs. Reviews expire with their linked events. A call alone does not identify an AI agent.
-          </p>
+          <p className="caption">Up to 100 runs.</p>
           {runs.map((run) => (
             <RunDetails key={run.id} run={run} />
           ))}
@@ -216,8 +216,9 @@ function RunDetails({ run }: { run: SavedRun }) {
       id={`run-${run.id}`}
       summary={
         <>
-          #{run.id} · {run.name} · {run.lureName ?? lures[run.lure].name} {run.version && `v${run.version}`} ·{' '}
-          {run.method} · {formatTime(run.timestamp)}
+          #{run.id} · {/^[a-f0-9-]{36}$/.test(run.name) ? <bdi title={run.name}>{run.name.slice(0, 8)}</bdi> : run.name}{' '}
+          · {run.lureName ?? lures[run.lure].name} {run.version && `v${run.version}`} · {run.method} ·{' '}
+          {formatTime(run.timestamp)}
         </>
       }
     >

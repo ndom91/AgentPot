@@ -79,9 +79,7 @@ export function LiveTail({ data, now }: { data: OverviewData; now: number }) {
           <button className="ov-follow" type="button" onClick={() => setPause(undefined)}>
             {pending} new event{pending === 1 ? '' : 's'} · show and follow
           </button>
-          <p className="ov-paused">
-            Paused at {clock(pause.at)}. New events keep counting above; the list holds still while you read.
-          </p>
+          <p className="ov-paused">Paused at {clock(pause.at)}</p>
         </>
       )}
       {!!rows.length && (

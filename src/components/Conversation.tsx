@@ -41,26 +41,10 @@ function Summary({ data: d }: { data: Conversation }) {
         value={d.started.slice(11, 23)}
         note={`${date.format(new Date(d.started)).replace(',', '')} · UTC`}
       />
-      <Fact
-        label="Active for"
-        value={elapsed(Date.parse(d.last) - Date.parse(d.started))}
-        note={d.state === 'Expired' ? 'then idle until expiry' : undefined}
-      />
-      <Fact
-        label={agent ? 'Visitor turns' : 'Requests'}
-        value={d.messages}
-        note={
-          agent && d.turns.every((turn) => turn.who === 'visitor' || turn.text !== null)
-            ? `${d.messages === 2 ? 'both ' : d.messages === 1 ? '' : 'all '}answered by the decoy`
-            : undefined
-        }
-      />
+      <Fact label="Active for" value={elapsed(Date.parse(d.last) - Date.parse(d.started))} />
+      <Fact label={agent ? 'Visitor turns' : 'Requests'} value={d.messages} />
       {agent ? (
-        <Fact
-          label="Script reached"
-          value={`${reached?.id ?? '0'} of ${d.script.length}`}
-          note={reached?.status === 'asked' ? `${reached.id} not answered` : undefined}
-        />
+        <Fact label="Script reached" value={`${reached?.id ?? '0'} of ${d.script.length}`} />
       ) : (
         <Fact label="Tools called" value={d.tools} />
       )}
@@ -75,7 +59,6 @@ function Summary({ data: d }: { data: Conversation }) {
               ))
             : '—'
         }
-        note={d.runs.length ? undefined : 'not part of a run'}
       />
     </dl>
   )
@@ -108,7 +91,7 @@ function Transcript({ data: d }: { data: Conversation }) {
   return (
     <>
       <section>
-        <Heading note={`${d.script.length} questions, asked in order`}>Decoy script</Heading>
+        <Heading>Decoy script</Heading>
         <ol className="script-steps">
           {d.script.map((step) => (
             <li key={step.id} data-step={step.status}>
@@ -121,9 +104,7 @@ function Transcript({ data: d }: { data: Conversation }) {
         </ol>
       </section>
       <section>
-        <Heading note={`times ${short ? `are ${prefix.slice(11)}:xx` : 'in'} UTC · visitor text shown as plain text`}>
-          Transcript
-        </Heading>
+        <Heading note={`times ${short ? `are ${prefix.slice(11)}:xx` : 'in'} UTC`}>Transcript</Heading>
         <ol className="turns">
           {d.turns.map((turn, i) => (
             <li key={`${turn.event}-${turn.who}`}>
@@ -136,7 +117,6 @@ function Transcript({ data: d }: { data: Conversation }) {
               {turn.who === 'visitor' ? (
                 <div>
                   <div className="turn-head">
-                    <strong>Visitor</strong>
                     <ProvenanceTag />
                     <small>
                       event {turn.event} · {bytes(turn.bytes)}
@@ -188,7 +168,6 @@ function Observed({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Details({ data: d, actions }: { data: Conversation; actions: ReactNode }) {
-  const unanswered = d.script.filter((step) => step.status === 'asked')
   return (
     <aside aria-label="Conversation details" className="conversation-details">
       {d.lure === 'agent' && (
@@ -207,7 +186,7 @@ function Details({ data: d, actions }: { data: Conversation; actions: ReactNode 
                   </div>
                 ))}
               </dl>
-              <p>Pulled out by pattern, not verified. Highlighted in the transcript.</p>
+              <p>Pattern-matched, unverified.</p>
             </>
           ) : (
             <p>
@@ -216,16 +195,10 @@ function Details({ data: d, actions }: { data: Conversation; actions: ReactNode 
                 : 'Nothing matched the extractors.'}
             </p>
           )}
-          {!!unanswered.length && (
-            <div className="unanswered">
-              Asked but not answered
-              <code>{unanswered.map((step) => step.topics).join(' · ')}</code>
-            </div>
-          )}
         </section>
       )}
       <section>
-        <Heading note="recorded by AgentPot">Observed</Heading>
+        <Heading>Observed</Heading>
         <dl>
           <Observed label="Conversation">
             <bdi>{d.id}</bdi>
@@ -247,10 +220,12 @@ function Details({ data: d, actions }: { data: Conversation; actions: ReactNode 
           <Observed label="Bytes">
             {bytes(d.received)} in · {bytes(d.sent)} out
           </Observed>
-          <Observed label="State">
-            {d.state.toLowerCase()}
-            {!!d.expires && ` ${d.state === 'Active' ? 'until ' : ''}${clock(new Date(d.expires).toISOString())} UTC`}
-          </Observed>
+          {!!d.expires && (d.state === 'Active' || d.lure !== 'agent') && (
+            <Observed label="State">
+              {d.state.toLowerCase()} {d.state === 'Active' ? 'until ' : ''}
+              {clock(new Date(d.expires).toISOString())} UTC
+            </Observed>
+          )}
         </dl>
       </section>
       <section>

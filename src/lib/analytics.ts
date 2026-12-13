@@ -52,7 +52,7 @@ export const dates = (a: string, b: string) =>
     new Date(Date.parse(b) - 1),
   )
 export function change(n: number | null, old: number | null, rate = false) {
-  if (old === null || n === null) return 'no comparison'
+  if (old === null || n === null) return '—'
   if (!old && !rate) return n ? '0 before' : 'unchanged'
   return `${n > old ? '↑' : n < old ? '↓' : '→'} ${num(Math.abs(n - old) * (rate ? 1 : 100 / old))} ${rate ? 'pts' : '%'}`
 }

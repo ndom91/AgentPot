@@ -10,6 +10,7 @@ import { Copy } from '../components/lures/Common'
 import { SelectFilter } from '../components/SelectFilter'
 import { ListenerContext } from '../components/SidebarStatus'
 import { Switch } from '../components/Switch'
+import { Tooltip } from '../components/Tooltip'
 import {
   analyticsQuery,
   change,
@@ -181,12 +182,7 @@ function Analytics() {
               <Section {...props} />
             </SectionBoundary>
           ))}
-          <footer>
-            Counts describe requests and what the protocol linked, not who sent them. A source IP can be many clients,
-            and one client can use many IPs. A successful interaction means a client followed the protocol far enough to
-            get an answer; it doesn’t show that it was an AI agent, or that it meant harm. Synthetic test traffic is
-            never counted.
-          </footer>
+          <footer>Counts describe requests, not identities or intent.</footer>
         </div>
       )}
     </div>
@@ -329,7 +325,6 @@ function Controls({ data, phone, search, update }: Props) {
           requests
         </span>
         {!phone && include}
-        <span>Synthetic test traffic is never counted.</span>
         {data.gaps.map((g) => (
           <small key={g.start}>
             no data: {stamp(g.start)}–{stamp(g.end)} (decoy down)
@@ -353,52 +348,62 @@ function Metrics({
 }: Props) {
   const span = Date.parse(range.to) - Date.parse(range.from)
   const cells = [
-    ['requests', 'Requests', 'Lures + unrouted'],
-    ['sources', 'Unique source IPs', 'An IP isn’t a person or an agent'],
-    ['interactions', 'Successful interactions', 'Answered by the protocol'],
-    ['returning', 'Returning sources', m.returning === null ? 'No earlier data' : 'IPs seen before this range'],
-    ['depth', 'Avg interaction depth', `${m.linked} linked sessions with answers`],
-    ['errorRate', 'Error rate', `${num(m.lureRate)}% on lures · ${m.unroutedErrors} unrouted errors`],
+    ['requests', 'Requests', null, 'Lure and unrouted requests'],
+    ['sources', 'Unique source IPs', null, 'An IP isn’t a person or an agent'],
+    ['interactions', 'Successful interactions', null, 'Answered by the protocol'],
+    ['returning', 'Returning sources', m.returning === null ? 'No earlier data' : null, 'IPs seen before this range'],
+    ['depth', 'Avg interaction depth', `${m.linked} linked sessions with answers`, null],
+    ['errorRate', 'Error rate', `${num(m.lureRate)}% on lures · ${m.unroutedErrors} unrouted errors`, null],
   ] as const
   return (
     <div className="an-metrics">
-      {cells.map(([k, label, caption]) => {
+      {cells.map(([k, label, caption, hint]) => {
         const rate = k === 'errorRate',
           old = p?.[k] ?? null
         const body = (
           <>
-            <span>{label}</span>
+            <span className={hint ? 'an-hint' : undefined}>{label}</span>
             <strong>
               {num(m[k])}
               {rate && m[k] !== null ? ' %' : ''}
             </strong>
-            <small data-trend={comparisonTone(m[k], old, rate)}>
-              {!range.compare ? 'Comparison off' : change(m[k], old, rate)}
-              {old !== null && (old || rate) ? ` · ${num(old)}${rate ? '%' : ''} before` : ''}
-            </small>
+            {old !== null && m[k] !== null && (
+              <small data-trend={comparisonTone(m[k], old, rate)}>
+                {change(m[k], old, rate)}
+                {old || rate ? ` · ${num(old)}${rate ? '%' : ''} before` : ''}
+              </small>
+            )}
             {p && old !== null && p.coverage < span && (
               <small>
                 partial · covers {num(Math.floor((10 * p.coverage) / day) / 10)} of {num(span / day)} days
               </small>
             )}
-            <p>{caption}</p>
+            {caption && <p>{caption}</p>}
           </>
         )
-        return k === 'depth' ? (
-          <Link key={k} to="/sessions" search={{ ...range, reached: 'active' }}>
-            {body}
-          </Link>
+        const card =
+          k === 'depth' ? (
+            <Link key={k} to="/sessions" search={{ ...range, reached: 'active' }}>
+              {body}
+            </Link>
+          ) : (
+            <Link
+              key={k}
+              to="/events"
+              search={{
+                ...evidence(range),
+                measure: rate ? 'errors' : k === 'interactions' || k === 'returning' ? k : undefined,
+              }}
+            >
+              {body}
+            </Link>
+          )
+        return hint ? (
+          <Tooltip key={k} label={hint}>
+            {card}
+          </Tooltip>
         ) : (
-          <Link
-            key={k}
-            to="/events"
-            search={{
-              ...evidence(range),
-              measure: rate ? 'errors' : k === 'interactions' || k === 'returning' ? k : undefined,
-            }}
-          >
-            {body}
-          </Link>
+          card
         )
       })}
     </div>
@@ -427,7 +432,6 @@ function Waiting({ data }: Props) {
           </div>
         )
       })}
-      <p>Test traffic is never counted here, so testing a lure won’t fill this page.</p>
     </EmptyState>
   )
 }

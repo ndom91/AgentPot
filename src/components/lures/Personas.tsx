@@ -144,9 +144,7 @@ export function Personas({ data }: { data: Registry }) {
           ＋ New persona
         </button>
       </div>
-      <p>
-        How a lure introduces itself and what its scripted text sounds like. Presets are read-only: customize a copy.
-      </p>
+      <p>Presets are read-only.</p>
       <div className="lu-personas">
         <div className="lu-person lu-labels">
           <span>Persona</span>

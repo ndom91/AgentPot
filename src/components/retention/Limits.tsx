@@ -26,7 +26,6 @@ export function NextCleanup({ data }: { data: Report }) {
     <div className="rt-next" data-failed={!!data.lastCleanup?.error}>
       Next cleanup
       <div>{clock(data.nextCleanup, false)} UTC</div>
-      <small>hourly, and after every new event</small>
     </div>
   )
 }
@@ -41,7 +40,6 @@ export function UsageStrip({ data }: { data: Report }) {
           {num(u.events)} <span>of {num(limits.maxEvents)}</span>
         </div>
         <Meter ratio={ratios.maxEvents} label="Event cap" />
-        <small>{percent(ratios.maxEvents)} of the event cap</small>
       </div>
       <div>
         Evidence
@@ -52,7 +50,6 @@ export function UsageStrip({ data }: { data: Report }) {
           </span>
         </div>
         <Meter ratio={ratios.maxMiB} label="Evidence cap" />
-        <small>{percent(ratios.maxMiB)} of the evidence cap</small>
       </div>
       <div>
         Oldest event
@@ -60,16 +57,12 @@ export function UsageStrip({ data }: { data: Report }) {
           {expires ? shortDuration(age) : '—'} <span>of {count(limits.days, 'day')}</span>
         </div>
         <Meter ratio={ratios.days} label="Retention window" />
-        <small>{expires ? `leaves ${stamp(expires)}` : 'No events stored'}</small>
       </div>
       <div>
         On disk
         <div>
           <Bytes value={disk.databaseBytes + disk.walBytes} />
         </div>
-        <small>
-          database <Bytes value={disk.databaseBytes} /> · log <Bytes value={disk.walBytes} />
-        </small>
       </div>
       <NextCleanup data={data} />
     </div>
@@ -126,7 +119,7 @@ function Impact({ selection, p }: { selection: Selection; p: Preview }) {
       </dl>
       <div className="rt-flex">
         <ExportSelection selection={selection} preview={p} />
-        <p>JSON, the same format as Events export. Do it before saving.</p>
+        <p>Export before saving.</p>
       </div>
     </div>
   )
@@ -176,21 +169,20 @@ export function LimitSettings({
   return (
     <section>
       <h2>Limits</h2>
-      <p>How much evidence AgentPot keeps before it removes the oldest.</p>
       <div className="rt-limit rt-labels" aria-hidden="true">
         <span>Limit</span>
         <span>Keep at most</span>
         <span>Now</span>
       </div>
       {limitFields.map((field) => {
-        const { key, label, min, max, unit, hint } = field
+        const { key, label, min, max, unit } = field
         const error = limitError(field, selection.limits[key])
         const edited = selection.limits[key] !== data.limits[key]
         return (
           <div className="rt-limit" key={key}>
             <div>
               <label htmlFor={`rt-${key}`}>{label}</label>
-              <p>{hint}</p>
+              {'hint' in field && <p>{field.hint}</p>}
             </div>
             <div>
               <div className="rt-input">
@@ -229,8 +221,6 @@ export function LimitSettings({
         <p className="rt-warn">Saving deletes {count(preview.runs, 'experiment run')}.</p>
       ) : null}
       <p className="rt-foot">
-        Older events are removed until all three limits are met. Cleanup runs at startup, every hour, when a limit
-        changes and after each new event.{' '}
         {acting.length
           ? `Cleanup is due now: over the ${acting.join(' and ')}.`
           : current.ratios.maxEvents === 1

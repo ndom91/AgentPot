@@ -156,6 +156,13 @@
   gap: 4px 16px;
   font-size: 12px;
 }
+.an-selection {
+  min-height: 1.55em;
+}
+.an-hint {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
 .an-selection strong {
   color: var(--accent-text);
 }

@@ -17,8 +17,7 @@ export const title = (cell: Hour) =>
   `${titleDate.format(new Date(cell.day)).replace(',', '')} · ${two(cell.hour)}:00–${two(cell.hour)}:59`
 const count = (n: number, label: string) => `${n} ${label}${n === 1 ? '' : 's'}`
 
-function Hint({ data, now }: { data: OverviewData; now: number }) {
-  const { range, decoy, hours, stats, lastEvent } = data
+function hint({ range, decoy, stats, lastEvent }: OverviewData, now: number) {
   if (decoy.stopped)
     return `Not recording since ${new Date(decoy.stopped).toISOString().slice(11, 16)}. Hours after that may be missing events.`
   if (!decoy.listening) return 'Waiting for a heartbeat. Recent hours may be missing events.'
@@ -38,15 +37,7 @@ function Hint({ data, now }: { data: OverviewData; now: number }) {
         )}
       </>
     )
-  const quiet = Math.floor(hours.findIndex((h) => h.events) / 24)
-  if (quiet >= 2) return `Quiet for ${quiet} days, then the first request arrived.`
-  const current = hours[hours.length - 24 + Number(range.until.slice(11, 13))]
-  if (current?.events && !hours.some((h) => h.events > current.events)) {
-    const kinds = Object.entries(stats.newByKind).filter(([, n]) => n)
-    const kind = kinds.length === 1 ? `${kinds[0][0] === 'openai' ? 'OpenAI' : kinds[0][0].toUpperCase()} ` : ''
-    return `${count(current.events, 'event')} so far this hour · ${count(stats.startedThisHour, `new ${kind}session`)} · ${count(current.byLure.unrouted ?? 0, 'unrouted probe')}.`
-  }
-  return 'Events per hour, UTC.'
+  return null
 }
 
 function Legend() {
@@ -227,6 +218,7 @@ function Grid({ data, pinned, pin }: { data: GridData } & Partial<Selection>) {
 const HourGrid = memo(Grid)
 export function CaptureField({ data, now, pinned, pin }: { data: OverviewData; now: number } & Selection) {
   const { range } = data
+  const note = hint(data, now)
   return (
     <section className="ov-field">
       <div className="ov-line">
@@ -237,9 +229,7 @@ export function CaptureField({ data, now, pinned, pin }: { data: OverviewData; n
             : '1 cell = 1 hour'}
         </small>
       </div>
-      <p>
-        <Hint data={data} now={now} />
-      </p>
+      {note && <p>{note}</p>}
       <HourGrid data={data} pinned={pinned} pin={pin} />
       <Legend />
     </section>
@@ -250,7 +240,6 @@ export function EmptyGrid({ range }: Pick<GridData, 'range'>) {
   return (
     <section className="ov-field">
       <h2>Capture field</h2>
-      <div className="ov-placeholder" />
       <Grid data={{ range, hours: emptyHours(range), lastEvent: null }} />
       <Legend />
     </section>

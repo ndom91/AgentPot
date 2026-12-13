@@ -380,11 +380,8 @@
   color: var(--fg-400);
   margin-top: 7px;
 }
-.lu-note,
 .lu-alert {
   padding: 14px 20px;
-}
-.lu-alert {
   border-bottom: 1px solid var(--line-200);
 }
 .lu-skeleton {
@@ -559,7 +556,7 @@
 .lu-tool :where(label) small {
   display: block;
 }
-.lu-strip small:where(:last-child) {
+.lu-strip small:where(:not(:first-child)) {
   font: 11px / 18px var(--font-mono);
 }
 .lu-strip time {

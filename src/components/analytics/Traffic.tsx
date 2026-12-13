@@ -109,18 +109,17 @@ export function Traffic({ data, search, update, phone }: Props) {
           </div>
         )}
       </div>
-      {chosen.length ? (
+      {(!!chosen.length || !phone) && (
         <p className="an-selection" role="status">
-          <strong>
-            Selected {stamp(scope.from)} – {stamp(scope.to)} UTC
-          </strong>
-          <span>{summary(chosen)}</span>
+          {!!chosen.length && (
+            <>
+              <strong>
+                Selected {stamp(scope.from)} – {stamp(scope.to)} UTC
+              </strong>
+              <span>{summary(chosen)}</span>
+            </>
+          )}
         </p>
-      ) : (
-        !phone && <p>Hover for details or drag to select an interval. Rows share the time axis, not the scale.</p>
-      )}
-      {data.retainedFrom && data.retainedFrom > Date.parse(range.from) && (
-        <p>Retained data starts {stamp(data.retainedFrom)} UTC</p>
       )}
       <div className="an-between">
         <p className="an-key">

@@ -1,4 +1,5 @@
 import { EmptyState } from '../EmptyState'
+import { Tooltip } from '../Tooltip'
 import { NextCleanup } from './Limits'
 import { Bytes, clock, count, num, type Report, stamp, useAction } from './shared'
 
@@ -122,17 +123,15 @@ function OnDisk({ data }: { data: Report }) {
         ))}
         <div>
           <i />
-          <span>
-            Counted as evidence <span className="rt-hint">(inside the database)</span>
-          </span>
+          <Tooltip label="The evidence cap counts content and request metadata. Disk usage is higher: indexes, free pages and the log aren't counted.">
+            <button type="button" className="rt-info">
+              Counted as evidence <span className="rt-hint">(inside the database)</span>
+            </button>
+          </Tooltip>
           <Bytes value={data.usage.evidenceBytes} />
         </div>
       </div>
       <Compaction data={data} />
-      <p>
-        The evidence cap counts content and request metadata. Disk usage is higher: indexes, free pages and the log
-        aren't counted.
-      </p>
       <NextCleanup data={data} />
     </section>
   )
@@ -153,35 +152,32 @@ function History({ data }: { data: Report }) {
         </small>
       </div>
       {purges.length ? (
-        <>
-          <table className="rt-history">
-            <thead>
-              <tr>
-                <th>UTC</th>
-                <th>Reason</th>
-                <th>Removed</th>
-                <th>Trigger</th>
+        <table className="rt-history">
+          <thead>
+            <tr>
+              <th>UTC</th>
+              <th>Reason</th>
+              <th>Removed</th>
+              <th>Trigger</th>
+            </tr>
+          </thead>
+          <tbody>
+            {purges.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  <time dateTime={p.timestamp}>{stamp(p.timestamp, true).slice(0, -4)}</time>
+                </td>
+                <td>{p.reason}</td>
+                <td>
+                  {num(p.removed)}
+                  {!!p.removedRuns && <div>{count(p.removedRuns, 'run')}</div>}
+                  {!!p.stripped && <div>{num(p.stripped)} stripped</div>}
+                </td>
+                <td>{p.actor ?? p.trigger ?? '—'}</td>
               </tr>
-            </thead>
-            <tbody>
-              {purges.map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    <time dateTime={p.timestamp}>{stamp(p.timestamp, true).slice(0, -4)}</time>
-                  </td>
-                  <td>{p.reason}</td>
-                  <td>
-                    {num(p.removed)}
-                    {!!p.removedRuns && <div>{count(p.removedRuns, 'run')}</div>}
-                    {!!p.stripped && <div>{num(p.stripped)} stripped</div>}
-                  </td>
-                  <td>{p.actor ?? p.trigger ?? '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p>Purges by a person name them. Counts only, never the deleted content.</p>
-        </>
+            ))}
+          </tbody>
+        </table>
       ) : (
         <>
           <EmptyState compact heading="h3" kind="none-yet" title="No events removed yet." />

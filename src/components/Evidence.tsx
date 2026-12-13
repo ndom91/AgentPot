@@ -28,7 +28,7 @@ export function Evidence({ event }: { event: EventEvidence }) {
             )}
             <span>Decoy</span>
             <p>{typeof data.response === 'string' ? data.response : '—'}</p>
-            <small>{event.capture_status}</small>
+            {event.capture_status !== 'captured' && <small>{event.capture_status}</small>}
           </div>
         )
       }
@@ -39,7 +39,8 @@ export function Evidence({ event }: { event: EventEvidence }) {
   return (
     <div className="evidence-block">
       <p className="caption">
-        {formatTime(event.timestamp)} · {event.capture_status} · mixed content; field provenance unavailable
+        {formatTime(event.timestamp)}
+        {event.capture_status !== 'captured' && ` · ${event.capture_status}`}
       </p>
       <pre className="visitor-text">{event.evidence}</pre>
     </div>

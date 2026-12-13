@@ -275,8 +275,7 @@
 .request-pane dd {
   font-family: var(--font-mono);
 }
-.request-pane section > a {
-  display: inline-block;
+.request-pane .not-stored {
   margin-top: 8px;
 }
 .raw-event {

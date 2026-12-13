@@ -15,6 +15,7 @@ import {
 } from '../components/lures/Common'
 import { relative, stamp } from '../components/lures/format'
 import { Personas } from '../components/lures/Personas'
+import { Hint } from '../components/Tooltip'
 import { type Kind, kinds, type Lure, routes } from '../lib/lure-config'
 import { refreshOperator } from '../lib/operator-cache'
 import { registryLoader } from '../lib/registry-query'
@@ -39,7 +40,13 @@ function Inventory({ data }: { data: Registry }) {
         <div>
           <h1>Lures</h1>
           <span className="toolbar-count">
-            {enabled} enabled<span className="lu-wide"> · {lures.length} configured</span>
+            {enabled === lures.length ? (
+              `${enabled} ${enabled === 1 ? 'lure' : 'lures'}`
+            ) : (
+              <>
+                {enabled} enabled<span className="lu-wide"> · {lures.length} configured</span>
+              </>
+            )}
           </span>
         </div>
         <div className="lu-flex">
@@ -98,18 +105,19 @@ function Inventory({ data }: { data: Registry }) {
               'Interactions',
               'Last activity',
               'Actions',
-            ].map((s) => (
-              <span key={s}>{s}</span>
-            ))}
+            ].map((s) =>
+              s === 'Interactions' ? (
+                <Hint key={s} label="An interaction is a visitor message, a chat completion or a tool call.">
+                  {s}
+                </Hint>
+              ) : (
+                <span key={s}>{s}</span>
+              ),
+            )}
           </div>
           {lures.map((l) => (
             <Row key={l.id} l={l} data={data} />
           ))}
-          <p className="lu-note">
-            Counts cover retained events from the last 7 days. An interaction is a visitor message, a chat completion or
-            a tool call. Every reply is static: no lure runs commands, calls a real model or fetches a URL a visitor
-            sends.
-          </p>
         </>
       ) : (
         <EmptyState
@@ -124,7 +132,6 @@ function Inventory({ data }: { data: Registry }) {
               </Link>
             ))}
           </div>
-          {data.live && <p>Until then the decoy still listens and logs every request as unrouted evidence.</p>}
         </EmptyState>
       )}
       <Personas data={data} />

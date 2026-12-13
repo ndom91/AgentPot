@@ -264,12 +264,8 @@
   gap: 6px;
   font-size: 12px;
 }
-.empty-types dt,
-.empty-hint {
+.empty-types dt {
   color: var(--fg-400);
-}
-.empty-hint {
-  font-size: 12px;
 }
 .requests .toolbar.empty-head {
   flex-direction: row;

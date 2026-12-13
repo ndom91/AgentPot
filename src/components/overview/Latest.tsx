@@ -76,11 +76,6 @@ function Quiet({ data }: { data: OverviewData }) {
             })}
           </ul>
         )}
-        {!data.lastEvent && (
-          <p className="empty-note">
-            Test traffic is never recorded, so this page stays empty until a real visitor arrives.
-          </p>
-        )}
       </EmptyState>
     </>
   )
@@ -99,8 +94,10 @@ function Body({ row }: { row: Interaction }) {
             </code>{' '}
             · arguments shown as sent, not verified
           </>
+        ) : row.kind === 'http' ? (
+          'first message'
         ) : (
-          `${row.kind === 'http' ? 'first message' : 'last user message'} · shown as plain text, not verified`
+          'last user message'
         )}
       </div>
       <pre className="ov-message" dir="auto">

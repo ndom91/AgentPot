@@ -80,14 +80,14 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
               ))}
             </div>
           </Section>
-          <Section title="2 · Configure" note="Everything else starts with sensible defaults. Edit after creating.">
+          <Section title="2 · Configure">
             <div className="lu-fields">
               <Field
                 field="name"
                 label="Name"
                 value={d.name}
                 change={(name) => set({ ...d, name })}
-                hint="Shown in the console only."
+                hint="Console only."
               />
               <label>
                 Persona

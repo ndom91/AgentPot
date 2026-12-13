@@ -2,18 +2,19 @@ import { Check } from 'lucide-react'
 import { limits } from '../../lib/lures'
 import type { CaptureMode } from '../../lib/retention'
 import { Checkbox } from '../Checkbox'
+import { LazyDetails } from '../LazyDetails'
 import { Bytes, count, num, type Report } from './shared'
 
 const modes = [
   {
     id: 'content',
     name: 'Metadata and content',
-    hint: 'Requests and visitor metadata, plus visitor messages, model prompts, tool arguments and synthetic responses.',
+    hint: 'Adds messages, prompts and tool arguments.',
   },
   {
     id: 'metadata',
     name: 'Metadata only',
-    hint: 'Requests and visitor metadata. No message bodies, prompts or arguments are stored.',
+    hint: 'No message bodies, prompts or arguments.',
   },
 ] as const
 
@@ -42,7 +43,7 @@ export function Capture({
   return (
     <section>
       <h2>Capture</h2>
-      <p>What gets written for each request. Applies to new events only.</p>
+      <p>Applies to new events only.</p>
       <fieldset className="rt-modes">
         <legend className="sr-only">Capture mode</legend>
         {modes.map((m) => (
@@ -80,39 +81,43 @@ export function Capture({
       </div>
       <div className="rt-between">
         <h3>Redacted JSON fields</h3>
-        <small>built in · matched by name at any depth, case ignored</small>
+        <small>built in</small>
       </div>
       <div className="rt-chips">
         {data.redactedFields.map((name) => (
           <code key={name}>{name}</code>
         ))}
       </div>
-      <p>
-        Values become <code>"{data.redaction}"</code>. Matching ignores punctuation and includes suffixes. Content over{' '}
-        {num(data.maxString)} characters per string or {num(data.maxEvidence)} per record is cut and marked as
-        truncated. Request bodies over <Bytes value={limits.maxBody} /> are rejected.
-      </p>
-      <h3>What each mode stores</h3>
-      <table className="rt-fields" aria-label="What each mode stores">
-        <thead>
-          <tr>
-            <th>Category</th>
-            <th>Fields</th>
-            <th>Metadata only</th>
-            <th>With content</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.storedFields.map((group) => (
-            <tr key={group.category}>
-              <th scope="row">{group.category}</th>
-              <td>{group.fields}</td>
-              <Stored yes={group.metadata} />
-              <Stored yes={group.content} />
+      <LazyDetails summary="Redaction and size limits">
+        <p>
+          Fields are matched by name at any depth, case ignored. Values become <code>"{data.redaction}"</code>. Matching
+          ignores punctuation and includes suffixes. Content over {num(data.maxString)} characters per string or{' '}
+          {num(data.maxEvidence)} per record is cut and marked as truncated. Request bodies over{' '}
+          <Bytes value={limits.maxBody} /> are rejected.
+        </p>
+      </LazyDetails>
+      <LazyDetails summary="What each mode stores">
+        <table className="rt-fields" aria-label="What each mode stores">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Fields</th>
+              <th>Metadata only</th>
+              <th>With content</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.storedFields.map((group) => (
+              <tr key={group.category}>
+                <th scope="row">{group.category}</th>
+                <td>{group.fields}</td>
+                <Stored yes={group.metadata} />
+                <Stored yes={group.content} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </LazyDetails>
     </section>
   )
 }

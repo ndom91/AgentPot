@@ -117,7 +117,7 @@ export function Test({ d, saved }: { d: Draft; saved: Lure }) {
             Reset
           </button>
         </div>
-        <p>Runs against your current draft, saved or not. Test traffic is never recorded as events or sessions.</p>
+        <p>Runs against your current draft. Not recorded.</p>
       </div>
       <Playground key={session} d={d} saved={saved} session={session} />
     </div>

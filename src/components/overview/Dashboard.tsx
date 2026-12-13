@@ -126,7 +126,6 @@ function Strip({ data }: { data: OverviewData }) {
       <Link to="/events" search={{ ...search, lure: 'unmatched' }} preload={false}>
         <div className="ov-line">
           <strong>Unrouted</strong>
-          <small>no lure matched</small>
         </div>
         <Counts item={data.unrouted} unrouted />
       </Link>

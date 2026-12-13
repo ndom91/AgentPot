@@ -28,7 +28,6 @@ export function Lure({ row }: { row: SessionRow }) {
 }
 
 export function idle(row: SessionRow, now: number) {
-  if (row.state === 'Expired') return `${row.idleMinutes} min idle`
   if (row.state === 'Open') return `idle ${Math.max(0, Math.floor((now - row.idleSince) / 60000))} min`
   return ''
 }
@@ -40,8 +39,8 @@ function Burst({ rows }: { rows: SessionRow[] }) {
   return (
     <p className="sl-burst">
       {clock(first)}
-      {rows.length > 1 && `–${clock(last)}`} · {count(rows.length, 'session')}
-      {span > 0 && ` in ${elapsed(span)}`}
+      {rows.length > 1 && `–${clock(last)}`}
+      {span > 0 && ` · ${elapsed(span)}`}
       {sharedSource(rows) && ' · same peer and User-Agent'}
     </p>
   )
@@ -95,7 +94,11 @@ function Cells({ row, now }: { row: SessionRow; now: number }) {
           {elapsed(row.activeMs)} · {row.kind === 'http' ? count(row.messages, 'msg') : count(row.calls, 'call')}
         </small>
       </span>
-      <span className="sl-state" data-open={row.state === 'Open'}>
+      <span
+        className="sl-state"
+        data-open={row.state === 'Open'}
+        title={row.state === 'Expired' ? `Expired after ${row.idleMinutes} min idle` : undefined}
+      >
         {row.state}
         <small>{idle(row, now)}</small>
       </span>
@@ -104,31 +107,11 @@ function Cells({ row, now }: { row: SessionRow; now: number }) {
 }
 
 function ShortList({ data, search }: Pick<ListProps, 'data' | 'search'>) {
-  const { unsessioned: u, sessions, wider } = data
+  const { unsessioned: u, wider } = data
   if (!u) return null
-  const first = sessions[0]
-  const same = sessions.length > 1 && sessions.every((row) => row.lure.id === first.lure.id)
-  const labels: Record<string, string> = {
-    agent: 'HTTP',
-    mcp: 'MCP without a recorded session ID',
-    openai: 'OpenAI-compatible',
-    unmatched: 'unrouted',
-    a2a: 'A2A',
-  }
-  const breakdown = Object.entries(u.byLure)
-    .map(([key, n]) => `${n} ${labels[key] ?? key}`)
-    .join(', ')
   return (
     <section className="sl-note">
-      <h2>
-        That's every {search.state || search.lure ? 'matching ' : ''}session from the{' '}
-        {windows[search.window ?? '7d'].toLowerCase()}.
-      </h2>
-      <p>
-        {same && `All ${sessions.length} reached ${first.lure.name}. `}
-        {u.total} of the {count(u.events, 'event')} in the same window had no recorded session
-        {breakdown && `: ${breakdown}`}.
-      </p>
+      <p>{count(u.total, 'event')} had no session.</p>
       <div>
         <Link
           to="/events"

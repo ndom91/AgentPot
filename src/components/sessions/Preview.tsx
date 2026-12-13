@@ -61,9 +61,7 @@ function Transcript({ row, detail }: { row: Http; detail: Conversation }) {
         </section>
       )}
       <section>
-        <h3>
-          Transcript <small>visitor text shown as plain text</small>
-        </h3>
+        <h3>Transcript</h3>
         {detail.turns.slice(0, 8).map((t, index) => {
           const gap = index === 0 ? 'first' : t.gap === null ? '—' : `+${elapsed(t.gap)}`
           return (
@@ -104,7 +102,7 @@ function Transcript({ row, detail }: { row: Http; detail: Conversation }) {
       {detail.mentions.length > 0 && (
         <section>
           <h3>
-            Mentioned by the visitor <small>by pattern, not verified</small>
+            Mentioned by the visitor <small>pattern-matched, unverified</small>
           </h3>
           <div className="sl-mentions">
             {detail.mentions.map((m) => (

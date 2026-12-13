@@ -168,10 +168,6 @@ export function TrafficFacts({ data, sessions }: { data: Traffic; sessions: bool
             </div>
           </div>
         )}
-        <p className="empty-note">
-          To see one end to end, use Test on a lure: it runs the whole conversation and records nothing. Requests you
-          send to the public endpoints yourself are recorded like any visitor's.
-        </p>
       </EmptyState>
     )
   }
@@ -187,11 +183,7 @@ export function TrafficFacts({ data, sessions }: { data: Traffic; sessions: bool
               ? 'Decoy not listening'
               : 'Decoy status unavailable'
       }
-      lead={
-        sessions
-          ? 'Nothing has reached the decoy.'
-          : 'Nothing has reached the decoy yet. Agents find decoys by scanning and by following links; you can also point one at an endpoint on purpose.'
-      }
+      lead={sessions ? 'Nothing has reached the decoy.' : 'Nothing has reached the decoy yet.'}
       primaryAction={enabled[0] && <TestLink lure={enabled[0]} />}
       secondaryActions={
         <Link className="button button-secondary" to="/lures">

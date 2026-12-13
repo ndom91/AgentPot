@@ -75,7 +75,7 @@ function Confirmation({ selection, close }: { selection: Manual; close: (message
                 {!!p.runs && <li>{count(p.runs, 'experiment run')} will also be deleted.</li>}
               </>
             )}
-            <li>This can't be undone. Files shrink after the next compaction.</li>
+            <li>This can't be undone. Files shrink after the next compaction, and copies can remain in backups.</li>
           </ul>
         ) : null}
       </div>
@@ -194,9 +194,6 @@ export function DeleteNow({ data, version, disabled }: { data: Report; version: 
           </button>
         </div>
       </div>
-      <p className="rt-foot">
-        Deletion can't be undone. Files on disk shrink only after compaction, and copies can remain in backups.
-      </p>
       {notice && <div role="status">{notice}</div>}
       {selection && (
         <Confirmation

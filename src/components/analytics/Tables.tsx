@@ -1,22 +1,20 @@
 import { Link } from '@tanstack/react-router'
+import { GitCompareArrows } from 'lucide-react'
 import { type Board, change, evidence, num, type Props, protocols, stamp } from '../../lib/analytics'
 import { Checkbox } from '../Checkbox'
 import { EmptyGrid } from '../EmptyState'
+import { Hint, Tooltip } from '../Tooltip'
 
 const panels = {
-  http: [
-    'HTTP agent',
-    'conversations',
-    'Direct means no card fetch from the same IP in this range. Same IP is not a link.',
-  ],
+  http: ['HTTP agent', 'conversations'],
   mcp: ['MCP', 'sessions + requests', 'Client-sent Mcp-Session-Id only. Unlinked: initialize · list · call.'],
-  openai: [
-    'OpenAI-compatible',
-    'requests · not linked',
-    'Follow-up means the request included an earlier assistant message.',
-  ],
+  openai: ['OpenAI-compatible', 'requests · not linked'],
   a2a: ['A2A', 'contexts', 'Only context IDs link messages. Unknown contexts are outlined.'],
 }
+const stepHints: Record<string, string> = {
+  'Follow-up completion': 'Follow-up means the request included an earlier assistant message.',
+}
+const directHint = 'Direct means no card fetch from the same IP in this range. Same IP is not a link.'
 const columns = {
   name: 'Lure',
   kind: 'Protocol',
@@ -25,6 +23,10 @@ const columns = {
   interactions: 'Interactions',
   errors: 'Errors',
   previous: 'Trend',
+}
+const columnHints: Partial<Record<keyof typeof columns, string>> = {
+  errors: '4xx and 5xx responses as a share of requests',
+  previous: 'Requests compared with the previous period',
 }
 const ranks = {
   tools: ['Most invoked MCP tools', 'No MCP tool calls in this selection.'],
@@ -86,14 +88,17 @@ export function exportTables(data: Board) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
+function conversion(step: { converted: number | null; id?: unknown }, unlinked: boolean): string {
+  if (step.converted !== null) return `${num(100 * step.converted)}%`
+  if (step.id) return '—'
+  // The protocol header already says "not linked" when no step links.
+  return unlinked ? '' : 'not linked'
+}
+
 export function Journeys({ data, phone }: Props) {
   return (
     <section>
       <h2>Protocol journeys</h2>
-      <p>
-        Steps are linked only by IDs the protocol carries; a source IP never links requests. Bars are scaled within each
-        protocol.
-      </p>
       <p className="an-key">
         ■ Linked　□ Entered directly　<span>■</span> Not linked　┊ No link across　— No conversion{'　'}
         <b>Drop-off opens those sessions</b>
@@ -108,18 +113,25 @@ export function Journeys({ data, phone }: Props) {
           const [name, unit, note] = panels[p],
             steps = data.funnels[p],
             unlinkedMcp = p === 'mcp' && steps && !data.hasLinkedMcp,
+            unlinked = !!steps?.every((s) => !s.id),
             max = Math.max(1, ...(steps ?? []).map((s) => s.count))
+          const summary = phone
+            ? `${data.lures.filter((l) => l.kind === p).reduce((a, l) => a + l.requests, 0)} requests${unlinked ? ' · not linked' : ''}`
+            : unlinkedMcp
+              ? 'requests · not linked'
+              : unit
+          const hint = unlinkedMcp ? 'No client sent an Mcp-Session-Id, so requests are counted separately.' : note
           return (
             <article key={p}>
               <h3 className="an-journey-title">
                 {name} <small className="an-tag">{protocols[p]}</small>
-                <span>
-                  {phone
-                    ? `${data.lures.filter((l) => l.kind === p).reduce((a, l) => a + l.requests, 0)} requests`
-                    : unlinkedMcp
-                      ? 'requests · not linked'
-                      : unit}
-                </span>
+                {hint ? (
+                  <Hint className="an-hint" label={hint}>
+                    {summary}
+                  </Hint>
+                ) : (
+                  <span>{summary}</span>
+                )}
               </h3>
               {!steps ? (
                 <div className="an-thin">
@@ -129,54 +141,67 @@ export function Journeys({ data, phone }: Props) {
                   </Link>
                 </div>
               ) : (
-                <>
-                  <div className="an-steps">
-                    {steps.map((s, i) => {
-                      const reason: Record<string, string> = {
-                        answer: 'no answer',
-                        continue: 'stopped',
-                        complete: 'incomplete',
-                        list: 'no list',
-                        invoke: 'no call',
-                        again: 'one call',
-                        context: 'one message',
-                      }
-                      const loss = `−${s.lost} ${reason[s.next]}`
-                      return (
-                        <div
-                          key={s.name}
-                          className="an-step"
-                          data-linked={!!s.id}
-                          data-divider={i === 0 ? '' : s.id && steps[i - 1].id ? 'arrow' : 'dash'}
-                        >
+                <div className="an-steps">
+                  {steps.map((s, i) => {
+                    const reason: Record<string, string> = {
+                      answer: 'no answer',
+                      continue: 'stopped',
+                      complete: 'incomplete',
+                      list: 'no list',
+                      invoke: 'no call',
+                      again: 'one call',
+                      context: 'one message',
+                    }
+                    const loss = `−${s.lost} ${reason[s.next]}`
+                    return (
+                      <div
+                        key={s.name}
+                        className="an-step"
+                        data-linked={!!s.id}
+                        data-divider={i === 0 ? '' : s.id && steps[i - 1].id ? 'arrow' : 'dash'}
+                      >
+                        {stepHints[s.name] ? (
+                          <Hint className="an-hint" label={stepHints[s.name]}>
+                            {s.name}
+                          </Hint>
+                        ) : (
                           <span>{s.name}</span>
-                          <strong data-zero={!s.count}>{num(s.count)}</strong>
-                          <div className="an-bar">
-                            <i style={{ [phone ? 'width' : 'height']: `${(100 * (s.count - s.direct)) / max}%` }} />
-                            <i
-                              title={`${s.direct} entered here directly`}
-                              style={{ [phone ? 'width' : 'height']: `${(100 * s.direct) / max}%` }}
-                            />
-                          </div>
-                          <small title={s.converted === null ? 'No shared ID with the previous step' : undefined}>
-                            {s.converted !== null ? `${num(100 * s.converted)}%` : s.id ? '—' : 'not linked'}
-                          </small>
-                          {s.lost > 0 && (
-                            <Link
-                              title={loss}
-                              to="/sessions"
-                              search={{ ...data.range, protocol: p, reached: s.id, notReached: s.next }}
-                            >
-                              {loss}
-                            </Link>
-                          )}
-                          <small>{s.note}</small>
+                        )}
+                        <strong data-zero={!s.count}>{num(s.count)}</strong>
+                        <div className="an-bar">
+                          <i style={{ [phone ? 'width' : 'height']: `${(100 * (s.count - s.direct)) / max}%` }} />
+                          <i
+                            title={`${s.direct} entered here directly`}
+                            style={{ [phone ? 'width' : 'height']: `${(100 * s.direct) / max}%` }}
+                          />
                         </div>
-                      )
-                    })}
-                  </div>
-                  <p>{unlinkedMcp ? 'No client sent an Mcp-Session-Id, so requests are counted separately.' : note}</p>
-                </>
+                        <small
+                          title={s.converted === null && !unlinked ? 'No shared ID with the previous step' : undefined}
+                        >
+                          {conversion(s, unlinked)}
+                        </small>
+                        {s.lost > 0 && (
+                          <Link
+                            title={loss}
+                            to="/sessions"
+                            search={{ ...data.range, protocol: p, reached: s.id, notReached: s.next }}
+                          >
+                            {loss}
+                          </Link>
+                        )}
+                        <small>
+                          {p === 'http' && s.direct ? (
+                            <Hint className="an-hint" label={directHint}>
+                              {s.note}
+                            </Hint>
+                          ) : (
+                            s.note
+                          )}
+                        </small>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
             </article>
           )
@@ -200,29 +225,35 @@ export function Lures({ data, search, update }: Props) {
   })
   return (
     <section>
-      <div className="an-between">
-        <h2>Lures</h2>
-        <small>Click a header to sort</small>
-      </div>
-      <p>
-        Errors are 4xx and 5xx as a share of requests. Trend compares requests with the previous period. Tick two to
-        compare them in the chart.
-      </p>
+      <h2>Lures</h2>
       <div className="an-scroll">
         <table>
           <thead>
             <tr>
-              <th aria-label="Compare" />
-              {Object.entries(columns).map(([k, label]) => (
-                <th key={k} aria-sort={sort !== k ? 'none' : search.ascending ? 'ascending' : 'descending'}>
+              <th>
+                <Tooltip label="Tick two to compare them in the chart">
+                  <button type="button" aria-label="Compare">
+                    <GitCompareArrows size={13} aria-hidden />
+                  </button>
+                </Tooltip>
+              </th>
+              {(Object.entries(columns) as [keyof typeof columns, string][]).map(([k, label]) => {
+                const hint = columnHints[k]
+                const button = (
                   <button
                     type="button"
+                    className={hint ? 'an-hint' : undefined}
                     onClick={() => update({ sort: k, ascending: k === sort ? !search.ascending : k === 'name' })}
                   >
                     {label} {sort === k ? (search.ascending ? '↑' : '↓') : ''}
                   </button>
-                </th>
-              ))}
+                )
+                return (
+                  <th key={k} aria-sort={sort !== k ? 'none' : search.ascending ? 'ascending' : 'descending'}>
+                    {hint ? <Tooltip label={hint}>{button}</Tooltip> : button}
+                  </th>
+                )
+              })}
             </tr>
           </thead>
           <tbody>
@@ -250,14 +281,10 @@ export function Lures({ data, search, update }: Props) {
                   </td>
                   <td>
                     {l.name}
-                    {unmatched ? (
-                      <p>no lure matched the path</p>
-                    ) : (
-                      l.offSince && (
-                        <p>
-                          disabled {stamp(l.offSince)} · {l.requests} requests before that
-                        </p>
-                      )
+                    {!unmatched && l.offSince && (
+                      <p>
+                        disabled {stamp(l.offSince)} · {l.requests} requests before that
+                      </p>
                     )}
                   </td>
                   <td>

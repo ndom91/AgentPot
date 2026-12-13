@@ -36,13 +36,7 @@ export function Settings() {
     <>
       <Section title="General">
         <div className="lu-fields">
-          <Field
-            field="name"
-            label="Name"
-            value={d.name}
-            change={(name) => set({ ...d, name })}
-            hint="Shown in the console only. Visitors never see it."
-          />
+          <Field field="name" label="Name" value={d.name} change={(name) => set({ ...d, name })} hint="Console only." />
           <div>
             <strong>Persona</strong> <Mark field="personaId" />
             <button
@@ -149,10 +143,7 @@ function Agent({ d }: { d: Extract<Draft, { kind: 'http' }> }) {
           />
         </div>
       </Section>
-      <Section
-        title="Conversation script"
-        note="The decoy asks these after its introduction, whatever the visitor writes."
-      >
+      <Section title="Conversation script">
         <div className="lu-step lu-labels">
           <span />
           <span>Step</span>
@@ -233,7 +224,7 @@ function Agent({ d }: { d: Extract<Draft, { kind: 'http' }> }) {
           >
             ＋ Add step
           </button>
-          <small>Asked in order, one per visitor message. Labels name the answers in Sessions.</small>
+          <small>Asked in order, one per visitor message.</small>
         </div>
       </Section>
       <Section title="Ending">
@@ -545,14 +536,7 @@ function ToolEditor({
         </button>
       </div>
       <div className="lu-fields">
-        <Field
-          mono
-          field={`${f}.name`}
-          label="Name"
-          value={t.name}
-          change={(name) => edit({ name })}
-          hint="Letters, digits, hyphens and underscores."
-        />
+        <Field mono field={`${f}.name`} label="Name" value={t.name} change={(name) => edit({ name })} />
         <Field
           field={`${f}.title`}
           label="Title"

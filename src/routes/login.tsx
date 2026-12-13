@@ -199,7 +199,6 @@ function Login() {
     <AuthLayout top={0.22} label="Sign in">
       <header className="auth-heading">
         <h1>Sign in</h1>
-        <p>Operator console for this AgentPot instance.</p>
       </header>
       <form className="auth-form" method="post" onSubmit={submit}>
         {message && (

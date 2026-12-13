@@ -350,6 +350,15 @@
 .rt-settings .rt-between h3 {
   margin-top: 0;
 }
+.rt-settings summary {
+  margin-top: 12px;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 12px;
+}
+.rt-settings :where(details) p {
+  margin-top: 6px;
+}
 .rt-chips {
   display: flex;
   flex-wrap: wrap;
@@ -408,7 +417,7 @@
   display: none;
 }
 .rt-deletes code,
-.rt-chips + :where(p) code {
+.rt-settings :where(details p) code {
   color: var(--fg-200);
 }
 .rt-dialog.confirm-dialog {
@@ -509,6 +518,10 @@
 }
 .rt-legend > :where(div:first-child) i {
   border-color: var(--fg-300);
+}
+.rt-legend .rt-info {
+  text-align: start;
+  cursor: help;
 }
 .rt-legend span[title],
 .rt-legend small {

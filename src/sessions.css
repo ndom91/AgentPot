@@ -246,12 +246,6 @@
   border: 1px solid var(--line-200);
   color: var(--fg-300);
 }
-.sl-note h2 {
-  color: var(--fg-100);
-  font-weight: 600;
-  font-size: 13px;
-  margin-bottom: 8px;
-}
 .sl-note > div {
   flex-wrap: wrap;
   margin-top: 10px;
