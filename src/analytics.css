@@ -311,6 +311,19 @@
   padding-block: 6px;
   text-align: right;
 }
+.an-ranking {
+  display: flex;
+  flex-direction: column;
+}
+.an-rank-empty {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding-block: 20px;
+  text-align: center;
+}
 .an-rank span {
   text-align: left;
   overflow: hidden;

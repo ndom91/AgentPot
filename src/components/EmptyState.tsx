@@ -13,7 +13,7 @@ type Props = {
   heading?: 'h1' | 'h2' | 'h3'
 }
 
-function Grid({ kind, columns }: { kind: Kind; columns: 5 | 7 }) {
+export function EmptyGrid({ kind, columns }: { kind: Kind; columns: 5 | 7 }) {
   const size = columns === 7 ? 20 : 16
   const pitch = size + 4
   const center = columns + Math.floor(columns / 2)
@@ -86,8 +86,8 @@ export function EmptyState({
       data-kind={kind}
       data-compact={compact}
     >
-      {!compact && <Grid kind={kind} columns={7} />}
-      <Grid kind={kind} columns={5} />
+      {!compact && <EmptyGrid kind={kind} columns={7} />}
+      <EmptyGrid kind={kind} columns={5} />
       <div>
         <Heading className="empty-title" id={id}>
           {title}

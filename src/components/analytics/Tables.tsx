@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { type Board, change, evidence, num, type Props, protocols, stamp } from '../../lib/analytics'
 import { Checkbox } from '../Checkbox'
+import { EmptyGrid } from '../EmptyState'
 
 const panels = {
   http: [
@@ -26,10 +27,10 @@ const columns = {
   previous: 'Trend',
 }
 const ranks = {
-  tools: 'Most invoked MCP tools',
-  clients: 'Reported clients and SDKs',
-  endpoints: 'Most requested endpoints',
-  statuses: 'Status and JSON-RPC errors',
+  tools: ['Most invoked MCP tools', 'No MCP tool calls in this selection.'],
+  clients: ['Reported clients and SDKs', 'No clients or SDKs reported in this selection.'],
+  endpoints: ['Most requested endpoints', 'No endpoints recorded in this selection.'],
+  statuses: ['Status and JSON-RPC errors', 'No HTTP statuses or JSON-RPC errors in this selection.'],
 }
 const hist = {
   depth: ['Session depth', '1', '2', '3', '4', '5', '6+'],
@@ -323,12 +324,17 @@ export function Breakdowns({ data, update }: Props) {
       <div className="an-grid">
         {(Object.keys(ranks) as (keyof typeof ranks)[]).map((key) => {
           const items = b[key]
+          const [title, empty] = ranks[key]
           if (key === 'tools' && flood) return null
           return (
-            <article key={key}>
-              <h3>{ranks[key]}</h3>
-              {key === 'clients' && <p>User-Agent or clientInfo · not verified</p>}
-              {!items.length && <p>No matching requests</p>}
+            <article key={key} className="an-ranking">
+              <h3>{title}</h3>
+              {!items.length && (
+                <p className="an-rank-empty">
+                  <EmptyGrid kind="no-match" columns={5} />
+                  {empty}
+                </p>
+              )}
               {items.map((item) => (
                 <Link
                   className="an-rank"
