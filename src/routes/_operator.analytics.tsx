@@ -125,7 +125,7 @@ function Analytics() {
   // React Query clears the error as soon as a retry starts. Keep its panel mounted until the result arrives.
   const [retryError, setRetryError] = useState<Error | null>(null)
   const error = query.error ?? retryError
-  if (error)
+  if (error && !query.data)
     return (
       <ListError
         things="analytics"
@@ -175,6 +175,9 @@ function Analytics() {
           Export CSV
         </button>
       </header>
+      {query.isRefetchError && (
+        <ListError compact things="analytics" error={query.error} retry={() => void query.refetch()} />
+      )}
       <Controls {...props} />
       {data.retainedFrom === null ? (
         <Waiting {...props} />

@@ -74,9 +74,11 @@ function Overview() {
     if (!query.data || !listener || listener.now < Date.parse(query.data.range.until)) return query.data
     return { ...query.data, decoy: decoyState(listener.decoy), base: listener.base }
   }, [query.data, listener])
-  if (query.error) return <ListError things="overview" error={query.error} retry={() => void query.refetch()} />
+  if (query.isLoadingError)
+    return <ListError things="overview" error={query.error} retry={() => void query.refetch()} />
   return (
     <Dashboard
+      refreshError={query.error}
       data={data}
       now={now}
       checked={Math.max(listener?.now ?? 0, query.dataUpdatedAt)}

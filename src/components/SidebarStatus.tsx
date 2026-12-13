@@ -30,7 +30,12 @@ export function ListenerProvider({ children, initial }: { children: ReactNode; i
           h: typeof selected?.queryKey[2] === 'string' ? selected.queryKey[2] : undefined,
         },
       })
-      if (result && 'update' in result && result.update) {
+      // Only a confirmed expired session should discard cached evidence.
+      if (result === null) {
+        window.location.replace(`/login?next=${encodeURIComponent(location.pathname + location.search)}`)
+        return null
+      }
+      if ('update' in result && result.update) {
         const { update, ...snapshot } = result
         if (previous && active?.state.data === previous && active.isActive()) {
           if (selected?.isActive() && update.selectedHour) client.setQueryData(selected.queryKey, update.selectedHour)

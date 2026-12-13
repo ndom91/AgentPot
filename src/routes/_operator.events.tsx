@@ -19,6 +19,7 @@ import { SelectFilter } from '../components/SelectFilter'
 import { TrafficEmpty } from '../components/TrafficEmpty'
 import { useDataReveal } from '../components/useDataReveal'
 import { useDelayed } from '../components/useDelayed'
+import { useSearchDelay } from '../components/useSearchDelay'
 import { lureName } from '../lib/event-search'
 import { protocolBadge } from '../lib/protocols'
 import { ALL_SET_FILTER, isSetFilterActive, type SetFilter } from '../lib/request-filters'
@@ -178,7 +179,7 @@ function Events() {
   }))
   const change = (patch: RequestSearch) => {
     setHighlight(undefined)
-    void navigate({ search: { ...filters, ...patch } })
+    void navigate({ search: (prev) => ({ ...eventListFilters(prev), ...patch }) })
   }
   const openRequest = useCallback(
     (request?: string) => {
@@ -234,10 +235,9 @@ function Events() {
     statuses.values.length !== 1 ||
     statuses.values[0] !== '404' ||
     (period && period !== '24h')
-  if (list.error && !list.isFetchNextPageError)
-    return <ListError things="events" error={list.error} retry={() => void list.refetch()} />
-  if (inspecting && detail.error)
-    return <ListError things="event" error={detail.error} retry={() => void detail.refetch()} />
+  const warning = list.isRefetchError && (
+    <ListError compact things="events" error={list.error} retry={() => void list.refetch()} />
+  )
   if (inspecting && detail.data === null && !loadingDetail) return <MissingEvent />
   if (!count && !data.relaxed?.some((r) => r.count > 0) && !inspecting)
     return (
@@ -249,6 +249,7 @@ function Events() {
             {indicator}
           </div>
         </header>
+        {warning}
         <div className="request-list">
           <TrafficEmpty />
         </div>
@@ -317,6 +318,7 @@ function Events() {
           <ExportDialog count={count} params={{ ...filters, at: data.now, through: data.through }} />
         </div>
       </header>
+      {warning}
       {count > 0 && extra.length > 0 && (
         <div className="request-strip">
           <FilterChips chips={extra} change={change} />
@@ -365,9 +367,16 @@ function Events() {
             )
           )}
         </div>
-        {inspecting && (selected || loadingDetail) && (
+        {inspecting && (selected || loadingDetail || detail.error) && (
           <aside ref={inspector} className="request-pane" aria-label="Request detail" aria-busy={loadingDetail}>
-            {selected ? (
+            {detail.error ? (
+              <>
+                <button type="button" className="button button-secondary" onClick={() => choose()}>
+                  Close
+                </button>
+                <ListError compact things="event" error={detail.error} retry={() => void detail.refetch()} />
+              </>
+            ) : selected ? (
               <RequestPane key={selected.key} row={selected} close={() => choose()} />
             ) : (
               <>
@@ -387,10 +396,9 @@ function Events() {
 
 function Search({ value, onSearch }: { value: string; onSearch: (value: string) => void }) {
   const input = useRef<HTMLInputElement>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const delay = useSearchDelay()
   useEffect(() => {
     if (input.current && document.activeElement !== input.current) input.current.value = value
-    return () => clearTimeout(timer.current)
   }, [value])
   return (
     <input
@@ -402,8 +410,7 @@ function Search({ value, onSearch }: { value: string; onSearch: (value: string) 
       defaultValue={value}
       onChange={(e) => {
         const query = e.currentTarget.value
-        clearTimeout(timer.current)
-        timer.current = setTimeout(() => onSearch(query), 250)
+        delay.schedule(() => onSearch(query))
       }}
     />
   )

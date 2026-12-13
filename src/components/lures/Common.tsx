@@ -264,8 +264,21 @@ export function EventsLink({ l, children, button = false }: { l: Lure; children:
     </Link>
   )
 }
-export function Toggle({ l, data, updated }: { l: Lure; data: Registry; updated?: (l: Lure) => void }) {
-  const m = useRegistryMutation()
+export function Toggle(props: { l: Lure; data: Registry }) {
+  const mutation = useRegistryMutation()
+  return <RegistryToggle {...props} mutation={mutation} />
+}
+export function RegistryToggle({
+  l,
+  data,
+  updated,
+  mutation: m,
+}: {
+  l: Lure
+  data: Registry
+  updated?: (l: Lure) => void
+  mutation: ReturnType<typeof useRegistryMutation>
+}) {
   const status = m.isPending
     ? 'Applying…'
     : !l.enabled

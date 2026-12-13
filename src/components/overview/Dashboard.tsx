@@ -137,6 +137,7 @@ type Props = {
   h?: string
   select: (h?: string) => void
   period: Period
+  refreshError?: Error | null
   data?: OverviewData
   now: number
   checked: number
@@ -205,7 +206,7 @@ function CaptureSummary({
   )
 }
 
-export function Dashboard({ period, data, checked, now, change, retry, h, select }: Props) {
+export function Dashboard({ period, data, checked, now, change, retry, h, select, refreshError }: Props) {
   const range = data?.range ?? rangeFor(period, new Date(now))
   return (
     <div className="overview" data-window={period}>
@@ -225,6 +226,7 @@ export function Dashboard({ period, data, checked, now, change, retry, h, select
           />
         </div>
       </header>
+      {refreshError && <ListError compact things="overview" error={refreshError} retry={retry} />}
       {data && !data.decoy.listening && <Down decoy={data.decoy} now={now} />}
       <div className="ov-inventory">
         <Block label="lures" retry={retry}>
@@ -248,7 +250,7 @@ export function Dashboard({ period, data, checked, now, change, retry, h, select
         </section>
         <section>
           <Block label="live tail" retry={retry} error={data?.errors.tail}>
-            {data ? <LiveTail data={data} now={now} /> : <div className="ov-placeholder" />}
+            {data ? <LiveTail key={period} data={data} now={now} /> : <div className="ov-placeholder" />}
           </Block>
         </section>
       </div>

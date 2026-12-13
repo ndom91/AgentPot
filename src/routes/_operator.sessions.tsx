@@ -12,6 +12,7 @@ import { SessionPreview } from '../components/sessions/Preview'
 import { SessionRows } from '../components/sessions/Rows'
 import { NoSessionMatch, TrafficEmpty } from '../components/TrafficEmpty'
 import { useDataReveal } from '../components/useDataReveal'
+import { useSearchDelay } from '../components/useSearchDelay'
 import { useShell } from '../components/useShell'
 import { type Drill, drill, evidence } from '../lib/analytics'
 import { type SessionSearch, windows } from '../lib/sessions'
@@ -181,14 +182,14 @@ function Filters({ phone }: { phone: boolean }) {
   const query = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState<{ state?: string; window?: string }>({})
   const filters = { state: search.state, window: search.window, ...(phone && draft) }
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const delay = useSearchDelay()
   useEffect(() => {
     if (query.current && document.activeElement !== query.current) query.current.value = search.q ?? ''
   }, [search.q])
   function apply(values = filters) {
-    clearTimeout(timer.current)
-    void navigate({ search: sessionSearch({ ...values, q: query.current?.value, lure: search.lure }), replace: true })
+    delay.cancel()
+    const q = query.current?.value
+    void navigate({ search: (prev) => sessionSearch({ ...values, q, lure: prev.lure }), replace: true })
     dialog.current?.close()
   }
   function change(values: typeof filters) {
@@ -228,8 +229,14 @@ function Filters({ phone }: { phone: boolean }) {
         ref={query}
         onChange={() => {
           if (phone) return
-          clearTimeout(timer.current)
-          timer.current = setTimeout(() => apply(), 250)
+          const q = query.current?.value
+          delay.schedule(
+            () =>
+              void navigate({
+                search: ({ state, window, lure }) => sessionSearch({ state, window, lure, q }),
+                replace: true,
+              }),
+          )
         }}
         placeholder="Conversation ID or source address"
         aria-label="Conversation ID or source address"
@@ -295,7 +302,6 @@ function SessionList({ search }: { search: SessionSearch }) {
     if (!row) return
     void navigate({ search: { ...search, s: row.key }, replace: true, resetScroll: false })
   }
-  if (list.error) return <ListError things="sessions" error={list.error} retry={() => void list.refetch()} />
   if (!shell) throw new Error('Missing console context')
   const total = shell.stats.sessions
   const all = countsByLure.reduce((n, t) => n + t.count, 0)
@@ -343,6 +349,9 @@ function SessionList({ search }: { search: SessionSearch }) {
         </div>
         <Filters phone={phone} />
       </header>
+      {list.isRefetchError && (
+        <ListError compact things="sessions" error={list.error} retry={() => void list.refetch()} />
+      )}
       <div className="sl-layout" ref={results}>
         <div className="sl-list">
           <nav className="sl-tabs" aria-label="Filter by lure">

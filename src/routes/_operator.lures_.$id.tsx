@@ -8,11 +8,11 @@ import {
   primary,
   type Registry,
   RegistryPage,
+  RegistryToggle,
   Spark,
   secondary,
   Tabs,
   Tag,
-  Toggle,
 } from '../components/lures/Common'
 import { FormContext, firstError } from '../components/lures/Fields'
 import { endpointNote, relative, stamp } from '../components/lures/format'
@@ -115,12 +115,13 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
           <Tag>{d.kind}</Tag>
         </div>
         <div className="lu-flex">
-          <Toggle
+          <RegistryToggle
+            mutation={m}
             data={data}
             l={saved}
             updated={(l) => {
               save(l)
-              set({ ...d, enabled: l.enabled, version: l.version })
+              set((draft) => ({ ...draft, enabled: l.enabled, version: l.version }))
             }}
           />
           <EventsLink button l={saved}>

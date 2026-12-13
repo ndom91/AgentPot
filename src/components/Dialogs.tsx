@@ -23,7 +23,10 @@ export function ExportDialog({
         className="button button-secondary"
         type="button"
         disabled={!count}
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          dialog.current?.querySelector('form')?.reset()
+          dialog.current?.showModal()
+        }}
       >
         {allEvents ? 'Export all events…' : session ? 'Export…' : `Export ${count}…`}
       </button>

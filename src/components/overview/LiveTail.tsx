@@ -41,6 +41,11 @@ function Announce({ count }: { count: number }) {
 export function LiveTail({ data, now }: { data: OverviewData; now: number }) {
   const { tail, decoy, newEvents } = data
   const [pause, setPause] = useState<Pause>()
+  const [lastCount, setLastCount] = useState(newEvents)
+  if (newEvents !== lastCount) {
+    setLastCount(newEvents)
+    if (newEvents < lastCount) setPause(undefined)
+  }
   const [initial] = useState(data.through)
   const rows = pause?.rows ?? tail
   const pending = newEvents - (pause?.count ?? 0)
