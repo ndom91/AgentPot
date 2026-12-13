@@ -83,6 +83,7 @@ function observeRequest(req, res, capture) {
   }
   capture.meta = {
     headers,
+    issuedSession: capture.lure === 'mcp' ? false : undefined,
     session: capture.lure === 'mcp' ? (bounded(req.headers['mcp-session-id']) ?? null) : undefined,
     policy: captureMode(database()) === 'metadata' ? 'metadata-only' : 'content',
   }
@@ -304,6 +305,8 @@ export function createDecoyServer(policy = null) {
         )
           return json(res, 400, { error: 'Invalid request' })
         const linked = discovery?.id === l.id && path !== l.path
+        capture.meta.started = input.conversation_id === undefined
+        capture.meta.hasMessage = !!input.message
         const result = advanceConversation(input, source, identity.requestId, linked ? discovery.event : undefined, l)
         if (linked && result.status === 200) discoveries.delete(token)
         return json(res, result.status, result.body)
@@ -329,6 +332,7 @@ export function createDecoyServer(policy = null) {
         capture.meta.rpcResult &&
         !capture.meta.session
       ) {
+        capture.meta.issuedSession = true
         capture.meta.session = randomUUID()
         res.setHeader('Mcp-Session-Id', capture.meta.session)
       }

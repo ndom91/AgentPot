@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 
-const reports = ['experiments', 'overview', 'retention', 'shell']
+const reports = ['experiments', 'analytics', 'overview', 'retention', 'shell']
 const evidence = ['requests', 'request', 'sessions', 'history', 'lures']
 
 export async function refreshOperator(client: QueryClient, change: 'experiments' | 'retention') {

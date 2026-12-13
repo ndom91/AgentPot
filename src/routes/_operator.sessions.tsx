@@ -10,9 +10,12 @@ import { SessionPreview } from '../components/sessions/Preview'
 import { SessionRows } from '../components/sessions/Rows'
 import { NoSessionMatch, TrafficEmpty } from '../components/TrafficEmpty'
 import { useShell } from '../components/useShell'
+import { type Drill, drill, evidence } from '../lib/analytics'
 import { type SessionSearch, windows } from '../lib/sessions'
 
 function sessionSearch(input: Record<string, unknown>): SessionSearch {
+  const parsed = drill.safeParse(input)
+  if (parsed.success) return parsed.data
   const { conversation, page, q, state, window, s } = input
   const lure = input.lure ?? input.lureId
   return {
@@ -61,15 +64,98 @@ export const Route = createFileRoute('/_operator/sessions')({
         replace: true,
       })
   },
-  loaderDeps: ({ search: { q, page, lure, state, window } }) => ({ q, page, lure, state, window }),
+  loaderDeps: ({ search }) =>
+    search.from
+      ? search
+      : { q: search.q, page: search.page, lure: search.lure, state: search.state, window: search.window },
   gcTime: 0,
   shouldReload: false,
   loader: async ({ context, deps }) => {
-    if (!import.meta.env.SSR) await context.queryClient.fetchQuery(sessionsQuery(deps))
+    if (!import.meta.env.SSR && !deps.from) await context.queryClient.fetchQuery(sessionsQuery(deps))
   },
-  component: SessionList,
+  component: Sessions,
   errorComponent: ListRouteError,
 })
+
+const linkedSessions = createServerFn({ method: 'GET' })
+  .validator(drill)
+  .handler(async ({ data }) => {
+    const { requireOperator } = await import('../server/page.server')
+    await requireOperator('/sessions')
+    const { retained } = await import('../server/analytics')
+    const { journeys, dropOff } = await import('../server/journeys')
+    const { current, prior } = retained(data)
+    const matches = dropOff(journeys(current, prior).sessions, data).reverse()
+    const offset = ((data.page ?? 1) - 1) * 50
+    return { total: matches.length, rows: matches.slice(offset, offset + 50) }
+  })
+function Sessions() {
+  const scope = drill.safeParse(Route.useSearch())
+  return scope.success ? <LinkedSessions scope={scope.data} /> : <SessionList />
+}
+function LinkedSessions({ scope }: { scope: Drill }) {
+  const page = scope.page ?? 1
+  const { data } = useSuspenseQuery({
+    queryKey: ['sessions', 'linked', scope],
+    queryFn: ({ signal }) => linkedSessions({ data: scope, signal }),
+  })
+  return (
+    <section className="report">
+      <header className="toolbar">
+        <h1>Sessions · {data.total} linked</h1>
+        <Link to="/sessions" search={{}}>
+          Clear filters
+        </Link>
+      </header>
+      <p className="toolbar">
+        {scope.from} – {scope.to} · {scope.protocol ?? 'All protocols'} · {scope.lure ?? 'All lures'}{' '}
+        {scope.reached && ` · reached ${scope.reached}`} {scope.notReached && ` · did not reach ${scope.notReached}`} ·
+        Experiments {scope.experiments === 'include' ? 'included' : 'excluded'}
+      </p>
+      {!data.total && (
+        <EmptyState
+          kind="filtered"
+          title="No linked sessions in this interval"
+          lead="Only HTTP conversations, returned MCP session IDs and A2A contexts can link requests."
+          primaryAction={
+            <Link to="/events" search={evidence(scope)}>
+              View requests →
+            </Link>
+          }
+        />
+      )}
+      {data.rows.map((s) => (
+        <Link
+          className="toolbar"
+          key={JSON.stringify([s.lure, s.id])}
+          to="/events"
+          search={{ ...evidence({ ...scope, protocol: s.protocol, lure: s.lure }), linked: s.id }}
+        >
+          <span>
+            {s.first} · {s.lure} · {s.id} {s.runs.map((id) => `Experiment R-${id}`).join(', ')}
+          </span>
+          <span>
+            {s.requests} requests · {s.interactions} interactions →
+          </span>
+        </Link>
+      ))}
+      {data.total > 50 && (
+        <nav className="toolbar" aria-label="Linked sessions">
+          {page > 1 && (
+            <Link to="/sessions" search={{ ...scope, page: page - 1 }}>
+              Newer sessions
+            </Link>
+          )}
+          {data.total > page * 50 && (
+            <Link to="/sessions" search={{ ...scope, page: page + 1 }}>
+              Older sessions
+            </Link>
+          )}
+        </nav>
+      )}
+    </section>
+  )
+}
 
 function Filters({ phone }: { phone: boolean }) {
   const search = Route.useSearch()

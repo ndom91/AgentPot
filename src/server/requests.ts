@@ -2,10 +2,15 @@ import { createHash } from 'node:crypto'
 import { setFilterIncludes } from '../lib/request-filters'
 import { activeFilters, allRequests, interval, type RequestSearch } from '../lib/requests'
 import { maxRetainedEvents } from '../lib/retention'
+import { evidenceFilter } from './analytics-facts'
 import { database, mcpRequests, sessionMessages } from './database'
 import type { Event } from './events.mjs'
 
 type Facts = {
+  issuedSession?: boolean
+  started?: boolean
+  hasMessage?: boolean
+  followUp?: boolean
   headers?: Record<string, string>
   session?: string | null
   policy?: string
@@ -133,7 +138,7 @@ function describe({ raw, meta, ...group }: Group) {
   const result = summary(method, facts, events, group.status, group.outcome)
   return { ...group, route, method, session, result, rpcError: facts.rpcError ?? null, events, facts }
 }
-type RequestRecord = ReturnType<typeof describe>
+export type RequestRecord = ReturnType<typeof describe>
 function statusKey(row: RequestRecord) {
   if (row.status === 404) return '404'
   return row.rpcError !== null ? 'rpc' : String(row.status ?? 'none')
@@ -206,13 +211,16 @@ function cutoffTime(filters: RequestSearch, now: number) {
   return window === 'all' ? '' : new Date(now - { '1h': 1, '24h': 24, '7d': 168 }[window] * 3600000).toISOString()
 }
 
-function* scan(filters: RequestSearch, now: number, through: number) {
+export function* scan(filters: RequestSearch, now: number, through: number) {
   const cutoff = cutoffTime(filters, now)
   const query = grouped('id<=?')
+  const accept =
+    filters.experiments || filters.measure || filters.linked || filters.group ? evidenceFilter(filters) : undefined
   for (const entry of database().prepare(query).iterate(through)) {
     const group = entry as Group
     if (group.timestamp < cutoff) break
-    yield describe(group)
+    const row = describe(group)
+    if (!accept || accept(row)) yield row
   }
 }
 
@@ -342,10 +350,15 @@ export function queryRequests(
         filters.peer,
         filters.from,
         filters.until,
+        filters.experiments,
+        filters.measure,
+        filters.group,
+        filters.value,
+        filters.linked,
       ]),
     )
     .digest('hex')
-  const snapshot = offset > 0 && snapshots.get(key)
+  const snapshot = offset > 0 && !filters.experiments && snapshots.get(key)
   if (snapshot && offset < snapshot.starts.length - 1) {
     const page = readPage(snapshot, offset, limit)
     if (page) return { rows: page, count: snapshot.starts.length - 1, now, through, offset }

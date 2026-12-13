@@ -16,6 +16,15 @@ Events hides HTTP `404` requests by default. Check **404** in **Status** to incl
 
 **Sessions** groups HTTP turns by conversation ID and MCP requests by session ID within each lure. The server issues an ID on initialization and also accepts client-supplied IDs. Neither verifies a visitor's identity.
 
+### Analytics
+
+Open **Analytics** to compare requests and successful interactions over a UTC range. Select a chart interval with the pointer or arrow keys. Shift extends the selection, Enter opens Events and Escape clears it. CSV downloads contain the displayed aggregates.
+
+- Analytics includes unrouted requests. Local tests are isolated. Requests linked to experiment reviews are excluded unless you choose **Include, labelled**.
+- An interaction is an answered HTTP message, a successful completion, a successful MCP tool result or an answered A2A message. Depth counts interactions in linked sessions only. IPs never join steps.
+- Drop-offs open a range-specific Sessions list, including A2A contexts. A server-issued MCP ID only links requests after the client sends it back. A missing step can mean the client skipped it or it fell outside the retained range.
+- The earliest retained request marks the start of coverage. AgentPot records heartbeat interruptions from this version onwards. Quiet periods before that cannot establish downtime. Older metadata-only captures may lack message or follow-up flags; only confirmed interactions count.
+
 - Search by any four or more characters of a conversation ID, or by a full source address or its prefix. If several peers used the same ID, matching any one brings up the whole retained conversation. Use `[` and `]` to move through filtered sessions.
 - Highlighted patterns in HTTP transcripts are unverified claims. Nearby requests from the same address are context only. A discovery link appears only when the client used a start URL issued by the decoy.
 - Session counts and activity times reflect only retained messages. Deleting the last retained message also removes the session state. Older captures without state show as **Unknown**.

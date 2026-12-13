@@ -10,6 +10,7 @@ import '../sessions.css'
 
 const pages = {
   '/': 'Overview',
+  '/analytics': 'Analytics',
   '/events': 'Events',
   '/sessions': 'Sessions',
   '/lures': 'Lures',

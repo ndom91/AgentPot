@@ -78,6 +78,7 @@ export function sendMessage(
   )
     return error(-32005, 'Only plain text is supported')
   const contextId = message.contextId ?? randomUUID()
+  meta.started = message.contextId === undefined
   const response = { messageId: randomUUID(), contextId, role: 'ROLE_AGENT', parts: [{ text: d.config.reply }] }
   meta.rpcResult = true
   record(contextId, message.parts.map((p) => p.text).join('\n'), response)

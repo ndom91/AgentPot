@@ -260,6 +260,7 @@ function completion(c: OpenAI, op: string, input: unknown, log: Log, meta: Meta,
   const completion_tokens = tokens(reply)
   const usage = { prompt_tokens, completion_tokens, total_tokens: prompt_tokens + completion_tokens }
   const id = `${chat ? 'chatcmpl' : 'cmpl'}-${randomUUID()}`
+  meta.followUp = messages.some((m) => m.role === 'assistant')
   log(op, id, streaming ? 'streaming' : 'non-streaming', { model, messages, response: reply })
   const base = {
     id,

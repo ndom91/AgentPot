@@ -82,9 +82,12 @@ export function database() {
     END;
     CREATE INDEX IF NOT EXISTS mcp_sessions ON events(json_extract(request_meta,'$.session'))
       WHERE lure='mcp' AND operation='http_request';`)
+    store.exec(`CREATE TABLE IF NOT EXISTS listener_gaps(start INTEGER PRIMARY KEY, end INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS events_peer_time ON events(source,timestamp)`)
     migrateRetention(store)
     backfillTurns(store)
     migrateLures(store)
+    store.exec('CREATE INDEX IF NOT EXISTS events_instance_time ON events(lure_id,timestamp)')
     store.exec('COMMIT')
   } catch (error) {
     store.close()

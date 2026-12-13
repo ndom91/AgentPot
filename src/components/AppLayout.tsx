@@ -53,6 +53,9 @@ function SidebarContent({
         >
           Overview
         </Link>
+        <Link to="/analytics" search={{}} preload={false} onClick={onNavigate}>
+          Analytics
+        </Link>
         <Link to="/events" search={{}} preload={false} onClick={onNavigate}>
           <span>Events</span>
           <span className="sidebar-count">{eventCount.toLocaleString('en-US')}</span>

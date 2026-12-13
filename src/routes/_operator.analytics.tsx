@@ -1,0 +1,397 @@
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { Component, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { Breakdowns, exportTables, Journeys, Lures } from '../components/analytics/Tables'
+import { Traffic } from '../components/analytics/Traffic'
+import { EmptyState } from '../components/EmptyState'
+import { usePhone } from '../components/GridField'
+import { ListError } from '../components/ListError'
+import { Copy } from '../components/lures/Common'
+import { ListenerContext } from '../components/SidebarStatus'
+import {
+  analyticsQuery,
+  change,
+  dates,
+  day,
+  evidence,
+  iso,
+  num,
+  type Options,
+  options,
+  type Props,
+  type Protocol,
+  protocols,
+  stamp,
+} from '../lib/analytics'
+import '../analytics.css'
+
+export const Route = createFileRoute('/_operator/analytics')({
+  head: () => ({ meta: [{ title: 'Analytics · AgentPot' }] }),
+  validateSearch: (raw): Options => options.safeParse(raw).data ?? {},
+  component: Analytics,
+})
+const ranges = { '24h': 1, '7d': 7, '30d': 30 }
+class SectionBoundary extends Component<{ name: string; children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null }
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+  render() {
+    return this.state.error ? (
+      <ListError
+        compact
+        things={this.props.name}
+        error={this.state.error}
+        retry={() => this.setState({ error: null })}
+      />
+    ) : (
+      this.props.children
+    )
+  }
+}
+function Analytics() {
+  const search = Route.useSearch(),
+    navigate = Route.useNavigate(),
+    phone = usePhone()
+  const [now] = useState(Date.now)
+  const period = search.period ?? '7d'
+  const to = search.to ?? iso(now),
+    from = search.from ?? iso(now - day * (period === 'custom' ? 7 : ranges[period]))
+  const span = Date.parse(to) - Date.parse(from)
+  useEffect(() => {
+    if (!search.from || !search.to)
+      void navigate({ search: { ...search, from, to }, replace: true, resetScroll: false })
+  }, [search, from, to, navigate])
+  const bucket =
+    phone && span > day ? 'day' : (search.bucket ?? (span <= day ? '10m' : span <= 7 * day ? 'hour' : 'day'))
+  const params = new URLSearchParams({
+    from,
+    to,
+    bucket,
+    compare: String(search.compare ?? 1),
+    experiments: search.experiments ?? 'exclude',
+  })
+  if (search.protocol) params.set('protocol', search.protocol)
+  if (search.lure) params.set('lure', search.lure)
+  const key = params.toString()
+  const query = useQuery({
+    queryKey: ['analytics', key],
+    enabled: !import.meta.env.SSR,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      const response = await fetch(`/api/analytics?${key}`, { signal })
+      const body = await response.json()
+      if (!response.ok) throw new Error(body.id ?? body.error)
+      return body as Props['data']
+    },
+  })
+  if (query.error) return <ListError things="analytics" error={query.error} retry={() => void query.refetch()} />
+  const data = query.data
+  if (!data)
+    return (
+      <div className="an" aria-busy="true">
+        <h1 className="toolbar">Analytics</h1>
+        {[84, 126, 444, 350, 240, 260].map((h) => (
+          <div className="an-loading" data-chart={h === 444} key={h} style={{ height: h }} />
+        ))}
+      </div>
+    )
+  function update(patch: Options) {
+    void navigate({ search: { ...search, from, to, ...patch }, resetScroll: false, replace: true })
+  }
+  const props = { data, phone, search, update }
+  return (
+    <div className="an">
+      <header className="toolbar">
+        <div>
+          <h1>Analytics</h1>
+          <span className="toolbar-count">{dates(from, to)} · UTC</span>
+        </div>
+        <button
+          className="button button-secondary"
+          disabled={!data.metrics.current.coverage && !data.metrics.current.requests}
+          type="button"
+          onClick={() => exportTables(data)}
+        >
+          Export CSV
+        </button>
+      </header>
+      <Controls {...props} />
+      {data.retainedFrom === null ? (
+        <Waiting {...props} />
+      ) : !data.metrics.current.coverage && !data.metrics.current.requests ? (
+        <EmptyState
+          kind="filtered"
+          title="No retained data for this interval"
+          lead="Choose a range with retained traffic to see patterns and comparisons."
+        />
+      ) : (
+        <>
+          {(
+            [
+              ['metrics', Metrics],
+              ['traffic', Traffic],
+              ['protocol journeys', Journeys],
+              ['lures', Lures],
+              ['breakdowns', Breakdowns],
+            ] as const
+          ).map(([name, Section]) => (
+            <SectionBoundary name={name} key={`${key}-${name}`}>
+              <Section {...props} />
+            </SectionBoundary>
+          ))}
+          <footer>
+            Counts describe requests and what the protocol linked, not who sent them. A source IP can be many clients,
+            and one client can use many IPs. A successful interaction means a client followed the protocol far enough to
+            get an answer; it doesn’t show that it was an AI agent, or that it meant harm. Synthetic test traffic is
+            never counted.
+          </footer>
+        </>
+      )}
+    </div>
+  )
+}
+function Controls({ data, phone, search, update }: Props) {
+  const custom = useRef<HTMLDialogElement>(null),
+    sheet = useRef<HTMLDialogElement>(null)
+  const { range: r, metrics, experiments, retainedFrom } = data
+  const reset = { selection: undefined, pair: undefined, chart: undefined }
+  const include = (
+    <label>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-checked={r.experiments === 'include'}
+        checked={r.experiments === 'include'}
+        onChange={(e) => update({ experiments: e.target.checked ? 'include' : 'exclude' })}
+      />{' '}
+      Include, labelled
+    </label>
+  )
+  const filters = (
+    <>
+      <label>
+        Protocol{' '}
+        <select
+          value={r.protocol ?? ''}
+          onChange={(e) => update({ ...reset, protocol: (e.target.value as Protocol) || undefined, lure: undefined })}
+        >
+          <option value="">All protocols</option>
+          {Object.entries(protocols).map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Lure{' '}
+        <select value={r.lure ?? ''} onChange={(e) => update({ ...reset, lure: e.target.value || undefined })}>
+          <option value="">All lures</option>
+          {data.registry
+            .filter((l) => !r.protocol || l.kind === r.protocol)
+            .map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+                {l.enabled ? '' : ' (off)'}
+              </option>
+            ))}
+        </select>
+      </label>
+    </>
+  )
+  return (
+    <fieldset disabled={retainedFrom === null}>
+      <div className="an-line">
+        <div className="an-seg">
+          {(['24h', '7d', '30d', 'custom'] as const).map((period) => (
+            <button
+              type="button"
+              key={period}
+              aria-pressed={(search.period ?? '7d') === period}
+              onClick={() => {
+                if (period === 'custom') return custom.current?.showModal()
+                const end = Date.now()
+                update({
+                  period,
+                  to: iso(end),
+                  from: iso(end - day * ranges[period]),
+                  bucket: undefined,
+                  selection: undefined,
+                })
+              }}
+            >
+              {period === 'custom' ? 'Custom…' : period.replace(/([dh])/, ' $1')}
+            </button>
+          ))}
+        </div>
+        <dialog ref={custom}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const values = new FormData(e.currentTarget)
+              const from = `${values.get('from')}T00:00:00.000Z`,
+                to = iso(Date.parse(String(values.get('to'))) + day)
+              if (!analyticsQuery.safeParse({ from, to, bucket: 'day' }).success) {
+                e.currentTarget.querySelector('output')!.textContent = 'Choose 1 to 366 days.'
+                return
+              }
+              update({ period: 'custom', from, to, bucket: undefined, selection: undefined })
+              custom.current?.close()
+            }}
+          >
+            <b>Custom range · UTC</b>
+            <label>
+              From <input required type="date" name="from" defaultValue={r.from.slice(0, 10)} />
+            </label>
+            <label>
+              Through{' '}
+              <input
+                required
+                type="date"
+                name="to"
+                max={iso(Date.now()).slice(0, 10)}
+                defaultValue={iso(Date.parse(r.to) - 1).slice(0, 10)}
+              />
+            </label>
+            <output />
+            <button type="submit">Apply</button>
+            <button type="button" onClick={() => custom.current?.close()}>
+              Cancel
+            </button>
+          </form>
+        </dialog>
+        {phone ? (
+          <>
+            <button type="button" onClick={() => sheet.current?.showModal()}>
+              Filters · {[r.protocol, r.lure, r.experiments === 'include'].filter(Boolean).length}
+            </button>
+            <dialog ref={sheet}>
+              <form method="dialog">
+                {filters}
+                {include}
+                <button type="submit">Done</button>
+              </form>
+            </dialog>
+          </>
+        ) : (
+          filters
+        )}
+        <label>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-checked={!!metrics.previous}
+            disabled={!metrics.comparison}
+            checked={!!metrics.previous}
+            onChange={(e) => update({ compare: Number(e.target.checked) })}
+          />{' '}
+          Compare {phone ? '' : `with ${dates(r.previous.from, r.from)}`}
+          {!metrics.comparison && ' · nothing retained for it'}
+        </label>
+        <small>UTC · {retainedFrom ? `retained data from ${stamp(retainedFrom)} UTC` : 'nothing retained'}</small>
+      </div>
+      <div className="an-line an-note">
+        <span>
+          {r.experiments === 'include' ? 'Including' : 'Excluding'} traffic from known experiments{' '}
+          {experiments.ids.map((id) => `R-${String(id).padStart(3, '0')}`).join(', ')} · {num(experiments.requests)}{' '}
+          requests
+        </span>
+        {!phone && include}
+        <span>Synthetic test traffic is never counted.</span>
+        {data.gaps.map((g) => (
+          <small key={g.start}>
+            no data: {stamp(g.start)}–{stamp(g.end)} (decoy down)
+          </small>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+function Metrics({
+  data: {
+    range,
+    metrics: { current: m, previous: p },
+  },
+}: Props) {
+  const span = Date.parse(range.to) - Date.parse(range.from)
+  const cells = [
+    ['requests', 'Requests', 'Lures + unrouted'],
+    ['sources', 'Unique source IPs', 'An IP isn’t a person or an agent'],
+    ['interactions', 'Successful interactions', 'Answered by the protocol'],
+    ['returning', 'Returning sources', m.returning === null ? 'No earlier data' : 'IPs seen before this range'],
+    ['depth', 'Avg interaction depth', `${m.linked} linked sessions with answers`],
+    ['errorRate', 'Error rate', `${num(m.lureRate)}% on lures · ${m.unroutedErrors} unrouted errors`],
+  ] as const
+  return (
+    <div className="an-metrics">
+      {cells.map(([k, label, caption]) => {
+        const rate = k === 'errorRate',
+          old = p?.[k] ?? null
+        const body = (
+          <>
+            <span>{label}</span>
+            <strong>
+              {num(m[k])}
+              {rate && m[k] !== null ? ' %' : ''}
+            </strong>
+            <small>
+              {!range.compare ? 'Comparison off' : change(m[k], old, rate)}
+              {old !== null && (old || rate) ? ` · ${num(old)}${rate ? '%' : ''} before` : ''}
+            </small>
+            {p && old !== null && p.coverage < span && (
+              <small>
+                partial · covers {num(Math.floor((10 * p.coverage) / day) / 10)} of {num(span / day)} days
+              </small>
+            )}
+            <p>{caption}</p>
+          </>
+        )
+        return k === 'depth' ? (
+          <Link key={k} to="/sessions" search={{ ...range, reached: 'active' }}>
+            {body}
+          </Link>
+        ) : (
+          <Link
+            key={k}
+            to="/events"
+            search={{
+              ...evidence(range),
+              measure: rate ? 'errors' : k === 'interactions' || k === 'returning' ? k : undefined,
+            }}
+          >
+            {body}
+          </Link>
+        )
+      })}
+    </div>
+  )
+}
+function Waiting({ data }: Props) {
+  const listener = useContext(ListenerContext)
+  return (
+    <EmptyState
+      kind="waiting"
+      title="Nothing to analyse yet"
+      lead="When requests arrive, see which lures get answers and where linked interactions stop."
+    >
+      <h3>Serving now</h3>
+      {data.registry.map((l) => {
+        const base = l.kind !== 'unmatched' && listener?.base[l.kind]
+        if (!base || !l.enabled) return null
+        const url = base + l.path
+        return (
+          <div className="an-serving" key={l.id}>
+            <i />
+            {l.name}
+            <small>{protocols[l.kind]}</small>
+            <code>{url}</code>
+            <Copy text={url} label={l.name} iconOnly />
+          </div>
+        )
+      })}
+      <p>Test traffic is never counted here, so testing a lure won’t fill this page.</p>
+    </EmptyState>
+  )
+}

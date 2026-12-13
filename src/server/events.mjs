@@ -1,4 +1,4 @@
-import { heartbeatFresh } from '../lib/listener.ts'
+import { heartbeatFresh, heartbeatInterval, lateMultiplier } from '../lib/listener.ts'
 import { sanitizeEvidence } from './capture.mjs'
 import { captureTransaction, submit } from './capture-queue.ts'
 import { captureColumns, captureMode } from './capture-schema.ts'
@@ -203,9 +203,19 @@ export function countEvents() {
 }
 
 export function heartbeat(instance, address, started, lastError) {
-  database()
-    .prepare('INSERT OR REPLACE INTO listener(id,instance,address,started,seen,last_error) VALUES (1, ?, ?, ?, ?, ?)')
-    .run(instance, address, started, Date.now(), lastError)
+  const db = database()
+  const now = Date.now()
+  const previous = db.prepare('SELECT seen, stopped FROM listener').get()
+  if (previous?.seen && (previous.stopped || !heartbeatFresh(previous.seen, now))) {
+    const start = previous.stopped ?? previous.seen + heartbeatInterval * lateMultiplier
+    if (start < now) db.prepare('INSERT OR REPLACE INTO listener_gaps VALUES (?,?)').run(start, now)
+    db.prepare(
+      'DELETE FROM listener_gaps WHERE end < coalesce((SELECT unixepoch(min(timestamp))*1000 FROM events),?)',
+    ).run(now)
+  }
+  db.prepare(
+    'INSERT OR REPLACE INTO listener(id,instance,address,started,seen,last_error) VALUES (1, ?, ?, ?, ?, ?)',
+  ).run(instance, address, started, now, lastError)
 }
 
 export function listenerStopped(instance, address, launched = 0) {

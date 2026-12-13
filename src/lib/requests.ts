@@ -4,6 +4,11 @@ import { ALL_SET_FILTER, DEFAULT_STATUS, isSetFilterActive, type SetFilter, setF
 
 export const windows = { '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days', all: 'All retained' }
 export const requestFilters = z.object({
+  experiments: z.enum(['include', 'exclude']).optional(),
+  measure: z.enum(['returning', 'errors', 'interactions']).optional(),
+  group: z.enum(['tool', 'client', 'endpoint', 'status', 'rpc']).optional(),
+  value: z.string().max(1024).optional(),
+  linked: z.string().max(512).optional(),
   session: z.string().min(1).max(128).optional(),
   lures: setFilter.optional(),
   methods: setFilter.optional(),
@@ -37,6 +42,10 @@ export function activeFilters(f: RequestSearch) {
   function list(value: SetFilter, format = (v: string) => v) {
     return `${value.mode === 'exclude' ? 'except ' : ''}${value.values.map(format).join(', ') || 'none'}`
   }
+  if (f.experiments) add('experiments', `Experiments: ${f.experiments}`, { experiments: undefined })
+  if (f.measure) add('measure', f.measure, { measure: undefined })
+  if (f.group) add('group', `${f.group}: ${f.value}`, { group: undefined, value: undefined })
+  if (f.linked) add('linked', `Linked ID: ${f.linked}`, { linked: undefined })
   if (f.lure) add('lure', `Lure: ${lureName(f.lure)}`, { lure: undefined })
   if (f.lureId) add('lureId', `Lure ID: ${f.lureId}`, { lureId: undefined })
   if (f.session)

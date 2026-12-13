@@ -15,6 +15,7 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as OperatorIndexRouteImport } from './routes/_operator.index'
 import { Route as OperatorSplatRouteImport } from './routes/_operator.$'
+import { Route as OperatorAnalyticsRouteImport } from './routes/_operator.analytics'
 import { Route as OperatorEvaluationRouteImport } from './routes/_operator.evaluation'
 import { Route as OperatorEventsRouteImport } from './routes/_operator.events'
 import { Route as OperatorLuresRouteImport } from './routes/_operator.lures'
@@ -22,6 +23,7 @@ import { Route as OperatorRetentionRouteImport } from './routes/_operator.retent
 import { Route as OperatorSessionsRouteImport } from './routes/_operator.sessions'
 import { Route as OperatorSettingsRouteImport } from './routes/_operator.settings'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
+import { Route as ApiAnalyticsRouteImport } from './routes/api/analytics'
 import { Route as ApiExportRouteImport } from './routes/api/export'
 import { Route as ApiOverviewRouteImport } from './routes/api/overview'
 import { Route as OperatorLuresIdRouteImport } from './routes/_operator.lures_.$id'
@@ -59,6 +61,11 @@ const OperatorSplatRoute = OperatorSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => OperatorRoute,
 } as any)
+const OperatorAnalyticsRoute = OperatorAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => OperatorRoute,
+} as any)
 const OperatorEvaluationRoute = OperatorEvaluationRouteImport.update({
   id: '/evaluation',
   path: '/evaluation',
@@ -92,6 +99,11 @@ const OperatorSettingsRoute = OperatorSettingsRouteImport.update({
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAnalyticsRoute = ApiAnalyticsRouteImport.update({
+  id: '/api/analytics',
+  path: '/api/analytics',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiExportRoute = ApiExportRouteImport.update({
@@ -137,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
   '/$': typeof OperatorSplatRoute
+  '/analytics': typeof OperatorAnalyticsRoute
   '/evaluation': typeof OperatorEvaluationRoute
   '/events': typeof OperatorEventsRoute
   '/lures': typeof OperatorLuresRoute
@@ -144,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/sessions': typeof OperatorSessionsRoute
   '/settings': typeof OperatorSettingsRoute
   '/api/$': typeof ApiSplatRoute
+  '/api/analytics': typeof ApiAnalyticsRoute
   '/api/export': typeof ApiExportRoute
   '/api/overview': typeof ApiOverviewRoute
   '/lures/$id': typeof OperatorLuresIdRoute
@@ -157,6 +171,7 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
   '/$': typeof OperatorSplatRoute
+  '/analytics': typeof OperatorAnalyticsRoute
   '/evaluation': typeof OperatorEvaluationRoute
   '/events': typeof OperatorEventsRoute
   '/lures': typeof OperatorLuresRoute
@@ -164,6 +179,7 @@ export interface FileRoutesByTo {
   '/sessions': typeof OperatorSessionsRoute
   '/settings': typeof OperatorSettingsRoute
   '/api/$': typeof ApiSplatRoute
+  '/api/analytics': typeof ApiAnalyticsRoute
   '/api/export': typeof ApiExportRoute
   '/api/overview': typeof ApiOverviewRoute
   '/': typeof OperatorIndexRoute
@@ -180,6 +196,7 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/signup': typeof SignupRoute
   '/_operator/$': typeof OperatorSplatRoute
+  '/_operator/analytics': typeof OperatorAnalyticsRoute
   '/_operator/evaluation': typeof OperatorEvaluationRoute
   '/_operator/events': typeof OperatorEventsRoute
   '/_operator/lures': typeof OperatorLuresRoute
@@ -187,6 +204,7 @@ export interface FileRoutesById {
   '/_operator/sessions': typeof OperatorSessionsRoute
   '/_operator/settings': typeof OperatorSettingsRoute
   '/api/$': typeof ApiSplatRoute
+  '/api/analytics': typeof ApiAnalyticsRoute
   '/api/export': typeof ApiExportRoute
   '/api/overview': typeof ApiOverviewRoute
   '/_operator/': typeof OperatorIndexRoute
@@ -204,6 +222,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/signup'
     | '/$'
+    | '/analytics'
     | '/evaluation'
     | '/events'
     | '/lures'
@@ -211,6 +230,7 @@ export interface FileRouteTypes {
     | '/sessions'
     | '/settings'
     | '/api/$'
+    | '/api/analytics'
     | '/api/export'
     | '/api/overview'
     | '/lures/$id'
@@ -224,6 +244,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/signup'
     | '/$'
+    | '/analytics'
     | '/evaluation'
     | '/events'
     | '/lures'
@@ -231,6 +252,7 @@ export interface FileRouteTypes {
     | '/sessions'
     | '/settings'
     | '/api/$'
+    | '/api/analytics'
     | '/api/export'
     | '/api/overview'
     | '/'
@@ -246,6 +268,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/signup'
     | '/_operator/$'
+    | '/_operator/analytics'
     | '/_operator/evaluation'
     | '/_operator/events'
     | '/_operator/lures'
@@ -253,6 +276,7 @@ export interface FileRouteTypes {
     | '/_operator/sessions'
     | '/_operator/settings'
     | '/api/$'
+    | '/api/analytics'
     | '/api/export'
     | '/api/overview'
     | '/_operator/'
@@ -269,6 +293,7 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   SignupRoute: typeof SignupRoute
   ApiSplatRoute: typeof ApiSplatRoute
+  ApiAnalyticsRoute: typeof ApiAnalyticsRoute
   ApiExportRoute: typeof ApiExportRoute
   ApiOverviewRoute: typeof ApiOverviewRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -318,6 +343,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OperatorSplatRouteImport
       parentRoute: typeof OperatorRoute
     }
+    '/_operator/analytics': {
+      id: '/_operator/analytics'
+      path: '/analytics'
+      fullPath: '/analytics'
+      preLoaderRoute: typeof OperatorAnalyticsRouteImport
+      parentRoute: typeof OperatorRoute
+    }
     '/_operator/evaluation': {
       id: '/_operator/evaluation'
       path: '/evaluation'
@@ -365,6 +397,13 @@ declare module '@tanstack/react-router' {
       path: '/api/$'
       fullPath: '/api/$'
       preLoaderRoute: typeof ApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/analytics': {
+      id: '/api/analytics'
+      path: '/api/analytics'
+      fullPath: '/api/analytics'
+      preLoaderRoute: typeof ApiAnalyticsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/export': {
@@ -421,6 +460,7 @@ declare module '@tanstack/react-router' {
 
 interface OperatorRouteChildren {
   OperatorSplatRoute: typeof OperatorSplatRoute
+  OperatorAnalyticsRoute: typeof OperatorAnalyticsRoute
   OperatorEvaluationRoute: typeof OperatorEvaluationRoute
   OperatorEventsRoute: typeof OperatorEventsRoute
   OperatorLuresRoute: typeof OperatorLuresRoute
@@ -436,6 +476,7 @@ interface OperatorRouteChildren {
 
 const OperatorRouteChildren: OperatorRouteChildren = {
   OperatorSplatRoute: OperatorSplatRoute,
+  OperatorAnalyticsRoute: OperatorAnalyticsRoute,
   OperatorEvaluationRoute: OperatorEvaluationRoute,
   OperatorEventsRoute: OperatorEventsRoute,
   OperatorLuresRoute: OperatorLuresRoute,
@@ -459,6 +500,7 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   SignupRoute: SignupRoute,
   ApiSplatRoute: ApiSplatRoute,
+  ApiAnalyticsRoute: ApiAnalyticsRoute,
   ApiExportRoute: ApiExportRoute,
   ApiOverviewRoute: ApiOverviewRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

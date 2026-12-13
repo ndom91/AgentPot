@@ -3,7 +3,7 @@ import type { sessionPage } from '../server/session-list'
 export type SessionPage = ReturnType<typeof sessionPage>
 export type SessionRow = SessionPage['sessions'][number]
 export const windows = { '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days' }
-export type SessionSearch = {
+export type SessionSearch = Partial<import('./analytics').Drill> & {
   q?: string
   lure?: string
   state?: 'open' | 'expired'
