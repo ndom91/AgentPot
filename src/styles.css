@@ -295,7 +295,22 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 .app-tooltip-arrow {
-  fill: #05070a;
+  width: 7px;
+  height: 7px;
+  background: #05070a;
+  transform: rotate(45deg);
+}
+.app-tooltip-arrow[data-side="top"] {
+  bottom: -3px;
+}
+.app-tooltip-arrow[data-side="bottom"] {
+  top: -3px;
+}
+.app-tooltip-arrow[data-side="right"] {
+  left: -3px;
+}
+.app-tooltip-arrow[data-side="left"] {
+  right: -3px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .app-tooltip {
@@ -595,7 +610,7 @@ input {
   padding-left: 24px;
   background: var(--bg-100);
 }
-.filter-popup button {
+.filter-popup button:where(:not([aria-pressed])) {
   color: var(--accent-text);
   font-size: 11px;
 }

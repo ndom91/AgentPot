@@ -87,7 +87,7 @@
     stroke-dashoffset: 24;
     transition: stroke-dashoffset var(--motion-fast) ease-out;
   }
-  :where(input:checked + .ap-check, [aria-selected="true"] > .ap-check) path {
+  :where(input:checked + .ap-check, [aria-pressed="true"] > .ap-check) path {
     stroke-dashoffset: 0;
   }
   .account-menu,
@@ -116,18 +116,22 @@
       opacity var(--motion-fast),
       scale var(--motion-fast) var(--motion-ease);
   }
-  .lu-tabs button[aria-selected="true"] {
+  .lu-tabs {
     position: relative;
+  }
+  .lu-tabs button[aria-selected="true"] {
     border-bottom-color: transparent;
   }
-  .lu-tabs [aria-selected="true"]::after {
-    content: "";
+  .lu-tab-indicator {
     position: absolute;
-    inset: auto 0 -2px;
+    bottom: 0;
+    left: var(--active-tab-left);
+    width: var(--active-tab-width);
     height: 2px;
     background: var(--accent);
-    transform-origin: left;
-    animation: tab-slide var(--motion-open) var(--motion-ease);
+    transition:
+      left var(--motion-open) var(--motion-ease),
+      width var(--motion-open) var(--motion-ease);
   }
   .lu-select span {
     display: inline-block;
@@ -287,11 +291,6 @@
   to {
     opacity: 0;
     translate: calc(-1 * var(--page-distance)) 0;
-  }
-}
-@keyframes tab-slide {
-  from {
-    transform: translateX(var(--tab-offset, 0px)) scaleX(var(--tab-scale, 1));
   }
 }
 @keyframes check-in {

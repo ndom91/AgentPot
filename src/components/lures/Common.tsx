@@ -139,35 +139,24 @@ export function Options({
   select: (n: number) => void
 }) {
   return (
-    <div role="listbox" aria-label={label} className="lu-options">
-      {items.map((item, i) => (
-        <button
-          type="button"
-          role="option"
-          // biome-ignore lint/suspicious/noArrayIndexKey: focus follows the listbox position while labels are edited
-          key={i}
-          tabIndex={i === index ? 0 : -1}
-          aria-selected={i === index}
-          onClick={() => select(i)}
-          onKeyDown={(e) => {
-            const next = (
-              {
-                ArrowUp: Math.max(i - 1, 0),
-                ArrowDown: Math.min(i + 1, items.length - 1),
-                Home: 0,
-                End: items.length - 1,
-              } as Record<string, number>
-            )[e.key]
-            if (next === undefined) return
-            e.preventDefault()
-            select(next)
-            ;(e.currentTarget.parentElement?.children[next] as HTMLElement)?.focus()
-          }}
-        >
-          {item}
-        </button>
-      ))}
-    </div>
+    <BaseTabs.Root
+      className="contents"
+      orientation="vertical"
+      value={index}
+      onValueChange={(value) => select(Number(value))}
+    >
+      <BaseTabs.List activateOnFocus loopFocus={false} aria-label={label} className="lu-options">
+        {items.map((item, i) => (
+          <BaseTabs.Tab
+            value={i}
+            // biome-ignore lint/suspicious/noArrayIndexKey: focus follows the listbox position while labels are edited
+            key={i}
+          >
+            {item}
+          </BaseTabs.Tab>
+        ))}
+      </BaseTabs.List>
+    </BaseTabs.Root>
   )
 }
 export function Tabs({
@@ -183,42 +172,17 @@ export function Tabs({
   active: string
   change: (s: string) => void
 }) {
-  const previous = useRef<HTMLButtonElement>(null)
-  function slideUnderline(to: HTMLButtonElement | null) {
-    if (!to || previous.current === to) return
-    const from = previous.current
-    previous.current = to
-    if (!from?.isConnected || !to.offsetWidth) return
-    to.style.setProperty('--tab-offset', `${from.offsetLeft - to.offsetLeft}px`)
-    to.style.setProperty('--tab-scale', String(from.offsetWidth / to.offsetWidth))
-  }
   return (
-    <div role="tablist" aria-label={label} className="lu-tabs">
-      {items.map((s, i) => (
-        <button
-          type="button"
-          role="tab"
-          ref={s === active ? slideUnderline : undefined}
-          aria-controls={s === active ? panel : undefined}
-          key={s}
-          tabIndex={s === active ? 0 : -1}
-          aria-selected={s === active}
-          onClick={() => change(s)}
-          onKeyDown={(e) => {
-            const n = items.length
-            const next = (
-              { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 } as Record<string, number>
-            )[e.key]
-            if (next === undefined) return
-            e.preventDefault()
-            change(items[next])
-            ;(e.currentTarget.parentElement?.children[next] as HTMLElement)?.focus()
-          }}
-        >
-          {s}
-        </button>
-      ))}
-    </div>
+    <BaseTabs.Root className="contents" value={active} onValueChange={(value) => change(String(value))}>
+      <BaseTabs.List activateOnFocus aria-label={label} className="lu-tabs">
+        {items.map((s) => (
+          <BaseTabs.Tab value={s} aria-controls={s === active ? panel : undefined} key={s}>
+            {s}
+          </BaseTabs.Tab>
+        ))}
+        <BaseTabs.Indicator className="lu-tab-indicator" />
+      </BaseTabs.List>
+    </BaseTabs.Root>
   )
 }
 export function Spark({ a, big = false }: { a: Activity; big?: boolean }) {
@@ -426,3 +390,5 @@ export function Actions({ l, data }: { l: Lure; data: Registry }) {
     </>
   )
 }
+
+import { Tabs as BaseTabs } from '@base-ui/react/tabs'

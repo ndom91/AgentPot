@@ -1,10 +1,4 @@
-import {
-  infiniteQueryOptions,
-  keepPreviousData,
-  queryOptions,
-  useQuery,
-  useSuspenseInfiniteQuery,
-} from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
@@ -34,7 +28,7 @@ import {
   requestQuery,
   windows,
 } from '../lib/requests'
-import { type Cursor, getRequests } from '../server/request-list'
+import { getRequests } from '../server/request-list'
 import '../requests.css'
 
 const getDetail = createServerFn({ method: 'GET' })
@@ -57,14 +51,11 @@ function detailQuery({ request, event }: RequestSearch) {
 }
 
 function listQuery(filters: RequestSearch, pages = 1) {
-  return infiniteQueryOptions({
-    queryKey: ['requests', filters],
+  return queryOptions({
+    queryKey: ['requests', filters, pages],
     staleTime: 5000,
-    initialPageParam: { pages } as Cursor | { pages: number },
-    queryFn: ({ signal, pageParam }) =>
-      getRequests({ data: { ...filters, ...('pages' in pageParam ? pageParam : { cursor: pageParam }) }, signal }),
-    getNextPageParam: ({ offset, rows, count, through, now }) =>
-      offset + rows.length < count ? { offset: offset + rows.length, through, now } : undefined,
+    gcTime: pages > 1 ? 10_000 : 60_000,
+    queryFn: ({ signal }) => getRequests({ data: { ...filters, pages }, signal }),
   })
 }
 
@@ -87,9 +78,7 @@ export const Route = createFileRoute('/_operator/events')({
       return
     }
     if (cause !== 'stay')
-      await context.queryClient.ensureInfiniteQueryData(
-        listQuery(deps.filters, normalizeRequests(location.search).pages),
-      )
+      await context.queryClient.ensureQueryData(listQuery(deps.filters, normalizeRequests(location.search).pages))
   },
   notFoundComponent: MissingEvent,
   errorComponent: ListRouteError,
@@ -109,19 +98,20 @@ function options(values: string[], filter: SetFilter) {
 }
 
 function Events() {
+  const client = useQueryClient()
   const navigate = Route.useNavigate()
   const search = useDeferredValue(Route.useSearch())
   const filters = useMemo(() => eventListFilters(search), [search])
   const [scrolled, setScrolled] = useState(false)
   // Hold the current snapshot while reading older events so new rows don't shift the list.
   const follow = !filters.until && !scrolled
-  const list = useSuspenseInfiniteQuery({
+  const list = useSuspenseQuery({
     ...listQuery(filters, search.pages),
     refetchInterval: follow ? 10000 : false,
     refetchOnWindowFocus: !scrolled,
   })
   const live = follow && !list.isPaused
-  const data = list.data.pages[0]
+  const data = list.data
   if (!data.days) throw new Error('Missing initial request page')
   const { eventCount, count, rawCount, same } = data
   useEffect(() => {
@@ -137,7 +127,34 @@ function Events() {
       {live ? 'Live' : 'Paused'}
     </span>
   )
-  const rows = useMemo(() => list.data.pages.flatMap((page) => page.rows), [list.data.pages])
+  const rows = data.rows
+  // Append against the original snapshot, then seed the new URL depth.
+  // Restores and live refreshes fetch that depth in a single request.
+  const cursor = { offset: rows.length, through: data.through, now: data.now }
+  const older = useQuery({
+    queryKey: ['requests', filters, cursor],
+    queryFn: ({ signal }) => getRequests({ data: { ...filters, cursor }, signal }),
+    enabled: false,
+    gcTime: 0,
+  })
+  async function loadOlder() {
+    const url = window.location.href
+    const result = await older.refetch()
+    if (
+      !result.isSuccess ||
+      url !== window.location.href ||
+      client.getQueryData(listQuery(filters, search.pages).queryKey) !== data
+    )
+      return
+    const next = result.data
+    const pages = (search.pages ?? 1) + 1
+    client.setQueryData(listQuery(filters, pages).queryKey, {
+      ...data,
+      rows: rows.concat(next.rows),
+      count: next.count,
+    })
+    void navigate({ search: (prev) => ({ ...prev, pages }), resetScroll: false, replace: true })
+  }
   const [highlight, setHighlight] = useState<string>()
   const inspecting = !!(search.request || search.event) && !search.closed
   const detail = useQuery({
@@ -152,7 +169,7 @@ function Events() {
   const inspector = useDataReveal<HTMLElement>(showDetailSkeleton)
   const results = useDataReveal(!count)
   const selected = inspecting && !showDetailSkeleton ? detail.data : null
-  const showOlderSkeleton = useDelayed(list.isFetchingNextPage)
+  const showOlderSkeleton = useDelayed(older.isFetching, 500)
   // While the previous request is still shown, highlight the row being loaded.
   const loadedKey = detail.isPlaceholderData ? undefined : selected?.key
   const selectedKey = inspecting ? (loadedKey ?? search.request ?? selected?.key) : (highlight ?? search.request)
@@ -325,7 +342,15 @@ function Events() {
         </div>
       )}
       <div className="request-body" ref={results}>
-        <div className="request-list" onScroll={(event) => setScrolled(!!count && event.currentTarget.scrollTop > 0)}>
+        <div
+          className="request-list"
+          onScroll={(event) => {
+            const away = !!count && event.currentTarget.scrollTop > 0
+            if (scrolled && !away && !filters.until && search.pages && search.pages > 1)
+              void navigate({ search: (prev) => ({ ...prev, pages: undefined }), resetScroll: false, replace: true })
+            setScrolled(away)
+          }}
+        >
           {!count ? (
             data.relaxed && (
               <FilteredEvents filters={filters} relaxed={data.relaxed} inWindow={eventCount} change={change} />
@@ -341,28 +366,17 @@ function Events() {
             />
           )}
           {showOlderSkeleton && <SkeletonRows count={3} />}
-          {list.isFetchNextPageError ? (
-            <ListError compact things="older events" error={list.error} retry={() => void list.fetchNextPage()} />
+          {older.isError ? (
+            <ListError compact things="older events" error={older.error} retry={loadOlder} />
           ) : (
-            list.hasNextPage && (
+            rows.length < count && (
               <button
                 type="button"
                 className="button button-secondary load-older"
-                disabled={list.isFetching}
-                onClick={async () => {
-                  const url = window.location.href
-                  const result = await list.fetchNextPage()
-                  if (result.isSuccess && url === window.location.href) {
-                    const pages = Math.ceil(result.data.pages.reduce((sum, page) => sum + page.rows.length, 0) / 50)
-                    void navigate({
-                      search: (prev) => ({ ...prev, pages }),
-                      resetScroll: false,
-                      replace: true,
-                    })
-                  }
-                }}
+                disabled={list.isFetching || older.isFetching}
+                onClick={loadOlder}
               >
-                {list.isFetchingNextPage ? 'Loading…' : 'Load older'}
+                {older.isFetching ? 'Loading…' : 'Load older'}
               </button>
             )
           )}

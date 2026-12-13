@@ -1,4 +1,5 @@
 import { Popover } from '@base-ui/react/popover'
+import { Toolbar } from '@base-ui/react/toolbar'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { type KeyboardEvent, type RefObject, useId, useMemo, useRef, useState } from 'react'
 import { type SetFilter, setFilterFromChecked, setFilterIncludes } from '../lib/request-filters'
@@ -46,7 +47,6 @@ export function SelectFilter(props: Props) {
   )
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -101,43 +101,21 @@ export function SelectFilter(props: Props) {
     apply(next)
   }
 
-  const moveActive = (index: number) => {
-    const clamped = Math.max(0, Math.min(visible.length - 1, index))
-    setActive(clamped)
-    listRef.current?.querySelector(`[data-index="${clamped}"]`)?.scrollIntoView({ block: 'nearest' })
-  }
-
   const onListKeyDown = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey) return
-    const current = visible[active]
+    if (e.metaKey || e.ctrlKey || !(e.target instanceof HTMLButtonElement)) return
+    if (e.key === 'ArrowUp' && e.target === listRef.current?.querySelector('button')) {
+      inputRef.current?.focus()
+      return
+    }
+    if (!multiple) return
     switch (e.key) {
-      case 'ArrowDown':
-        moveActive(active + 1)
-        break
-      case 'ArrowUp':
-        if (active === 0) inputRef.current?.focus()
-        else moveActive(active - 1)
-        break
-      case 'Home':
-        moveActive(0)
-        break
-      case 'End':
-        moveActive(visible.length - 1)
-        break
-      case ' ':
-      case 'Enter':
-        if (current) choose(current.value)
-        break
       case 'o':
-        if (!multiple) return
-        if (current) only(current.value)
+        only(e.target.value)
         break
       case 'a':
-        if (!multiple) return
         setVisible(true)
         break
       case 'n':
-        if (!multiple) return
         setVisible(false)
         break
       default:
@@ -153,11 +131,9 @@ export function SelectFilter(props: Props) {
         // Esc clears an active search first, then closes on the next press.
         if (!next && details.reason === 'escape-key' && query) {
           setQuery('')
-          setActive(0)
           return
         }
         setQuery('')
-        if (next) setActive(Math.max(0, selectedIndex))
         setOpen(next)
       }}
     >
@@ -186,7 +162,13 @@ export function SelectFilter(props: Props) {
           positionMethod="fixed"
         >
           <Popover.Popup
-            initialFocus={searchable ? inputRef : listRef}
+            initialFocus={() =>
+              searchable
+                ? inputRef.current
+                : (listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed=true]') ??
+                  listRef.current?.querySelector('button') ??
+                  null)
+            }
             className="filter-popup flex w-(--anchor-width) max-w-[var(--available-width)] max-h-[var(--available-height)] flex-col overflow-hidden rounded border border-(--line-300) bg-(--bg-300) font-mono text-[12px]/[16px] shadow-lg outline-none motion-safe:transition-[opacity,transform] duration-100 ease-out data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0"
           >
             <Popover.Title className="sr-only">{label} filter</Popover.Title>
@@ -205,16 +187,14 @@ export function SelectFilter(props: Props) {
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value)
-                      setActive(0)
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !multiple && !e.nativeEvent.isComposing) {
                         e.preventDefault()
-                        if (visible[active]) choose(visible[active].value)
+                        if (visible[0]) choose(visible[0].value)
                       } else if (e.key === 'ArrowDown' && visible.length > 0) {
                         e.preventDefault()
-                        listRef.current?.focus()
-                        moveActive(0)
+                        listRef.current?.querySelector('button')?.focus()
                       }
                     }}
                     placeholder={`search ${noun}`}
@@ -254,68 +234,60 @@ export function SelectFilter(props: Props) {
                 </span>
               </div>
             )}
-            <div
+            <Toolbar.Root
               ref={listRef}
               id={`${id}-list`}
-              role="listbox"
-              aria-multiselectable={multiple}
+              orientation="vertical"
+              loopFocus={false}
               aria-label={label}
-              aria-activedescendant={visible[active] ? `${id}-opt-${active}` : undefined}
-              tabIndex={0}
               onKeyDown={onListKeyDown}
               className="max-h-80 overflow-y-auto p-1 outline-none"
             >
               {visible.length === 0 ? (
                 <div className="px-2 py-2 text-(--fg-400)">no matching {noun}</div>
               ) : (
-                visible.map((o, index) => {
+                visible.map((o) => {
                   const isChecked = checked.has(o.value)
                   return (
-                    // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard input is handled by the listbox (aria-activedescendant).
                     <div
                       key={o.value}
-                      id={`${id}-opt-${index}`}
-                      data-index={index}
-                      role="option"
-                      // Focus stays on the listbox; rows are reached via aria-activedescendant.
-                      tabIndex={-1}
-                      aria-selected={isChecked}
-                      onClick={(e) => {
-                        setActive(index)
-                        if (multiple && e.altKey) only(o.value)
-                        else choose(o.value)
-                      }}
-                      onMouseMove={() => active !== index && setActive(index)}
-                      data-active={index === active}
-                      className="group flex h-7 pointer-coarse:h-[44px] cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-(--fg-400) data-[active=true]:bg-(--bg-400) aria-selected:text-(--fg-200)"
+                      className="group flex items-center rounded-sm hover:bg-(--bg-400) focus-within:bg-(--bg-400)"
                     >
-                      {multiple ? (
-                        <CheckMark />
-                      ) : (
-                        <Check
-                          size={14}
-                          aria-hidden="true"
-                          className="invisible shrink-0 text-(--accent-text) group-aria-selected:visible"
-                        />
-                      )}
-                      <span className="flex min-w-0 flex-1 items-center gap-2">
-                        <span className="truncate">{o.label}</span>
-                        {o.badge && (
-                          <span className="shrink-0 border border-(--line-200) px-1 text-[11px] leading-4 text-(--fg-400)">
-                            {o.badge}
-                          </span>
+                      <Toolbar.Button
+                        value={o.value}
+                        aria-pressed={isChecked}
+                        aria-keyshortcuts={multiple ? 'o a n' : undefined}
+                        onClick={(e) => {
+                          if (multiple && e.altKey) only(o.value)
+                          else choose(o.value)
+                        }}
+                        className="flex flex-1 min-w-0 h-7 pointer-coarse:h-[44px] cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-(--fg-400) aria-pressed:text-(--fg-200)"
+                      >
+                        {multiple ? (
+                          <CheckMark />
+                        ) : (
+                          <Check
+                            size={14}
+                            aria-hidden="true"
+                            className={`shrink-0 text-(--accent-text) ${isChecked ? '' : 'invisible'}`}
+                          />
                         )}
-                      </span>
+                        <span className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="truncate">{o.label}</span>
+                          {o.badge && (
+                            <span className="shrink-0 border border-(--line-200) px-1 text-[11px] leading-4 text-(--fg-400)">
+                              {o.badge}
+                            </span>
+                          )}
+                        </span>
+                      </Toolbar.Button>
                       {multiple && (
                         <button
                           type="button"
                           tabIndex={-1}
-                          className="hidden shrink-0 cursor-pointer bg-transparent p-0 group-hover:inline pointer-coarse:inline"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setActive(index)
-                            only(o.value)
-                          }}
+                          aria-label={`Only ${o.label}`}
+                          className="hidden shrink-0 cursor-pointer bg-transparent px-2 group-hover:inline pointer-coarse:inline"
+                          onClick={() => only(o.value)}
                         >
                           only
                         </button>
@@ -324,7 +296,7 @@ export function SelectFilter(props: Props) {
                   )
                 })
               )}
-            </div>
+            </Toolbar.Root>
             {multiple && needle ? (
               <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-(--line-200) px-2.5 py-1 text-[11px] text-(--fg-400)">
                 <span>

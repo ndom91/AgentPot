@@ -206,7 +206,9 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
                         onClick={() => {
                           const i = issues[0].match(/^config\.tools\.(\d+)/)?.[1]
                           if (i)
-                            document.querySelectorAll<HTMLButtonElement>('.lu-tools [role=option]')[Number(i)]?.click()
+                            document
+                              .querySelectorAll<HTMLButtonElement>('.lu-tools .lu-options button')
+                              [Number(i)]?.click()
                           requestAnimationFrame(firstError)
                         }}
                       >

@@ -43,7 +43,7 @@
   opacity: 0.45;
 }
 :where(.ap-checkbox > input:checked) + .ap-check,
-[aria-selected="true"] > .ap-check {
+[aria-pressed="true"] > .ap-check {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
