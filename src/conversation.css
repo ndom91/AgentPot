@@ -101,9 +101,14 @@
 }
 .conversation-main {
   flex: 1;
-  max-width: 956px;
   gap: 24px;
   padding: 20px 28px;
+}
+/* Fill the space beside the details panel, but keep lines readable on very wide screens. */
+.conversation-main > * {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
 }
 .session-heading {
   margin-bottom: 10px;
@@ -313,18 +318,43 @@
     grid-template-columns: 92px 1fr;
   }
 }
-.system-prompt summary {
-  cursor: pointer;
-  color: var(--fg-300);
+.prompt-card {
+  border: 1px solid var(--line-200);
+  background: var(--bg-200);
 }
-.system-prompt pre {
-  margin-top: 8px;
-  max-height: 480px;
-  overflow: auto;
-  background: var(--bg-400);
-  color: var(--fg-100);
-  padding: 10px 12px;
+.prompt-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line-100);
+}
+.prompt-card-head h2 {
+  font-weight: 600;
+}
+.prompt-card-head small {
+  margin-right: auto;
+  color: var(--fg-400);
+  font: 400 11px / 16px var(--font-mono);
+}
+.prompt-card pre {
+  max-height: 152px;
+  overflow: hidden;
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--fg-200);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: 400 12px / 1.6 var(--font-mono);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+.prompt-card[data-open="true"] pre {
+  max-height: 560px;
+  overflow: auto;
+  mask-image: none;
+}
+.prompt-card > button {
+  width: 100%;
+  border-top: 1px solid var(--line-100);
+  --control-h: 32px;
 }

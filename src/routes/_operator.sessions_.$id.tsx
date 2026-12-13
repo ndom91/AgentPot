@@ -192,19 +192,24 @@ function Actions({ data }: { data: Conversation }) {
   })
   return (
     <div className="conversation-actions">
-      <Link
-        className="button button-secondary"
-        to="/lures/experiments"
-        search={
-          data.reviewEvents.length === 1
-            ? { event: data.reviewEvents[0] }
-            : { events: data.reviewEvents.slice(0, 100).join(',') }
-        }
-        preload={false}
-      >
-        Review in Experiments
-      </Link>
-      {data.messages > 100 && <p className="caption">The review starts with the first 100 requests.</p>}
+      {/* Only traffic from our own experiment runs has anything to review there. */}
+      {data.runs.length > 0 && (
+        <>
+          <Link
+            className="button button-secondary"
+            to="/lures/experiments"
+            search={
+              data.reviewEvents.length === 1
+                ? { event: data.reviewEvents[0] }
+                : { events: data.reviewEvents.slice(0, 100).join(',') }
+            }
+            preload={false}
+          >
+            Review in Experiments
+          </Link>
+          {data.messages > 100 && <p className="caption">The review starts with the first 100 requests.</p>}
+        </>
+      )}
       <button
         className="button button-danger"
         type="button"

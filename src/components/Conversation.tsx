@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { lures } from '../lib/lures'
 import type { Conversation, Turn } from '../server/conversation-detail'
 import { ProvenanceTag } from './Evidence'
@@ -141,20 +141,7 @@ function Completions({ data: d }: { data: Conversation }) {
   const short = d.turns.every((t) => t.time.startsWith(prefix))
   return (
     <>
-      {d.system && (
-        <section>
-          <Heading note={<ProvenanceTag />}>System prompt</Heading>
-          <details className="system-prompt">
-            <summary>
-              {d.system.text === null
-                ? 'Not stored'
-                : `${Array.from(d.system.text).length.toLocaleString('en-GB')} characters`}
-              {d.system.capture !== 'captured' && ` · ${d.system.capture}`}
-            </summary>
-            {d.system.text !== null && <pre dir="auto">{d.system.text}</pre>}
-          </details>
-        </section>
-      )}
+      {d.system && <SystemPrompt system={d.system} />}
       <section>
         <Heading note={`new messages per request · times ${short ? `are ${prefix.slice(11)}:xx` : 'in'} UTC`}>
           Transcript
@@ -170,6 +157,42 @@ function Completions({ data: d }: { data: Conversation }) {
         </ol>
       </section>
     </>
+  )
+}
+
+type Prompt = NonNullable<Conversation['system']>
+
+// Long prompts start clamped so the transcript stays in view. Short ones need no toggle.
+function SystemPrompt({ system }: { system: Prompt }) {
+  const [open, setOpen] = useState(false)
+  const { text, capture } = system
+  const long = text !== null && (text.length > 600 || text.split('\n').length > 8)
+  const meta = [text === null ? 'not stored' : `${Array.from(text).length.toLocaleString('en-GB')} characters`]
+  if (capture !== 'captured') meta.push(capture)
+  return (
+    <section className="prompt-card" data-open={open || !long}>
+      <div className="prompt-card-head">
+        <h2>System prompt</h2>
+        <small>{meta.join(' · ')}</small>
+        <ProvenanceTag />
+      </div>
+      {text !== null && (
+        <pre id="system-prompt" dir="auto">
+          {text}
+        </pre>
+      )}
+      {long && (
+        <button
+          type="button"
+          className="button button-ghost"
+          aria-expanded={open}
+          aria-controls="system-prompt"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? 'Collapse' : 'Show full prompt'}
+        </button>
+      )}
+    </section>
   )
 }
 
