@@ -187,7 +187,7 @@ export function SelectFilter(props: Props) {
         >
           <Popover.Popup
             initialFocus={searchable ? inputRef : listRef}
-            className={`filter-popup flex ${searchable ? 'w-[max(var(--anchor-width),260px)]' : 'w-(--anchor-width)'} max-w-[var(--available-width)] max-h-[var(--available-height)] flex-col overflow-hidden rounded border border-(--line-300) bg-(--bg-300) font-mono text-[12px]/[16px] shadow-lg outline-none motion-safe:transition-[opacity,transform] duration-100 ease-out data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0`}
+            className="filter-popup flex w-(--anchor-width) max-w-[var(--available-width)] max-h-[var(--available-height)] flex-col overflow-hidden rounded border border-(--line-300) bg-(--bg-300) font-mono text-[12px]/[16px] shadow-lg outline-none motion-safe:transition-[opacity,transform] duration-100 ease-out data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0"
           >
             <Popover.Title className="sr-only">{label} filter</Popover.Title>
             {searchable && (
@@ -226,7 +226,7 @@ export function SelectFilter(props: Props) {
               </div>
             )}
             {multiple && (
-              <div className="flex items-center gap-2 border-y border-(--line-200) px-2.5 py-1 text-[11px] text-(--fg-400)">
+              <div className="flex flex-wrap items-center gap-x-2 border-y border-(--line-200) px-2.5 py-1 text-[11px] text-(--fg-400)">
                 <button
                   type="button"
                   className={linkClass}
@@ -326,7 +326,7 @@ export function SelectFilter(props: Props) {
               )}
             </div>
             {multiple && needle ? (
-              <div className="flex items-center justify-between border-t border-(--line-200) px-2.5 py-1 text-[11px] text-(--fg-400)">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-(--line-200) px-2.5 py-1 text-[11px] text-(--fg-400)">
                 <span>
                   {options.length - visible.length} other {noun} unaffected
                 </span>
