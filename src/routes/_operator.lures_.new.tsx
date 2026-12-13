@@ -18,7 +18,7 @@ function NewPage() {
 const starts = {
   http: 'Agent card, 5 intake questions, 30 min timeout.',
   openai: '/v1/models, /v1/chat/completions, streaming on.',
-  mcp: '3 read-only tools, stateless Streamable HTTP.',
+  mcp: '3 read-only tools, Streamable HTTP with session IDs.',
 }
 function Create({ initial, data }: { initial: Kind; data: Registry }) {
   const [d, set] = useState(() => template(initial))

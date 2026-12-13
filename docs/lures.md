@@ -77,7 +77,9 @@ curl 'http://[::1]:8081/mcp' \
 
 **Expected:** `result.tools` includes `review_task`. The initial server advertises one tool. A new MCP lure starts with three simulated tools. Each advertised tool has an input schema and returns static text or a configured error. Arguments never run as commands.
 
-The server uses stateless Streamable HTTP. It doesn't issue session IDs. It negotiates `2025-11-25`, `2025-06-18` or `2025-03-26` during initialization. An unsupported `MCP-Protocol-Version` header returns `400`. Clients may try to open a standalone event stream with `GET /mcp`; the server responds with `405`.
+The server uses Streamable HTTP. Successful initialization without a session ID returns a fresh `Mcp-Session-Id`. Clients that send it back appear as one session, including the handshake. The ID is optional and only groups evidence. The server keeps no live session state and returns `405` for standalone streams and session termination.
+
+Initialization negotiates `2025-11-25`, `2025-06-18` or `2025-03-26`. An unsupported `MCP-Protocol-Version` header returns `400`.
 
 ## Change a lure
 

@@ -16,7 +16,7 @@ export const stamp = (iso: string) =>
   })} UTC`
 
 export function endpointNote(l: Draft) {
-  if (l.kind === 'mcp') return 'Streamable HTTP · stateless'
+  if (l.kind === 'mcp') return 'Streamable HTTP · session IDs'
   const other = routes(l)
     .slice(1)
     .find((r) => r.on)

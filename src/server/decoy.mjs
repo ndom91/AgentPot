@@ -230,9 +230,14 @@ export function createDecoyServer(policy = null) {
         recordEvent({ ...identity, operation, correlation, detail, evidence })
       if (rate.count > limits.requestsPerMinute) return json(res, 429, { error: 'Rate limit exceeded' })
       if (Number(req.headers['content-length']) > maxBody) return json(res, 413, { error: 'Request too large' })
-      if (l?.kind === 'mcp' && req.method === 'GET') {
+      if (l?.kind === 'mcp' && (req.method === 'GET' || req.method === 'DELETE')) {
         res.setHeader('Allow', 'POST')
-        return json(res, 405, { error: 'Standalone event streams are not supported' })
+        return json(res, 405, {
+          error:
+            req.method === 'GET'
+              ? 'Standalone event streams are not supported'
+              : 'Session termination is not supported',
+        })
       }
       if (!route || route.method !== req.method) return json(res, 404, { error: 'Not found' })
       const operation = lookup ? 'model' : route.operation
@@ -301,6 +306,16 @@ export function createDecoyServer(policy = null) {
         req.headers['mcp-protocol-version'],
       )
       if (input?.method === 'tools/list') capture.discovery = capture.meta.tools ? 'tools listed' : 'tools rejected'
+      // Correlation only: no server-side session state or authorization depends on this ID.
+      if (
+        l.kind === 'mcp' &&
+        capture.meta.rpcMethod === 'initialize' &&
+        capture.meta.rpcResult &&
+        !capture.meta.session
+      ) {
+        capture.meta.session = randomUUID()
+        res.setHeader('Mcp-Session-Id', capture.meta.session)
+      }
       if (!output.stream) return json(res, output.status, output.body)
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
       capture.meta.chunks = 0

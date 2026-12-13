@@ -86,7 +86,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
             {bytes(row.bytesIn)} in · {bytes(row.bytesOut)} out
           </Field>
           <Field label="Peer">{row.peer}</Field>
-          {row.lure === 'mcp' && <Field label="MCP session">{row.session} · stateless</Field>}
+          {row.lure === 'mcp' && <Field label="MCP session">{row.session}</Field>}
           <Field label="Stream chunks">{f.chunks}</Field>
           {session && (
             <Field label="Conversation">

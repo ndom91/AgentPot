@@ -20,8 +20,7 @@ const starts = {
   http: 'the visitor sends a first message',
   mcp: (
     <>
-      the client sends its own <code>Mcp-Session-Id</code>. The server is stateless and issues none, so most clients
-      won't
+      the client initializes a session or sends a <code>Mcp-Session-Id</code>
     </>
   ),
   openai: 'never: completions are recorded as events only',

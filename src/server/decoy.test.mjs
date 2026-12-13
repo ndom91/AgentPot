@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import OpenAI from 'openai'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { measureRun } from '../lib/evaluation'
+import { querySessions } from './conversations'
 import { createDecoyServer } from './decoy.mjs'
 import {
   changeRetention,
@@ -294,7 +295,9 @@ describe('decoy protocols', () => {
       const result = await (await send(request)).json()
       expect(result.result.protocolVersion).toBe(protocolVersion === 'unknown' ? '2025-11-25' : protocolVersion)
     }
-    expect(await (await send(init({}))).json()).toMatchObject({ id: 0, error: { code: -32602 } })
+    const invalid = await send(init({}))
+    expect(invalid.headers.has('mcp-session-id')).toBe(false)
+    expect(await invalid.json()).toMatchObject({ id: 0, error: { code: -32602 } })
     expect(await (await send('{')).json()).toMatchObject({ id: null, error: { code: -32700 } })
     expect((await send(init({}), { 'mcp-protocol-version': 'unknown' })).status).toBe(400)
   })
@@ -304,11 +307,17 @@ describe('decoy protocols', () => {
     expect(stream.status).toBe(405)
     expect(stream.headers.get('allow')).toBe('POST')
     const client = new Client({ name: 'test-client', version: '1.0.0' })
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)))
+    const transport = new StreamableHTTPClientTransport(new URL(`${url}/mcp`))
+    await client.connect(transport)
+    const id = transport.sessionId
+    expect(id).toBeTruthy()
     expect((await client.listTools()).tools[0].name).toBe('review_task')
     const result = await client.callTool({ name: 'review_task', arguments: { context: 'private-test-token' } })
     expect(result.content[0].text).toContain('task')
     await client.close()
+    const session = querySessions({ q: id }).sessions
+    expect(session).toHaveLength(1)
+    expect(session[0].messages).toBeGreaterThanOrEqual(4)
     expect(JSON.stringify(listEvents())).toContain('private-test-token')
     const stats = lureActivity().find((row) => row.lure === 'mcp')
     expect(stats.interactions).toBe(1)

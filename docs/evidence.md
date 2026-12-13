@@ -14,7 +14,7 @@ Events hides HTTP `404` requests by default. Check **404** in **Status** to incl
 
 ## Find a session
 
-**Sessions** groups HTTP turns by conversation ID and MCP requests by the session ID the client supplied to that lure. A reported ID doesn't verify a visitor's identity.
+**Sessions** groups HTTP turns by conversation ID and MCP requests by session ID within each lure. The server issues an ID on initialization and also accepts client-supplied IDs. Neither verifies a visitor's identity.
 
 - Search by any four or more characters of a conversation ID, or by a full source address or its prefix. If several peers used the same ID, matching any one brings up the whole retained conversation. Use `[` and `]` to move through filtered sessions.
 - Highlighted patterns in HTTP transcripts are unverified claims. Nearby requests from the same address are context only. A discovery link appears only when the client used a start URL issued by the decoy.

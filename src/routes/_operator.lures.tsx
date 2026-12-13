@@ -102,7 +102,7 @@ function Endpoint({ lure, base }: { lure: Lure; base: string | null }) {
   const url = base && `${base}${path}`
   const note = [
     base ? new URL(base).host : 'Unpublished',
-    ...(lure.kind === 'mcp' ? ['Streamable HTTP · stateless'] : secondary.map((r) => `+ ${r.method} ${r.path}`)),
+    ...(lure.kind === 'mcp' ? ['Streamable HTTP · session IDs'] : secondary.map((r) => `+ ${r.method} ${r.path}`)),
   ].join(' · ')
   return (
     <div className="lu-endpoint">

@@ -401,8 +401,8 @@ function Server({ d }: { d: Extract<Draft, { kind: 'mcp' }> }) {
           <Field
             field="transport"
             label="Transport"
-            value="Streamable HTTP · stateless · JSON responses"
-            hint="No Mcp-Session-Id is issued."
+            value="Streamable HTTP · JSON responses"
+            hint="Initialization issues a Mcp-Session-Id to group related requests."
           />
           <div className="lu-full">
             <Field
