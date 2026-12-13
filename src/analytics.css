@@ -154,6 +154,12 @@
   user-select: none;
   overflow: hidden;
 }
+.an-chart > svg:focus-visible {
+  outline-offset: -2px;
+}
+.an-chart > svg:focus:not(:focus-visible) {
+  outline: none;
+}
 .an-chart text {
   fill: var(--fg-400);
 }
