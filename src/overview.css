@@ -148,24 +148,22 @@
   --field-width: 976px;
   display: grid;
   grid-template-columns: min(62%, var(--field-width)) minmax(0, 1fr);
-  padding-block: 22px 20px;
 }
 .overview[data-window="30d"] .ov-hero {
   --field-width: 568px;
 }
 .ov-chart {
   min-width: 0;
-  padding: 0 32px 0 var(--pad);
+  padding: 22px 32px 20px var(--pad);
 }
 .ov-numbers {
   position: relative;
   container-type: inline-size;
-  padding-inline: var(--pad);
   border-left: 1px solid var(--line-200);
-  min-height: 352px;
+  min-height: 394px;
 }
 .overview[data-window="24h"] .ov-numbers {
-  min-height: 272px;
+  min-height: 314px;
 }
 .ov-stats {
   display: grid;
@@ -179,15 +177,11 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 16px clamp(12px, 4cqi, 32px);
+  padding: 22px var(--pad) 20px;
   outline-offset: -2px;
 }
 .ov-stats > a:where(:nth-child(odd)) {
-  padding-left: 0;
   border-right: 1px solid var(--line-200);
-}
-.ov-stats > a:where(:nth-child(even)) {
-  padding-right: 0;
 }
 .ov-stats > a:where(:nth-child(-n + 2)) {
   border-bottom: 1px solid var(--line-200);
@@ -281,7 +275,7 @@
 }
 .ov-hour {
   position: absolute;
-  inset: 0 var(--pad);
+  inset: 22px var(--pad) 20px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -553,7 +547,9 @@
   width: auto;
 }
 .ov-numbers .ov-placeholder {
-  height: 90%;
+  height: calc(100% - 42px);
+  margin: 22px var(--pad) 20px;
+  width: auto;
 }
 .ov-bottom .ov-placeholder {
   height: 320px;
@@ -561,7 +557,6 @@
 }
 @container (width < 1250px) {
   .ov-strip > a,
-  .ov-numbers,
   .ov-bottom section {
     padding-inline: 16px;
   }
@@ -590,11 +585,9 @@
   .ov-bottom {
     grid-template-columns: minmax(0, 1fr);
   }
-  .ov-hero {
-    gap: 20px;
-  }
   .ov-numbers {
     border: 0;
+    border-top: 1px solid var(--line-200);
   }
   .ov-bottom section:first-child {
     border: 0;
@@ -635,6 +628,7 @@
   }
   .ov-stats > a {
     gap: 3px;
+    padding-block: 14px;
   }
   .ov-stats svg {
     max-width: 50%;
@@ -646,13 +640,14 @@
   }
   .ov-chart {
     order: 2;
+    padding-block: 16px;
   }
   .ov-bottom {
     order: 3;
   }
   .ov-chart,
   .overview[data-window] .ov-numbers {
-    padding-block: 16px;
+    border-top: 0;
     border-bottom: 1px solid var(--line-200);
   }
   .ov-strip {
