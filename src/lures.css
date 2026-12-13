@@ -480,9 +480,21 @@
   gap: 18px 20px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.lu-section:has(> .lu-cards) {
+  container: protocols / inline-size;
+}
 .lu-cards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+@container protocols (min-width: 920px) {
+  .lu-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container protocols (max-width: 379px) {
+  .lu-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .lu-box {
   padding: 16px;
@@ -493,6 +505,8 @@
 }
 .lu-cards .lu-box {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   align-content: start;
   gap: 12px;
   font-weight: 400;
@@ -500,6 +514,15 @@
 }
 .lu-cards small {
   font-size: 13px;
+}
+@container protocols (380px <= width < 500px) {
+  .lu-cards .lu-box {
+    padding: 10px;
+  }
+  .lu-cards .lu-flex {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
 }
 .lu-fields + .lu-box {
   margin-top: 22px;
@@ -917,7 +940,6 @@
     grid-row: 1;
   }
   .lu-tools,
-  .lu-cards,
   .lu-fields,
   .lu-picker {
     grid-template-columns: minmax(0, 1fr);
