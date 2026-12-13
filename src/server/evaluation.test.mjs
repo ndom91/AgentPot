@@ -96,17 +96,18 @@ it('evaluates saved versions separately without copying configuration or traffic
     checks: [{ match: 'health', reply: 'Private fixture reply' }],
   })
   const before = queryEvents().total
-  const saved = writeTransaction((db) => [http, mcp, api].map((d) => saveLure(db, d)))
+  const saved = writeTransaction((db) => [http, mcp, api, template('a2a')].map((d) => saveLure(db, d)))
   const updated = writeTransaction((db) => saveLure(db, { ...saved[2], name: 'Updated API' }))
   const ids = await runSuite()
   try {
     const runs = listRuns().filter((r) => ids.includes(r.id) && saved.some((l) => l.id === r.lureId))
-    expect(runs).toHaveLength(5)
-    expect(runs.map((r) => r.failure)).toEqual(Array(5).fill(undefined))
+    expect(runs).toHaveLength(7)
+    expect(runs.map((r) => r.failure)).toEqual(Array(7).fill(undefined))
     const metrics = (kind) => runs.find((r) => r.lure === kind && r.method === 'fixture').metrics
     expect(metrics('agent')).toMatchObject({ discovery: false, interactions: 3, followUps: 2 })
     expect(metrics('mcp').tools.sort()).toEqual(['typed', 'update_ticket_status'])
     expect(metrics('openai')).toMatchObject({ interactions: 3, streaming: 0 })
+    expect(metrics('a2a')).toMatchObject({ discovery: true, interactions: 1, errors: 0 })
     expect(runs.find((r) => r.lureId === updated.id)).toMatchObject({ version: 2, lureName: 'Updated API' })
     expect(JSON.stringify(runs)).not.toContain('Private fixture')
     expect(queryEvents().total).toBe(before)

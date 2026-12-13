@@ -24,11 +24,13 @@ const starts = {
     </>
   ),
   openai: 'never: completions are recorded as events only',
+  a2a: 'never: A2A messages are recorded as events only',
 }
 const descriptions = {
   http: 'requests without a first message',
   mcp: 'requests without a session header',
   openai: 'completions and model lists',
+  a2a: 'Agent Cards and direct messages',
   unrouted: 'probes for paths no lure serves',
 }
 function breakdown(data: Traffic) {
@@ -91,7 +93,7 @@ export function TrafficFacts({ data, sessions }: { data: Traffic; sessions: bool
   const n = data.stats.events
   if (sessions && n && data.range.from) {
     const rows = breakdown(data)
-    const test = enabled.find((l) => l.kind !== 'openai')
+    const test = enabled.find((l) => l.kind === 'http' || l.kind === 'mcp')
     return (
       <EmptyState
         kind="none-yet"

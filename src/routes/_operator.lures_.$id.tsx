@@ -162,12 +162,22 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
         <div>
           <small>Interactions</small>
           {a.interactions}
-          <small>{{ http: 'visitor messages', mcp: 'tools/call', openai: 'completions' }[saved.kind]}</small>
+          <small>
+            {{ http: 'visitor messages', mcp: 'tools/call', openai: 'completions', a2a: 'SendMessage' }[saved.kind]}
+          </small>
         </div>
         <div>
           <small>Reached an interaction</small>
           {a.sessions ? `${a.reached} of ${a.sessions}` : '—'}
-          <small>{saved.kind === 'http' ? 'conversations' : a.sessions ? 'reported sessions' : 'no session IDs'}</small>
+          <small>
+            {saved.kind === 'a2a'
+              ? 'contexts'
+              : saved.kind === 'http'
+                ? 'conversations'
+                : a.sessions
+                  ? 'reported sessions'
+                  : 'no session IDs'}
+          </small>
         </div>
         <div>
           <small>Last activity</small>
@@ -317,19 +327,26 @@ function ActivityRail({ a, l }: { a: Activity; l: Lure }) {
           <code className="lu-warn">{a.rejected}</code>
         </div>
       </div>
-      <div>
+      {l.kind === 'a2a' ? (
         <div className="lu-between">
-          <strong>Sessions</strong>
-          <Link to="/sessions" search={{ lureId: l.id }}>
-            {a.sessions} {a.sessions === 1 ? 'session' : 'sessions'} →
-          </Link>
+          <strong>Contexts</strong>
+          <EventsLink l={l}>{a.sessions} in Events →</EventsLink>
         </div>
-        <p>
-          {a.sessions
-            ? `${a.reached} of ${a.sessions} ${l.kind === 'mcp' ? 'reported sessions called a tool' : 'conversations included a visitor message'}.`
-            : 'No session identifiers were recorded in the last 7 days.'}
-        </p>
-      </div>
+      ) : (
+        <div>
+          <div className="lu-between">
+            <strong>Sessions</strong>
+            <Link to="/sessions" search={{ lureId: l.id }}>
+              {a.sessions} {a.sessions === 1 ? 'session' : 'sessions'} →
+            </Link>
+          </div>
+          <p>
+            {a.sessions
+              ? `${a.reached} of ${a.sessions} ${l.kind === 'mcp' ? 'reported sessions called a tool' : 'conversations included a visitor message'}.`
+              : 'No session identifiers were recorded in the last 7 days.'}
+          </p>
+        </div>
+      )}
       <div>
         <div className="lu-between">
           <strong>Recent requests</strong>
@@ -339,7 +356,7 @@ function ActivityRail({ a, l }: { a: Activity; l: Lure }) {
           <span>UTC</span>
           <span>Request</span>
           <span>Status</span>
-          <span>Session</span>
+          <span>{l.kind === 'a2a' ? 'Context' : 'Session'}</span>
         </div>
         {a.recent.map((r) => (
           <div key={r.id} className="lu-recent">

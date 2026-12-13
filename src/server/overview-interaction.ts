@@ -111,6 +111,8 @@ function describe(s: Session) {
     fullEvent: input,
   }
   if (s.kind === 'http') return { ...common, ...http(s.id, input) }
+  if (s.kind === 'a2a')
+    return { ...common, key: null, kind: 'a2a' as const, reached: 'SendMessage', ...preview(evidence?.visitor_message) }
   if (s.kind === 'mcp') {
     const tool = String(meta.requestedTool ?? row?.detail ?? '')
     const isError = meta.toolError ?? evidence?.response?.isError

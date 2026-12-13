@@ -40,8 +40,13 @@ export function nearbyActivity(peer: string, lure: string, started: string, last
   const rows = database()
     .prepare(`SELECT lure,count(*) AS count,min(timestamp) AS first,max(timestamp) AS last
     FROM events WHERE source=? AND operation='http_request' AND timestamp BETWEEN ? AND ?
-    AND lure<>? AND lure IN ('agent','mcp','openai') GROUP BY lure ORDER BY lure`)
-    .all(peer, from, until, lure) as { lure: 'agent' | 'mcp' | 'openai'; count: number; first: string; last: string }[]
+    AND lure<>? AND lure IN ('agent','mcp','openai','a2a') GROUP BY lure ORDER BY lure`)
+    .all(peer, from, until, lure) as {
+    lure: 'agent' | 'mcp' | 'openai' | 'a2a'
+    count: number
+    first: string
+    last: string
+  }[]
   return rows.map((row) => ({ ...row, peer, from, until }))
 }
 

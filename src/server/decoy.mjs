@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { heartbeatInterval } from '../lib/listener.ts'
 import { family, routes } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
+import { agentCard, sendMessage } from './a2a.ts'
 import { writesPaused } from './capture-queue.ts'
 import { captureMode } from './capture-schema.ts'
 import { advanceConversation } from './conversations.ts'
@@ -53,6 +54,7 @@ const headerNames = [
   'Accept-Language',
   'User-Agent',
   'MCP-Protocol-Version',
+  'A2A-Version',
   'Content-Type',
   'Content-Length',
   'Content-Encoding',
@@ -207,7 +209,11 @@ export function createDecoyServer(policy = null) {
         entries.find((r) => r.path === path && r.method === req.method) ??
         entries.find((r) => r.path === path) ??
         entries.find(
-          (r) => r.operation === 'message' && /^[a-f0-9-]{36}$/.test(token) && path === `${r.path}/${token}`,
+          (r) =>
+            r.l.kind === 'http' &&
+            r.operation === 'message' &&
+            /^[a-f0-9-]{36}$/.test(token) &&
+            path === `${r.path}/${token}`,
         ) ??
         entries.find((r) => r.operation === 'models' && token && path === `${r.path}/${token}`)
       const l = route?.l
@@ -248,6 +254,11 @@ export function createDecoyServer(policy = null) {
       if (l.kind === 'openai') res.setHeader('x-request-id', identity.requestId)
       if (operation === 'discovery') {
         const event = log(operation, null, route.path)
+        if (l.kind === 'a2a') {
+          const local = req.socket.localFamily === 'IPv6' ? '[::1]' : '127.0.0.1'
+          const origin = policy ? `https://${policy.hosts.a2a}` : `http://${local}:${req.socket.localPort}`
+          return json(res, 200, agentCard(l, origin))
+        }
         const key = randomUUID()
         if (discoveries.size >= limits.maxSources) discoveries.delete(discoveries.keys().next().value)
         discoveries.set(key, { event, id: l.id })
@@ -266,12 +277,22 @@ export function createDecoyServer(policy = null) {
         } catch (error) {
           if (!(error instanceof SyntaxError)) throw error
           if (l.kind === 'openai') return json(res, 400, apiError('Invalid JSON.', null, 'invalid_json').body)
-          if (l.kind === 'mcp') {
+          if (l.kind === 'mcp' || l.kind === 'a2a') {
             capture.meta.rpcError = -32700
             return json(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })
           }
           throw error
         }
+      }
+      if (l.kind === 'a2a') {
+        const type = req.headers['content-type']?.split(';')[0].trim().toLowerCase()
+        if (type !== 'application/json') return json(res, 415, { error: 'Expected JSON' })
+        const version =
+          req.headers['a2a-version'] ?? new URL(req.url, 'http://localhost').searchParams.get('A2A-Version') ?? ''
+        const result = sendMessage(l, input, version, capture.meta, (context, visitor_message, response) =>
+          log('message', context, 'SendMessage', { visitor_message, response }),
+        )
+        return json(res, result.status, result.body)
       }
       if (operation === 'message') {
         if (

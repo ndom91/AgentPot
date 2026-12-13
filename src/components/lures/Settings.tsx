@@ -62,8 +62,46 @@ export function Settings() {
           <Protocol />
         </div>
       </Section>
-      {d.kind === 'http' ? <Agent d={d} /> : d.kind === 'openai' ? <Model d={d} /> : <Server d={d} />}
+      {d.kind === 'http' ? (
+        <Agent d={d} />
+      ) : d.kind === 'openai' ? (
+        <Model d={d} />
+      ) : d.kind === 'a2a' ? (
+        <A2A d={d} />
+      ) : (
+        <Server d={d} />
+      )}
     </>
+  )
+}
+
+function A2A({ d }: { d: Extract<Draft, { kind: 'a2a' }> }) {
+  const { set } = useForm()
+  const fields = {
+    agent: 'Public agent name',
+    version: 'Agent version',
+    skill: 'Skill name',
+    summary: 'Public description',
+    reply: 'Text reply',
+  }
+  return (
+    <Section
+      title="A2A 1.0"
+      note={`Agent Card: GET ${routes(d)[1].path}. SendMessage returns a direct reply without creating a task.`}
+    >
+      <div className="lu-fields">
+        {(Object.keys(fields) as (keyof typeof fields)[]).map((key) => (
+          <Field
+            key={key}
+            field={`config.${key}`}
+            label={fields[key]}
+            value={d.config[key]}
+            rows={key === 'summary' || key === 'reply' ? 3 : undefined}
+            change={(value) => set({ ...d, config: { ...d.config, [key]: value } })}
+          />
+        ))}
+      </div>
+    </Section>
   )
 }
 

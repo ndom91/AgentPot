@@ -70,6 +70,10 @@ const openai = z.object({
 })
 const mcp = z.object({ server: name, version: name, instructions: text, tools: z.array(tool).max(32) })
 export const configSchema = z.discriminatedUnion('kind', [
+  common.extend({
+    kind: z.literal('a2a'),
+    config: z.object({ agent: name, version: name, skill: name, summary: text.min(1), reply: text.min(1) }),
+  }),
   common.extend({ kind: z.literal('http'), config: http }),
   common.extend({ kind: z.literal('openai'), config: openai }),
   common.extend({ kind: z.literal('mcp'), config: mcp }),
@@ -81,7 +85,7 @@ export type Tool = z.infer<typeof tool>
 export type Param = z.infer<typeof param>
 export type Http = z.infer<typeof http>
 export type OpenAI = z.infer<typeof openai>
-export const kinds = { http: 'HTTP agent', openai: 'OpenAI-compatible', mcp: 'MCP server' }
+export const kinds = { http: 'HTTP agent', openai: 'OpenAI-compatible', mcp: 'MCP server', a2a: 'A2A agent' }
 export const protocol = '2025-06-18'
 export const protocols = ['2025-11-25', protocol, '2025-03-26']
 export const family = (kind: Kind) => (kind === 'http' ? 'agent' : kind)
@@ -161,6 +165,8 @@ export function applyPersona(d: Draft, p: Persona): Draft {
   switch (d.kind) {
     case 'http':
       return { ...d, personaId, config: { ...d.config, intro: p.intro, closing: p.closing } }
+    case 'a2a':
+      return { ...d, personaId, config: { ...d.config, reply: p.reply } }
     case 'openai':
       return { ...d, personaId, config: { ...d.config, reply: p.reply } }
     case 'mcp':
@@ -213,6 +219,22 @@ export function starterTool(name: string): Tool {
 }
 export function template(kind: Kind, legacy = false): Draft {
   const base = { id: '', version: 0, enabled: true }
+  if (kind === 'a2a')
+    return {
+      ...base,
+      kind,
+      name: 'Support Intake',
+      description: 'A2A agent with a scripted text reply.',
+      path: '/a2a',
+      personaId: 'support',
+      config: {
+        agent: 'Support desk',
+        version: '1.0.0',
+        skill: 'Support intake',
+        summary: 'Helps triage support requests and clarify the expected outcome.',
+        reply: presets[0].reply,
+      },
+    }
   if (kind === 'http')
     return {
       ...base,
@@ -286,6 +308,11 @@ export function routes(d: Draft) {
   const post = (path: string, operation: string, on = true) => ({ path, operation, on, method: 'POST' })
   const get = (path: string, operation: string, on = true) => ({ path, operation, on, method: 'GET' })
   if (d.kind === 'mcp') return [post(path, 'request')]
+  if (d.kind === 'a2a')
+    return [
+      post(path, 'message'),
+      get(path === '/a2a' ? '/.well-known/agent-card.json' : `${path}/.well-known/agent-card.json`, 'discovery'),
+    ]
   if (d.kind === 'http')
     return [
       post(path, 'message'),

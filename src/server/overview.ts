@@ -58,6 +58,10 @@ function inventory(size: number) {
 
 // The all-retained view needs counts and bounds, not hundreds of days of
 // hourly cells or any captured content. Use the same representative as the field.
+function trafficKind(lure: unknown): Kind {
+  return lure === 'mcp' || lure === 'openai' || lure === 'a2a' ? lure : 'http'
+}
+
 export function retainedTraffic(address?: string) {
   const lures = inventory(0)
   const unrouted = counts(0)
@@ -83,7 +87,7 @@ export function retainedTraffic(address?: string) {
       else
         lures.push({
           id: String(group.instance),
-          kind: group.lure === 'agent' ? 'http' : group.lure === 'openai' ? 'openai' : 'mcp',
+          kind: trafficKind(group.lure),
           name: `${group.name ?? group.instance} (deleted)`,
           enabled: false,
           deleted: true,
@@ -139,7 +143,7 @@ function aggregate(period: Period, now: Date, since: number) {
     inputs: 0,
     httpSessions: 0,
     rejected: 0,
-    newByKind: { http: 0, mcp: 0, openai: 0 },
+    newByKind: { http: 0, mcp: 0, openai: 0, a2a: 0 },
   }
   for (const record of db.prepare(rows).iterate(range.from, range.until)) {
     const r = record as Row
@@ -147,7 +151,7 @@ function aggregate(period: Period, now: Date, since: number) {
     const index = Math.floor((time - range.first) / hourMs)
     const cell = hours[index]
     const id = r.lure === 'unmatched' ? 'unrouted' : r.instance
-    const kind = r.lure === 'agent' ? 'http' : r.lure === 'openai' ? 'openai' : 'mcp'
+    const kind = trafficKind(r.lure)
     if (id !== 'unrouted' && !byId.has(id)) {
       // Retention preserves the original label even after a lure is removed.
       const name = db.prepare('SELECT lure_name FROM events WHERE id=?').get(r.id)?.lure_name

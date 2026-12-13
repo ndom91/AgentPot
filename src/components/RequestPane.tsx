@@ -40,7 +40,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
   }, [copy])
   const f = row.facts
   const extraHeaders = Object.entries(f.headers ?? {}).filter(([name]) => name !== 'Accept' && name !== 'User-Agent')
-  const turn = row.events.find((e) => e.operation === 'message')
+  const turn = row.events.find((e) => e.operation === 'message' && row.lure === 'agent')
   const session = turn?.correlation ?? row.mcpKey
   const content = row.events.filter((e) => e.evidence !== null)
   const rpc = f.rpcError != null ? ` · JSON-RPC error ${f.rpcError}` : f.rpcResult ? ' · JSON-RPC result' : ''
@@ -87,6 +87,9 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           </Field>
           <Field label="Peer">{row.peer}</Field>
           {row.lure === 'mcp' && <Field label="MCP session">{row.session}</Field>}
+          {row.lure === 'a2a' && (
+            <Field label="A2A context">{row.events.find((e) => e.operation === 'message')?.correlation}</Field>
+          )}
           <Field label="Stream chunks">{f.chunks}</Field>
           {session && (
             <Field label="Conversation">

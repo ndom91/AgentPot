@@ -65,7 +65,7 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
   // Minimum widths in pixels. Share extra space proportionally as columns or the detail pane disappear.
   const columns: [string, number][] = [['Time (UTC)', 100]]
   if (!lure) columns.push(['Lure', 140])
-  columns.push([lure === 'mcp' ? 'JSON-RPC method' : 'Method', 112], ['Result', lure ? 180 : 106])
+  columns.push([lure === 'mcp' || lure === 'a2a' ? 'JSON-RPC method' : 'Method', 112], ['Result', lure ? 180 : 106])
   if (same.peer === undefined) columns.push(['Peer', 110])
   columns.push(['Route', 48], ['Path', 94])
   if (same.session === undefined) columns.push(['MCP session', 88])

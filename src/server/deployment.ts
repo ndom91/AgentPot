@@ -21,13 +21,14 @@ export function proxiedDecoy() {
 export function endpointBases(address?: string) {
   if (!proxiedDecoy()) {
     const local = `http://${address ?? `[::1]:${process.env.AGENTPOT_DECOY_PORT || 8081}`}`
-    return { openai: local, mcp: local, http: local }
+    return { openai: local, mcp: local, http: local, a2a: local }
   }
   const hosts = publicHosts()
   return {
     openai: `https://${hosts.openai}`,
     mcp: `https://${hosts.mcp}`,
     http: hosts.http ? `https://${hosts.http}` : null,
+    a2a: hosts.a2a ? `https://${hosts.a2a}` : null,
   }
 }
 
@@ -38,7 +39,7 @@ export function consoleOrigin(env = process.env) {
   if (url.protocol !== 'https:' || url.origin !== env.BETTER_AUTH_URL.replace(/\/$/, ''))
     throw new Error('Use an HTTPS origin for BETTER_AUTH_URL')
   if (
-    [env.AGENTPOT_OPENAI_HOST, env.AGENTPOT_MCP_HOST, env.AGENTPOT_HTTP_HOST].some(
+    [env.AGENTPOT_OPENAI_HOST, env.AGENTPOT_MCP_HOST, env.AGENTPOT_HTTP_HOST, env.AGENTPOT_A2A_HOST].some(
       (host) => host?.toLowerCase() === url.hostname,
     )
   )
@@ -51,6 +52,7 @@ export function publicHosts(env = process.env) {
     openai: env.AGENTPOT_OPENAI_HOST?.toLowerCase(),
     mcp: env.AGENTPOT_MCP_HOST?.toLowerCase(),
     http: env.AGENTPOT_HTTP_HOST?.toLowerCase() || undefined,
+    a2a: env.AGENTPOT_A2A_HOST?.toLowerCase() || undefined,
   }
   const names = Object.values(hosts).filter(Boolean)
   if (

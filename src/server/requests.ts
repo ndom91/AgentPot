@@ -87,7 +87,8 @@ function summary(method: string, f: Facts, events: Raw[], status: number | null,
           : '—'
   }
   if (interaction?.operation === 'message') return interaction.detail.replace(/^question (\d+)$/, 'script step q$1')
-  if (interaction?.operation === 'discovery') return 'support directory'
+  if (interaction?.operation === 'discovery')
+    return interaction.detail.endsWith('/agent-card.json') ? 'Agent Card' : 'support directory'
   if (interaction?.operation === 'models') return f.model ?? 'models listed'
   if (interaction?.operation === 'chat_completion')
     return [f.model, f.chunks !== undefined ? `${f.chunks} chunks` : interaction.detail].filter(Boolean).join(' · ')

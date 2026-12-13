@@ -110,6 +110,7 @@ export function Decoy({ listener, initialOpen }: { listener: Listener; initialOp
             <Address label="OpenAI" url={listener.base.openai} />
             <Address label="MCP" url={listener.base.mcp} />
             {listener.base.http && <Address label="HTTP" url={listener.base.http} />}
+            {listener.base.a2a && <Address label="A2A" url={listener.base.a2a} />}
           </>
         ) : (
           <Address label="Decoy" url={decoy?.address} />

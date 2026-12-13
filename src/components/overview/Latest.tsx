@@ -158,6 +158,8 @@ function Body({ row }: { row: Interaction }) {
             ))}
           </ol>
         </>
+      ) : row.kind === 'a2a' ? (
+        <small>A2A · direct text reply</small>
       ) : (
         <small>
           <bdi>{row.model}</bdi> · {row.count} · streamed {row.streamed}

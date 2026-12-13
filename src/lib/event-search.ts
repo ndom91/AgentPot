@@ -4,6 +4,7 @@ export const lureNames = {
   agent: lures.agent.name,
   openai: lures.openai.name,
   mcp: lures.mcp.name,
+  a2a: lures.a2a.name,
   unmatched: 'Unmatched',
 }
 

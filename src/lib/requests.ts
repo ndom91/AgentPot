@@ -11,7 +11,7 @@ export const requestFilters = z.object({
   peer: z.string().min(1).max(256).optional(),
   from: z.iso.datetime().optional(),
   until: z.iso.datetime().optional(),
-  lure: z.enum(['agent', 'openai', 'mcp', 'unmatched']).optional(),
+  lure: z.enum(['agent', 'openai', 'mcp', 'a2a', 'unmatched']).optional(),
   q: z.string().max(256).optional(),
   method: z.string().max(256).optional(),
   status: z.enum(['2xx', '4xx', '5xx', 'rpc']).optional(),

@@ -96,7 +96,7 @@ export function PathField() {
             .
           </>
         ) : !errors.path && !data.base[d.kind] ? (
-          'To publish HTTP lures, set AGENTPOT_HTTP_HOST, route that hostname to the decoy and restart AgentPot.'
+          `To publish this lure, set AGENTPOT_${d.kind.toUpperCase()}_HOST, route that hostname to the decoy and restart AgentPot.`
         ) : !errors.path ? (
           'Answers POST at this path. Must not overlap another lure.'
         ) : null

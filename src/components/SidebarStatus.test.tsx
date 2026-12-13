@@ -63,7 +63,7 @@ it('shows the body limit only in Limits and keeps times out of the status announ
 })
 
 it('shows configured proxy hosts rather than internal addresses', () => {
-  const base = { openai: 'https://llm.example.com', mcp: 'https://mcp.example.com', http: null }
+  const base = { openai: 'https://llm.example.com', mcp: 'https://mcp.example.com', http: null, a2a: null }
   const html = renderToStaticMarkup(
     <Decoy listener={{ now, decoy, operator: 'https://console.example.com', proxied: true, base }} />,
   )

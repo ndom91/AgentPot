@@ -46,11 +46,15 @@ AGENTPOT_CAPTURE=metadata
 AGENTPOT_PROXY_IP=::1
 AGENTPOT_OPENAI_HOST=llm.example.com
 AGENTPOT_MCP_HOST=mcp.example.com
+# Optional, for an A2A lure:
+# AGENTPOT_A2A_HOST=a2a.example.com
 ```
 
 `AGENTPOT_PROXY_IP` is the proxy's connection address **at the decoy**, not your workstation's IP. Omit the last three settings if you only want the console. To leave the console private, keep the loopback `BETTER_AUTH_URL` and skip the console proxy.
 
 **Customer Support shows “Unpublished”?** HTTP lures need their own hostname. Add `AGENTPOT_HTTP_HOST=agent.example.com` to `.env`, create the DNS record and include the name in the decoy proxy rule and TLS certificate. Restart AgentPot and reload the proxy. The sidebar and lure URLs come from this configuration. Verify the default HTTP lure with `curl https://agent.example.com/.well-known/agent-support.json`.
+
+**A2A:** Create an [A2A lure](./lures.md#agent2agent-a2a), set `AGENTPOT_A2A_HOST` and add that distinct hostname to DNS, the decoy proxy rule and TLS certificate. Forward `A2A-Version` unchanged. Restart AgentPot and reload the proxy. Verify `https://a2a.example.com/.well-known/agent-card.json` advertises the public HTTPS endpoint.
 
 | `AGENTPOT_CAPTURE` | New captures                                                                                       |
 | ------------------ | -------------------------------------------------------------------------------------------------- |

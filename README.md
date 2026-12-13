@@ -67,14 +67,14 @@ AgentPot starts with three enabled decoys and five preset personas. Open [Lures]
 
 ## Where to go next
 
-| I want to…                                                  | Guide                                                    |
-| ----------------------------------------------------------- | -------------------------------------------------------- |
-| Connect an HTTP, OpenAI or MCP client and customize replies | [Lures and personas](./docs/lures.md)                    |
-| Follow a session, export evidence or change retention       | [Events and storage](./docs/evidence.md)                 |
-| Test saved lures or compare how agents behave               | [Evaluation](./docs/evaluation.md)                       |
-| Configure ports, recover an account or run a local build    | [Configuration and development](./docs/configuration.md) |
-| Publish decoys behind nginx, Traefik or Caddy on a VPS      | [Docker Compose deployment](./docs/deployment.md)        |
-| Run without Docker and put the console behind HTTPS         | [Bare metal and systemd](./docs/bare-metal.md)           |
+| I want to…                                                       | Guide                                                    |
+| ---------------------------------------------------------------- | -------------------------------------------------------- |
+| Connect an HTTP, OpenAI, MCP or A2A client and customize replies | [Lures and personas](./docs/lures.md)                    |
+| Follow a session, export evidence or change retention            | [Events and storage](./docs/evidence.md)                 |
+| Test saved lures or compare how agents behave                    | [Evaluation](./docs/evaluation.md)                       |
+| Configure ports, recover an account or run a local build         | [Configuration and development](./docs/configuration.md) |
+| Publish decoys behind nginx, Traefik or Caddy on a VPS           | [Docker Compose deployment](./docs/deployment.md)        |
+| Run without Docker and put the console behind HTTPS              | [Bare metal and systemd](./docs/bare-metal.md)           |
 
 ## License
 

@@ -23,6 +23,7 @@ x-settings: &settings
   AGENTPOT_OPENAI_HOST: ${AGENTPOT_OPENAI_HOST:?Set the public OpenAI hostname}
   AGENTPOT_MCP_HOST: ${AGENTPOT_MCP_HOST:?Set the public MCP hostname}
   AGENTPOT_HTTP_HOST: ${AGENTPOT_HTTP_HOST:-}
+  AGENTPOT_A2A_HOST: ${AGENTPOT_A2A_HOST:-}
 
 services:
   decoy:

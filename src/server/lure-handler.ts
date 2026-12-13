@@ -14,6 +14,7 @@ import {
   toolReply,
 } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
+import { agentCard, sendMessage } from './a2a.ts'
 
 export function discoveryCard(l: Extract<Draft, { kind: 'http' }>, start: string) {
   return {
@@ -331,6 +332,11 @@ export async function testDraft(d: Draft, session: string, index: number, reques
   let output: Output
   if (!endpoint?.on) output = { status: 404, body: { error: 'Not found' } }
   else if (Buffer.byteLength(request) > limits.maxBody) output = { status: 413, body: { error: 'Request too large' } }
+  else if (d.kind === 'a2a')
+    output =
+      op === 'discovery'
+        ? { status: 200, body: agentCard(d, 'https://sandbox.invalid') }
+        : sendMessage(d, input, '1.0', {}, () => {})
   else if (d.kind !== 'http') output = handleProtocol(d, op, input, () => {}, {})
   else if (op === 'discovery') output = { status: 200, body: discoveryCard(d, `${d.path}/${session}`) }
   else output = turn(d.config, index, session, z.string().parse(input.message))

@@ -193,7 +193,18 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
                 : {}
         show(await request(body, 0, operation))
       } else if (action === 'discovery') show(await request({}, 0, 'discovery'))
-      else {
+      else if (d.kind === 'a2a') {
+        show(
+          await request({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'SendMessage',
+            params: {
+              message: { messageId: crypto.randomUUID(), contextId: session, role: 'ROLE_USER', parts: [{ text }] },
+            },
+          }),
+        )
+      } else {
         const x = await request({ conversation_id: session, message: text }, history.length + Number(!!intro))
         show(x)
         if (x.status === 200 && saved.kind === 'http') {
@@ -292,6 +303,20 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
           ) : (
             <p>No advertised tools.</p>
           )}
+        </>
+      ) : d.kind === 'a2a' ? (
+        <>
+          <button type="button" disabled={pending} onClick={() => run('discovery')}>
+            View Agent Card
+          </button>
+          <small>The sandbox uses sandbox.invalid and A2A-Version: 1.0.</small>
+          <label>
+            Message
+            <textarea rows={3} value={text} onChange={(e) => set(e.target.value)} />
+          </label>
+          <button type="button" className={primary} disabled={pending || !text.trim()} onClick={() => run()}>
+            Send message
+          </button>
         </>
       ) : d.kind === 'http' ? (
         <>

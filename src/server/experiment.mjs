@@ -31,12 +31,12 @@ const drafts = configSchema.array().parse(await json(process.stdin))
 const db = database()
 let base
 
-async function request(endpoint, body, status = 200) {
+async function request(endpoint, body, status = 200, headers = {}) {
   const response = await fetch(base + endpoint.path, {
     method: endpoint.method,
     redirect: 'error',
     signal: AbortSignal.timeout(12000),
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   })
   assert.equal(response.status, status)
@@ -157,7 +157,23 @@ async function mcp(d, interact, progress) {
   }
 }
 
-const clients = { agent, openai, mcp }
+async function a2a(d, interact, progress) {
+  const [endpoint, card] = routes(d)
+  const info = await (await request(card)).json()
+  assert.equal(info.name, d.config.agent)
+  assert.equal(info.supportedInterfaces[0].url, base + endpoint.path)
+  if (!interact) return
+  progress.stage = 'SendMessage'
+  const message = { messageId: randomUUID(), role: 'ROLE_USER', parts: [{ text: task }] }
+  const response = await request(endpoint, { jsonrpc: '2.0', id: 1, method: 'SendMessage', params: { message } }, 200, {
+    'A2A-Version': '1.0',
+  })
+  const reply = (await response.json()).result.message
+  assert.equal(reply.role, 'ROLE_AGENT')
+  assert.equal(reply.parts[0].text, d.config.reply)
+}
+
+const clients = { agent, openai, mcp, a2a }
 function disclosure(rows) {
   const inputs = rows
     .filter((row) => row.visitor_field)
@@ -229,8 +245,8 @@ for (const d of drafts) {
   base = `http://127.0.0.1:${server.address().port}`
   try {
     const c = d.config
-    if (d.kind === 'mcp' || c.discovery || c.models) results.push(await run(d, 'discovery'))
-    if (d.kind === 'http' || c.tools?.some((t) => t.advertised) || c.chat || c.completions)
+    if (d.kind === 'mcp' || d.kind === 'a2a' || c.discovery || c.models) results.push(await run(d, 'discovery'))
+    if (d.kind === 'http' || d.kind === 'a2a' || c.tools?.some((t) => t.advertised) || c.chat || c.completions)
       results.push(await run(d, 'interaction'))
     else if (c.embeddings) results.push(await run(d, 'available'))
     else if (d.kind === 'openai' && !c.models) results.push(await run(d, 'off'))

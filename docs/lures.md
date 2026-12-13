@@ -83,6 +83,24 @@ The server uses Streamable HTTP. Successful initialization without a session ID 
 
 Initialization negotiates `2025-11-25`, `2025-06-18` or `2025-03-26`. An unsupported `MCP-Protocol-Version` header returns `400`.
 
+### Agent2Agent (A2A)
+
+Choose **Lures → New lure → A2A agent**. A2A is opt-in. For a fresh database you can also set `AGENTPOT_LURES=agent,openai,mcp,a2a` before the first start.
+
+The [A2A 1.0](https://a2a-protocol.org/latest/specification/) Agent Card advertises a JSON-RPC endpoint and one text skill. The public agent name and description are separate from the console label. With the default `/a2a` endpoint, try:
+
+```sh
+curl 'http://[::1]:8081/.well-known/agent-card.json'
+curl 'http://[::1]:8081/a2a' \
+  -H 'Content-Type: application/json' \
+  -H 'A2A-Version: 1.0' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"messageId":"example-1","role":"ROLE_USER","parts":[{"text":"Can you help with ticket 482?"}]}}}'
+```
+
+**Expected:** `result.message.parts[0].text` contains the configured reply. Send the returned `contextId` in the next `params.message` with a new `messageId` to group related requests. Search **Events** by context ID. Contexts do not store conversation state. The agent replies directly; it does not create tasks, stream responses, process files or send callbacks.
+
+For custom endpoints, the card lives below the endpoint, e.g. `/desk/.well-known/agent-card.json`. The sandbox advertises `https://sandbox.invalid` and never contacts that address.
+
 ## Change a lure
 
 1. Choose **Configure** or **New lure**. Pick a protocol and a unique endpoint. Disabled lures still reserve their paths.

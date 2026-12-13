@@ -32,6 +32,7 @@ for (const key of [
   'AGENTPOT_OPENAI_HOST',
   'AGENTPOT_MCP_HOST',
   'AGENTPOT_HTTP_HOST',
+  'AGENTPOT_A2A_HOST',
 ]) {
   if (process.env[key] !== undefined) env[key] = process.env[key]
 }

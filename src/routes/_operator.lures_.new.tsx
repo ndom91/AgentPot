@@ -7,7 +7,7 @@ import { applyPersona, type Kind, kinds, problems, protocol, template } from '..
 
 export const Route = createFileRoute('/_operator/lures_/new')({
   validateSearch: (s: Record<string, unknown>): { kind?: Kind } => ({
-    kind: s.kind === 'mcp' || s.kind === 'openai' || s.kind === 'http' ? s.kind : undefined,
+    kind: s.kind === 'mcp' || s.kind === 'openai' || s.kind === 'http' || s.kind === 'a2a' ? s.kind : undefined,
   }),
   component: NewPage,
 })
@@ -19,6 +19,7 @@ const starts = {
   http: 'Agent card, 5 intake questions, 30 min timeout.',
   openai: '/v1/models, /v1/chat/completions, streaming on.',
   mcp: '3 read-only tools, Streamable HTTP with session IDs.',
+  a2a: 'Agent Card and a direct text reply over JSON-RPC.',
 }
 function Create({ initial, data }: { initial: Kind; data: Registry }) {
   const [d, set] = useState(() => template(initial))
@@ -65,6 +66,7 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
                         http: 'A conversational HTTP service that asks scripted questions.',
                         openai: 'A language model API with a model list and one canned reply.',
                         mcp: 'Advertises simulated tools to visiting agents.',
+                        a2a: 'An Agent2Agent 1.0 service with a public skill and scripted reply.',
                       }[k]
                     }
                   </span>
@@ -133,8 +135,8 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
                   </>
                 ) : (
                   <>
-                    <dt>Model</dt>
-                    <dd>{d.config.model}</dd>
+                    <dt>{d.kind === 'a2a' ? 'Agent' : 'Model'}</dt>
+                    <dd>{d.kind === 'a2a' ? d.config.agent : d.config.model}</dd>
                     <dt>Default reply</dt>
                     <dd>{d.config.reply}</dd>
                   </>

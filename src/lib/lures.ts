@@ -23,6 +23,7 @@ export const lures = {
     reply: 'How can I help with your task?',
     checks: { ok: 'OK', pong: 'PONG' },
   },
+  a2a: { name: 'A2A' },
   mcp: {
     name: 'MCP',
     server: { name: 'support-service', version: '1.0.0' },
@@ -60,10 +61,10 @@ export const limits = {
 }
 
 export function enabledLures(value?: string): LureId[] {
-  if (value === undefined) return lureIds
+  if (value === undefined) return lureIds.filter((id) => id !== 'a2a')
   const ids = [...new Set(value.split(',').map((id) => id.trim()))]
   if (!ids.every((id): id is LureId => Object.hasOwn(lures, id))) {
-    throw new Error('AGENTPOT_LURES must be a comma-separated list of agent, openai or mcp')
+    throw new Error('AGENTPOT_LURES must be a comma-separated list of agent, openai, mcp or a2a')
   }
   return ids
 }

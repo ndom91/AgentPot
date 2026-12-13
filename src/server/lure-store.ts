@@ -32,9 +32,19 @@ export function insertLure(db: DatabaseSync, d: Draft, id: string) {
   )
 }
 
+const createLures = `CREATE TABLE lures(id TEXT PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN ('http','openai','mcp','a2a')),name TEXT NOT NULL,description TEXT NOT NULL,method TEXT NOT NULL,path TEXT NOT NULL,enabled INTEGER NOT NULL,persona_id TEXT NOT NULL,config TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,version INTEGER NOT NULL,off_since TEXT,UNIQUE(method,path));`
+
 export function migrateLures(db: DatabaseSync) {
-  if (db.prepare('SELECT 1 FROM event_schema_migrations WHERE version=9').get()) return
-  db.exec(`CREATE TABLE lures(id TEXT PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN ('http','openai','mcp')),name TEXT NOT NULL,description TEXT NOT NULL,method TEXT NOT NULL,path TEXT NOT NULL,enabled INTEGER NOT NULL,persona_id TEXT NOT NULL,config TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,version INTEGER NOT NULL,off_since TEXT,UNIQUE(method,path));
+  if (db.prepare('SELECT 1 FROM event_schema_migrations WHERE version=11').get()) return
+  if (db.prepare('SELECT 1 FROM event_schema_migrations WHERE version=9').get()) {
+    db.exec(`ALTER TABLE lures RENAME TO old_lures;
+      ${createLures}
+      INSERT INTO lures SELECT * FROM old_lures ORDER BY rowid;
+      DROP TABLE old_lures;
+      INSERT INTO event_schema_migrations VALUES(11);`)
+    return
+  }
+  db.exec(`${createLures}
  CREATE TABLE personas(id TEXT PRIMARY KEY,config TEXT NOT NULL);
  ALTER TABLE events ADD COLUMN lure_id TEXT;
  ALTER TABLE events ADD COLUMN lure_name TEXT;
@@ -42,7 +52,7 @@ export function migrateLures(db: DatabaseSync) {
  ALTER TABLE conversations ADD COLUMN lure_id TEXT DEFAULT 'agent';
  ALTER TABLE conversations ADD COLUMN script_version INTEGER DEFAULT 1;
  ALTER TABLE conversations ADD COLUMN script_json TEXT;
- INSERT INTO event_schema_migrations VALUES(9);`)
+ INSERT INTO event_schema_migrations VALUES(9),(11);`)
   const enabled = enabledLures(process.env.AGENTPOT_LURES)
   for (const id of lureIds) {
     const draft = template(id === 'agent' ? 'http' : id, true)

@@ -19,6 +19,7 @@ AgentPot snapshots each enabled lure's path and configuration. A separate proces
 | Lure              | What the interaction checks                                                              |
 | ----------------- | ---------------------------------------------------------------------------------------- |
 | HTTP agent        | Discovery card, introduction, configured questions and closing reply                     |
+| A2A agent         | Agent Card interface URL, JSON-RPC `SendMessage` and direct text reply                   |
 | OpenAI-compatible | Model listing, first liveness mapping, completions, streaming and zero-vector embeddings |
 | MCP               | Tool discovery and typed calls to advertised tools using the MCP SDK                     |
 

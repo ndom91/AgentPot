@@ -52,6 +52,8 @@ Open [http://127.0.0.1:3000/setup](http://127.0.0.1:3000/setup) and create the f
 
 In **Lures**, check the URLs before enabling public traffic. The HTTP support agent has no public route by default. To expose it, set `AGENTPOT_HTTP_HOST` to a third distinct name, add it to your proxy and TLS certificate, and rerun `docker compose up -d --wait`.
 
+For an [A2A agent](./lures.md#agent2agent-a2a), set `AGENTPOT_A2A_HOST` to its own hostname and follow the same steps. Forward the `A2A-Version` header to the decoy.
+
 ## 3. Connect one reverse proxy
 
 Point both decoy DNS names at the VPS. Choose one example, replace the example names and adjust TLS settings. Load only the chosen file, not the entire `reverse-proxy/` directory. The separate `traefik-console.yaml` is for bare metal. Validate the configuration before reloading your proxy.
