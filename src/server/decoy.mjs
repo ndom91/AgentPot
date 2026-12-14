@@ -9,7 +9,7 @@ import { captureMode } from './capture-schema.ts'
 import { advanceConversation } from './conversations.ts'
 import { database } from './database.ts'
 import { startMaintenance } from './decoy-maintenance.mjs'
-import { clientAddress, privateBind, proxiedDecoy, proxyPolicy } from './deployment.ts'
+import { privateBind, proxiedDecoy, proxyPolicy, visitorAddress } from './deployment.ts'
 import { heartbeat, listenerStopped, recordEvent } from './events.mjs'
 import { countryOf } from './geo.ts'
 import { threadLinker } from './llm-threads.ts'
@@ -193,7 +193,7 @@ export function createDecoyServer(policy = null) {
         hostname = req.headers.host?.toLowerCase().replace(/:443$/, '')
         if (!hostname || !Object.values(policy.hosts).includes(hostname))
           return json(res, 421, { error: 'Unknown host' })
-        const client = clientAddress(req.headers['x-real-ip'])
+        const client = visitorAddress(policy, req.headers['x-real-ip'], req.headers['cf-connecting-ip'])
         if (!client) return json(res, 400, { error: 'Invalid proxy request' })
         source = client
       }

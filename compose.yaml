@@ -36,6 +36,7 @@ services:
     environment:
       <<: *settings
       AGENTPOT_PROXY_IP: ${AGENTPOT_PROXY_IP:-172.30.81.1}
+      AGENTPOT_TRUST_CLOUDFLARE: ${AGENTPOT_TRUST_CLOUDFLARE:-}
     volumes: [events:/events]
     networks:
       edge:

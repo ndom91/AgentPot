@@ -1,4 +1,4 @@
-import { isIP, SocketAddress } from 'node:net'
+import { BlockList, isIP, SocketAddress } from 'node:net'
 
 function privateIPv4(ip?: string) {
   return !!ip && isIP(ip) === 4 && /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(ip)
@@ -75,13 +75,58 @@ export function publicHosts(env = process.env) {
   return hosts
 }
 
+// Published at https://www.cloudflare.com/ips (checked December 2026). Update when Cloudflare adds ranges.
+const cloudflareRanges = [
+  '173.245.48.0/20',
+  '103.21.244.0/22',
+  '103.22.200.0/22',
+  '103.31.4.0/22',
+  '141.101.64.0/18',
+  '108.162.192.0/18',
+  '190.93.240.0/20',
+  '188.114.96.0/20',
+  '197.234.240.0/22',
+  '198.41.128.0/17',
+  '162.158.0.0/15',
+  '104.16.0.0/13',
+  '104.24.0.0/14',
+  '172.64.0.0/13',
+  '131.0.72.0/22',
+  '2400:cb00::/32',
+  '2606:4700::/32',
+  '2803:f800::/32',
+  '2405:b500::/32',
+  '2405:8100::/32',
+  '2a06:98c0::/29',
+  '2c0f:f248::/32',
+]
+
+function cloudflareEdges() {
+  const edges = new BlockList()
+  for (const range of cloudflareRanges) {
+    const [network, prefix] = range.split('/')
+    edges.addSubnet(network, Number(prefix), isIP(network) === 4 ? 'ipv4' : 'ipv6')
+  }
+  return edges
+}
+
 // Only the single directly connected proxy may supply a single literal client IP.
 export function proxyPolicy(env = process.env) {
   const hosts = publicHosts(env)
   const proxy = env.AGENTPOT_PROXY_IP
   if (!proxy || !isIP(proxy)) throw new Error('Set AGENTPOT_PROXY_IP to the proxy address')
   if (!['metadata', 'content'].includes(env.AGENTPOT_CAPTURE ?? '')) throw new Error('Set an explicit capture mode')
-  return { hosts, proxy }
+  const cloudflare = env.AGENTPOT_TRUST_CLOUDFLARE ?? ''
+  if (!['', '0', '1'].includes(cloudflare)) throw new Error('AGENTPOT_TRUST_CLOUDFLARE must be 1 or 0')
+  return { hosts, proxy, cloudflare: cloudflare === '1' ? cloudflareEdges() : null }
+}
+
+// The proxy reports who connected to it. Only a Cloudflare edge may name the visitor behind it,
+// so a direct visitor can't spoof CF-Connecting-IP. A Cloudflare request without one is rejected.
+export function visitorAddress(policy: ReturnType<typeof proxyPolicy>, realIp?: string, connectingIp?: string) {
+  const peer = clientAddress(realIp)
+  if (!peer || !policy.cloudflare?.check(peer, isIP(peer) === 4 ? 'ipv4' : 'ipv6')) return peer
+  return clientAddress(connectingIp)
 }
 
 export function clientAddress(value?: string) {

@@ -26,7 +26,7 @@ async function start(policy = proxyPolicy(config)) {
   database().exec('DELETE FROM events')
 }
 
-function send(host, path, ip, body) {
+function send(host, path, ip, body, extra = {}) {
   return new Promise((resolve, reject) => {
     const req = request(
       {
@@ -41,6 +41,7 @@ function send(host, path, ip, body) {
           authorization: 'private-test-header',
           'content-type': 'application/json',
           accept: 'application/json, text/event-stream',
+          ...extra,
         },
       },
       (res) => {
@@ -99,6 +100,7 @@ it('fails closed on ambiguous deployment settings', () => {
     { AGENTPOT_OPENAI_HOST: 'https://llm.example.com' },
     { AGENTPOT_PROXY_IP: '*' },
     { AGENTPOT_CAPTURE: '' },
+    { AGENTPOT_TRUST_CLOUDFLARE: 'yes' },
   ])
     expect(() => proxyPolicy({ ...config, ...override })).toThrow()
 })
@@ -156,4 +158,28 @@ it('stores the country of the proxied peer, never of a forwarding header', async
     { source: '8.8.8.8', country: 'US' },
     { source: '192.0.2.5', country: null },
   ])
+})
+
+it('takes the visitor from CF-Connecting-IP only when a Cloudflare edge connected', async () => {
+  const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' }
+  const visitor = { 'cf-connecting-ip': '8.8.8.8' }
+  const sources = () =>
+    database()
+      .prepare("SELECT source FROM events WHERE operation='http_request' ORDER BY id")
+      .all()
+      .map((row) => row.source)
+  await start(proxyPolicy({ ...config, AGENTPOT_TRUST_CLOUDFLARE: '1' }))
+  expect(await send('mcp.example.com', '/mcp', '104.16.0.1', list, visitor)).toBe(200)
+  expect(await send('mcp.example.com', '/mcp', '2606:4700::1', list, visitor)).toBe(200)
+  expect(await send('mcp.example.com', '/mcp', '203.0.113.7', list, visitor)).toBe(200)
+  expect(await send('mcp.example.com', '/mcp', '104.16.0.1', list)).toBe(400)
+  expect(await send('mcp.example.com', '/mcp', '104.16.0.1', list, { 'cf-connecting-ip': '8.8.8.8, 1.1.1.1' })).toBe(
+    400,
+  )
+  expect(sources()).toEqual(['8.8.8.8', '8.8.8.8', '203.0.113.7'])
+  expect(JSON.stringify(database().prepare('SELECT * FROM events').all())).not.toMatch(/104\.16\.0\.1|cf-connecting/i)
+  server.close()
+  await start()
+  expect(await send('mcp.example.com', '/mcp', '104.16.0.1', list, visitor)).toBe(200)
+  expect(sources()).toEqual(['104.16.0.1'])
 })

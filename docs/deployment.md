@@ -70,6 +70,8 @@ The HTTP support agent has no public route by default. To expose it, set `AGENTP
 
 The examples assume the proxy receives Internet traffic directly. Preserve `Host` and **overwrite** `X-Real-IP` with the connection address. Traefik does this by default for untrusted connections. Leave `forwardedHeaders.insecure` off. Don't trust arbitrary client headers or enable upstream caching. If you have another proxy or CDN in front, configure its trusted addresses at the edge first.
 
+**Behind Cloudflare?** With proxied (orange-cloud) DNS, your proxy only sees Cloudflare's edge addresses. Set `AGENTPOT_TRUST_CLOUDFLARE=1` in `.env` and rerun `docker compose up -d --wait`. Keep overwriting `X-Real-IP` with the connection address, and pass Cloudflare's `CF-Connecting-IP` header through unchanged. The examples above already do. The decoy uses that header only when `X-Real-IP` is in [Cloudflare's published ranges](https://www.cloudflare.com/ips/), so a visitor who reaches your proxy directly can't choose their address. A Cloudflare request without the header gets `400`. The header itself is never stored. Restrict your origin to Cloudflare too, for example with firewall rules or [Authenticated Origin Pulls](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/). This setting covers the decoys only, not the console.
+
 Check proxy logs separately. Request URLs, headers and bodies can contain secrets even when AgentPot stores metadata only. Disable request dumps and review error logs, tracing and access log retention.
 
 ### If your proxy is another Docker container

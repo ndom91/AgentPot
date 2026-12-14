@@ -44,7 +44,7 @@ By default, AgentPot writes visitor messages, selected model prompts, MCP tool a
 
 ## Interpret the evidence
 
-- Local mode uses the connection address. [Compose](./deployment.md) accepts one `X-Real-IP` from the configured proxy. Neither mode stores forwarding headers or uses `X-Forwarded-For` to identify a peer.
+- Local mode uses the connection address. [Compose](./deployment.md) accepts one `X-Real-IP` from the configured proxy. Neither mode stores forwarding headers or uses `X-Forwarded-For` to identify a peer. With `AGENTPOT_TRUST_CLOUDFLARE=1`, a request whose `X-Real-IP` is a Cloudflare edge is attributed to its `CF-Connecting-IP` instead. See [Behind Cloudflare](./deployment.md#3-configure-https-and-sign-in).
 - The country next to a peer comes from a bundled offline database ([ip-location-db](https://github.com/sapics/ip-location-db) iptoasn, public domain) at capture time. Addresses never leave the host. Country is a rough network registration hint, not the visitor's location, and VPNs, proxies and cloud hosts often mask it. Private and loopback addresses have none, and earlier captures don't gain one.
 - Compose limits the whole decoy to 600 requests per minute across all hosts. Requests over that limit return `429` without writing events.
 - AgentPot records a request when the response finishes or the connection closes. A finished response means the operating system accepted it, not that the client received it. Parser errors that never reach the request handler don't appear in Events.
