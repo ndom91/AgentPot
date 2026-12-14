@@ -1,8 +1,9 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Fragment, memo, type Ref, useEffect, useMemo, useRef } from 'react'
+import { Fragment, memo, type Ref, useContext, useEffect, useMemo, useRef } from 'react'
 import { lureName } from '../lib/event-search'
 import type { RequestRow } from '../server/requests'
 import { CountryFlag, countryName } from './CountryFlag'
+import { ListenerContext } from './SidebarStatus'
 
 export function bytes(value: number | null) {
   if (value === null) return '—'
@@ -33,6 +34,9 @@ type Props = {
 
 export const RequestTable = memo(function RequestTable({ rows, days, same, lure, selected, choose }: Props) {
   const current = useRef<HTMLTableRowElement>(null)
+  const listener = useContext(ListenerContext)
+  // Locally every lure shares one loopback address, so only public hostnames tell lures apart.
+  const hosts: Record<string, string | null | undefined> = listener?.proxied ? listener.base : {}
   const table = useRef<HTMLTableElement>(null)
   const virtual = useVirtualizer({
     count: Math.ceil(rows.length / chunkSize),
@@ -65,7 +69,7 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
   }, [selected, index, visible, virtual])
   // Minimum widths in pixels. Share extra space proportionally as columns or the detail pane disappear.
   const columns: [string, number][] = [['Time (UTC)', 100]]
-  if (!lure) columns.push(['Lure', 140])
+  if (!lure) columns.push(['Lure', 190])
   columns.push([lure === 'mcp' || lure === 'a2a' ? 'JSON-RPC method' : 'Method', 112], ['Result', lure ? 180 : 106])
   if (same.peer === undefined) columns.push(['Peer', 128])
   columns.push(['Route', 48], ['Path', 94])
@@ -129,6 +133,7 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
                     choose={choose}
                     same={same}
                     lure={lure}
+                    host={hosts[row.lure]?.replace(/^https?:\/\//, '')}
                   />
                 </Fragment>
               )
@@ -152,12 +157,15 @@ const Row = memo(function Row({
   choose,
   same,
   lure,
+  host,
 }: Pick<Props, 'choose' | 'lure' | 'same'> & {
   row: RequestRow
+  host?: string
   tabbable: boolean
   current: Ref<HTMLTableRowElement>
 }) {
   const code = row.rpcError ?? row.status
+  const name = row.label ?? lureName(row.lure)
   const tone =
     row.rpcError !== null
       ? 'warning'
@@ -179,7 +187,12 @@ const Row = memo(function Row({
           <time dateTime={row.timestamp}>{row.timestamp.slice(11, 23)}</time>
         </button>
       </td>
-      {!lure && <td title={row.label ?? lureName(row.lure)}>{row.label ?? lureName(row.lure)}</td>}
+      {!lure && (
+        <td title={host ? `${name} · ${host}` : name}>
+          {name}
+          {host && <span className="muted"> {host}</span>}
+        </td>
+      )}
       <th scope="row" title={row.method}>
         {row.method}
       </th>
