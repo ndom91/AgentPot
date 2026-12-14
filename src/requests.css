@@ -275,6 +275,13 @@
 .request-pane dd {
   font-family: var(--font-mono);
 }
+.request-pane .peer {
+  display: flex;
+  align-items: baseline;
+}
+.peer-address {
+  min-width: 0;
+}
 .request-pane .not-stored {
   margin-top: 8px;
 }
@@ -341,6 +348,7 @@
   }
 }
 .country-flag {
+  flex: none;
   margin-inline-end: 0.4em;
   font-family: var(--font-sans);
 }

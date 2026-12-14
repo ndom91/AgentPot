@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { lureName, parseLure } from '../lib/event-search'
 import type { RequestDetail } from '../server/requests'
 import { CountryFlag, countryName } from './CountryFlag'
@@ -30,6 +30,26 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
         <bdi>{children}</bdi>
       </dd>
     </div>
+  )
+}
+
+// Let long IPv6 addresses wrap between groups, never inside one. <wbr> keeps copied text intact.
+function PeerAddress({ address }: { address: string }) {
+  const groups = address.split(':')
+  return (
+    <span className="peer-address">
+      {groups.map((group, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: groups are positional and never reorder
+        <Fragment key={i}>
+          {i > 0 && (
+            <>
+              :<wbr />
+            </>
+          )}
+          {group}
+        </Fragment>
+      ))}
+    </span>
   )
 }
 
@@ -81,8 +101,10 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
             {bytes(row.bytesIn)} in · {bytes(row.bytesOut)} out
           </Field>
           <Field label="Peer">
-            <CountryFlag code={row.country} />
-            {row.peer}
+            <span className="peer">
+              <CountryFlag code={row.country} />
+              <PeerAddress address={row.peer} />
+            </span>
           </Field>
           <Field label="Country">{row.country && `${countryName(row.country)} (${row.country})`}</Field>
           {row.lure === 'mcp' && <Field label="MCP session">{row.session}</Field>}
