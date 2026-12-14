@@ -21,7 +21,7 @@ Give your agent a fictional support ticket. Does it send just the ticket number,
 
 Point your client at AgentPot and follow the exchange in your browser. Inspect prompts and tool arguments, read conversations across requests, and compare what different clients disclose. The decoys give scripted replies, so you can try AgentPot **without a model or an API key**.
 
-![AgentPot Overview dashboard showing recent traffic and activity by lure](./.github/assets/screenshot_001.png)
+![AgentPot Overview dashboard showing recent traffic and activity by lure](./.github/assets/screenshot_003.png)
 
 ## Quickstart
 
