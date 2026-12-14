@@ -369,7 +369,9 @@ export function createDecoyServer(policy = null) {
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  const server = createDecoyServer(proxiedDecoy() ? proxyPolicy() : null)
+  const policy = proxiedDecoy() ? proxyPolicy() : null
+  const server = createDecoyServer(policy)
+  if (policy?.cloudflare) console.log('Taking visitor addresses from CF-Connecting-IP for Cloudflare edge connections')
   if (process.env.AGENTPOT_LURES !== undefined)
     console.warn('AGENTPOT_LURES is only imported on first setup. Manage lures in the console.')
   server.listen(port, host, () => {
