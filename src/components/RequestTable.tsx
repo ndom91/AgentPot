@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Fragment, memo, type Ref, useEffect, useMemo, useRef } from 'react'
 import { lureName } from '../lib/event-search'
 import type { RequestRow } from '../server/requests'
+import { CountryFlag, countryName } from './CountryFlag'
 
 export function bytes(value: number | null) {
   if (value === null) return '—'
@@ -66,7 +67,7 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
   const columns: [string, number][] = [['Time (UTC)', 100]]
   if (!lure) columns.push(['Lure', 140])
   columns.push([lure === 'mcp' || lure === 'a2a' ? 'JSON-RPC method' : 'Method', 112], ['Result', lure ? 180 : 106])
-  if (same.peer === undefined) columns.push(['Peer', 110])
+  if (same.peer === undefined) columns.push(['Peer', 128])
   columns.push(['Route', 48], ['Path', 94])
   if (same.session === undefined) columns.push(['MCP session', 88])
   columns.push(['Status', 52], ['In', 58], ['Out', 58], ['Took', 60])
@@ -186,7 +187,8 @@ const Row = memo(function Row({
         <bdi>{row.result}</bdi>
       </td>
       {same.peer === undefined && (
-        <td title={row.peer}>
+        <td title={row.country ? `${row.peer} · ${countryName(row.country)}` : row.peer}>
+          <CountryFlag code={row.country} />
           <bdi>{row.peer}</bdi>
         </td>
       )}

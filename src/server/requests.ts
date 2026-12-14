@@ -17,6 +17,7 @@ type Facts = {
   hasMessage?: boolean
   followUp?: boolean
   headers?: Record<string, string>
+  country?: string
   session?: string | null
   policy?: string
   rpcMethod?: string
@@ -155,7 +156,17 @@ function describe({ raw, meta, ...group }: Group) {
   const session =
     group.lure !== 'mcp' ? '—' : facts.session === undefined ? 'not stored' : (facts.session ?? 'none sent')
   const result = summary(method, facts, events, group.status, group.outcome)
-  return { ...group, route, method, session, result, rpcError: facts.rpcError ?? null, events, facts }
+  return {
+    ...group,
+    route,
+    method,
+    session,
+    result,
+    country: facts.country ?? null,
+    rpcError: facts.rpcError ?? null,
+    events,
+    facts,
+  }
 }
 export type RequestRecord = ReturnType<typeof describe>
 function statusKey(row: RequestRecord) {

@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { lureName, parseLure } from '../lib/event-search'
 import type { RequestDetail } from '../server/requests'
+import { CountryFlag, countryName } from './CountryFlag'
 import { Evidence, ProvenanceTag } from './Evidence'
 import { LazyDetails } from './LazyDetails'
 import { bytes, duration } from './RequestTable'
@@ -79,7 +80,11 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           <Field label="Bytes">
             {bytes(row.bytesIn)} in · {bytes(row.bytesOut)} out
           </Field>
-          <Field label="Peer">{row.peer}</Field>
+          <Field label="Peer">
+            <CountryFlag code={row.country} />
+            {row.peer}
+          </Field>
+          <Field label="Country">{row.country && `${countryName(row.country)} (${row.country})`}</Field>
           {row.lure === 'mcp' && <Field label="MCP session">{row.session}</Field>}
           {row.lure === 'openai' && f.session && <Field label="Inferred session">turn {f.turn ?? '—'}</Field>}
           {row.lure === 'a2a' && (

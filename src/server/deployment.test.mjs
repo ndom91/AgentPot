@@ -142,3 +142,18 @@ it('limits aggregate traffic before writing more evidence', async () => {
     limits.globalRequestsPerMinute = previous
   }
 })
+
+it('stores the country of the proxied peer, never of a forwarding header', async () => {
+  await start()
+  expect(await send('mcp.example.com', '/mcp', '8.8.8.8', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).toBe(200)
+  expect(await send('mcp.example.com', '/mcp', '192.0.2.5', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).toBe(200)
+  const countries = database()
+    .prepare(
+      "SELECT source,json_extract(request_meta,'$.country') AS country FROM events WHERE operation='http_request'",
+    )
+    .all()
+  expect(countries).toEqual([
+    { source: '8.8.8.8', country: 'US' },
+    { source: '192.0.2.5', country: null },
+  ])
+})

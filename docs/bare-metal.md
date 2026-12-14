@@ -44,10 +44,10 @@ AGENTPOT_MCP_HOST=mcp.example.com
 
 **A2A:** Create an [A2A lure](./lures.md#agent2agent-a2a), set `AGENTPOT_A2A_HOST` and add that distinct hostname to DNS, the decoy proxy rule and TLS certificate. Forward `A2A-Version` unchanged. Restart AgentPot and reload the proxy. Verify `https://a2a.example.com/.well-known/agent-card.json` advertises the public HTTPS endpoint.
 
-| `AGENTPOT_CAPTURE` | New captures                                                                                       |
-| ------------------ | -------------------------------------------------------------------------------------------------- |
-| `metadata`         | Peer IPs, selected headers, request and protocol details. No message bodies or tool arguments.     |
-| `content`          | Also stores selected prompts, messages, tool arguments and replies. Free text can contain secrets. |
+| `AGENTPOT_CAPTURE` | New captures                                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `metadata`         | Peer IPs and their country, selected headers, request and protocol details. No message bodies or tool arguments. |
+| `content`          | Also stores selected prompts, messages, tool arguments and replies. Free text can contain secrets.               |
 
 Set the mode explicitly when proxying decoys. Restart after editing `.env`. [Earlier captures](./evidence.md#what-gets-stored) stay intact.
 

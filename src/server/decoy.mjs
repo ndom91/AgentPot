@@ -11,6 +11,7 @@ import { database } from './database.ts'
 import { startMaintenance } from './decoy-maintenance.mjs'
 import { clientAddress, privateBind, proxiedDecoy, proxyPolicy } from './deployment.ts'
 import { heartbeat, listenerStopped, recordEvent } from './events.mjs'
+import { countryOf } from './geo.ts'
 import { threadLinker } from './llm-threads.ts'
 import { apiError, chunks, discoveryCard, handleProtocol, unknownModel } from './lure-handler.ts'
 import { readLures } from './lure-store.ts'
@@ -84,6 +85,7 @@ function observeRequest(req, res, capture) {
   }
   capture.meta = {
     headers,
+    country: countryOf(capture.source),
     issuedSession: capture.lure === 'mcp' ? false : undefined,
     session: capture.lure === 'mcp' ? (bounded(req.headers['mcp-session-id']) ?? null) : undefined,
     policy: captureMode(database()) === 'metadata' ? 'metadata-only' : 'content',

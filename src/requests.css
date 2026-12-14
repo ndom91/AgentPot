@@ -340,3 +340,7 @@
     display: none;
   }
 }
+.country-flag {
+  margin-inline-end: 0.4em;
+  font-family: var(--font-sans);
+}
