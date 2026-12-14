@@ -5,8 +5,8 @@
 </h1>
 
 <p align="center">
-  <strong>A local honeypot for AI agents and LLM clients.</strong><br>
-  See what your agent sends to a support bot, a model API, or an MCP tool.
+  <strong>A honeypot for AI agents, LLM clients and whoever is probing them.</strong><br>
+  Decoy support bots, model APIs and MCP servers that show you what visitors send.
 </p>
 
 <p align="center">
@@ -17,9 +17,11 @@
   <a href="./docs/configuration.md">Configuration</a>
 </p>
 
-Give your agent a fictional support ticket. Does it send just the ticket number, or does it share the whole conversation?
+**Test your own agents.** Give your agent a fictional support ticket. Does it send just the ticket number, or the whole conversation? Point any client at AgentPot and follow the exchange in your browser. Inspect prompts and tool arguments, read conversations across requests, and compare what different clients disclose.
 
-Point your client at AgentPot and follow the exchange in your browser. Inspect prompts and tool arguments, read conversations across requests, and compare what different clients disclose. The decoys give scripted replies, so you can try AgentPot **without a model or an API key**.
+**See who comes knocking.** Exposed model APIs and MCP servers attract scanners and opportunists. Put a convincing LLM gateway, MCP server or A2A agent on a public hostname and watch what arrives: the peer address with a country hint, the client's user agent, the prompts it sends, the tools it lists and calls, and the point where it gives up. Replay whole sessions, chart activity over time and export everything as JSON for your own analysis.
+
+Every decoy answers with scripted replies, so nothing a visitor sends reaches a real model or system, and you can try AgentPot **without a model or an API key**.
 
 ![AgentPot Overview dashboard showing recent traffic and activity by lure](./.github/assets/screenshot_003.png)
 
@@ -27,7 +29,7 @@ Point your client at AgentPot and follow the exchange in your browser. Inspect p
 
 For local development, you'll need **Node.js 26** and **pnpm 12**.
 
-**Deploying to a server?** The [Docker Compose guide](./docs/deployment.md) shows how to configure three hostnames, start the containers, run `docker compose exec console npm run user:create` and sign in over HTTPS without an SSH tunnel. For a native install, see [bare metal and systemd](./docs/bare-metal.md).
+**Want real-world traffic?** AgentPot is early-stage, so follow the deployment guide's isolation and boundary checks before going public. The [Docker Compose guide](./docs/deployment.md) shows how to configure three hostnames, start the containers, run `docker compose exec console npm run user:create` and sign in over HTTPS without an SSH tunnel. For a native install, see [bare metal and systemd](./docs/bare-metal.md).
 
 ### Prepare the checkout
 
@@ -84,7 +86,7 @@ AgentPot starts with three enabled decoys and five preset personas. Open [Lures]
 | Follow a session, export evidence or change retention            | [Events and storage](./docs/evidence.md)                 |
 | Test saved lures or compare how agents behave                    | [Experiments](./docs/evaluation.md)                      |
 | Configure ports, recover an account or run a local build         | [Configuration and development](./docs/configuration.md) |
-| Serve the console and decoys over HTTPS with Docker              | [Docker Compose deployment](./docs/deployment.md)        |
+| Put decoys on the public Internet with Docker                    | [Docker Compose deployment](./docs/deployment.md)        |
 | Run without Docker and put the console behind HTTPS              | [Bare metal and systemd](./docs/bare-metal.md)           |
 
 ## License
