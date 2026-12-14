@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, useContext, useState } from 'react'
-import { heartbeatInterval, listenerState, nextPurge, shortDuration } from '../lib/listener'
+import { heartbeatInterval, listenerState, shortDuration } from '../lib/listener'
 import { limits } from '../lib/lures'
 import type { OverviewData } from '../lib/overview'
 import { getListener } from '../server/listener'
@@ -187,57 +187,6 @@ function Limits({ started, initialOpen = false }: { started?: number; initialOpe
         </dl>
       </div>
     </details>
-  )
-}
-
-function PurgeTime() {
-  const listener = useContext(ListenerContext)
-  if (!listener?.decoy || listener.decoy.stopped !== null) return <>—</>
-  const next = nextPurge(listener.now)
-  return <Time value={next}>{clock(next)}</Time>
-}
-
-export function Capture({
-  eventCount,
-  policy,
-}: {
-  eventCount: number
-  policy: { days: number; maxEvents: number; content: boolean }
-}) {
-  const share = Math.min(1, eventCount / policy.maxEvents)
-  const listener = useContext(ListenerContext)
-  return (
-    <section className="sidebar-section" aria-label="Capture">
-      <h2>Capture</h2>
-      <div>
-        <div className="sidebar-row">
-          Stored
-          <span className="stored-count">
-            {eventCount.toLocaleString('en-US')} <span>of {policy.maxEvents.toLocaleString('en-US')}</span>
-          </span>
-        </div>
-        <meter aria-label="Stored events" min={0} max={policy.maxEvents} value={eventCount} className="sr-only" />
-        <div className="storage-track" aria-hidden="true">
-          <div style={{ width: `${share * 100}%`, backgroundColor: share > 0.8 ? 'var(--warn)' : 'var(--fg-300)' }} />
-        </div>
-      </div>
-      <dl className="sidebar-facts">
-        <dt>Retention</dt>
-        <dd>
-          {policy.days} {policy.days === 1 ? 'day' : 'days'}
-        </dd>
-        <dt>Next purge</dt>
-        <dd>
-          <PurgeTime />
-        </dd>
-      </dl>
-      {(listener?.proxied || !policy.content) && (
-        <ul className="capture-notes">
-          {listener?.proxied && <li>Peer IP from trusted proxy</li>}
-          {!policy.content && <li>Metadata only</li>}
-        </ul>
-      )}
-    </section>
   )
 }
 

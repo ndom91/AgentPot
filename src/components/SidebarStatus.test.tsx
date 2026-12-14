@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { heartbeatInterval, listenerState, nextPurge, shortDuration } from '../lib/listener'
 import { limits } from '../lib/lures'
 import { endpointBases } from '../server/deployment'
-import { Capture, Decoy } from './SidebarStatus'
+import { Decoy } from './SidebarStatus'
 
 const now = Date.parse('2026-12-12T13:09:18Z')
 const decoy = {
@@ -15,7 +15,6 @@ const decoy = {
   uptime: 1196,
   last_error: null,
 }
-const policy = { days: 7, maxEvents: 10000, content: true }
 
 it('distinguishes a missed heartbeat from a stopped or unreadable listener', () => {
   const boundary = { ...decoy, seen: now - 3 * heartbeatInterval }
@@ -39,20 +38,9 @@ it('keeps scheduled purges aligned to the UTC hour across midnight', () => {
   expect(new Date(nextPurge(Date.parse('2026-12-11T23:17:30Z'))).toISOString()).toBe('2026-12-12T00:00:00.000Z')
 })
 
-it('warns only above 80% of the event cap', () => {
-  const bar = (count: number) => renderToStaticMarkup(<Capture eventCount={count} policy={policy} />)
-  expect(bar(8000)).toContain('var(--fg-300)')
-  expect(bar(8001)).toContain('var(--warn)')
-})
-
 it('shows the body limit only in Limits and keeps times out of the status announcement', () => {
   const html = renderToStaticMarkup(
-    <>
-      <Decoy
-        listener={{ now, decoy, operator: '127.0.0.1:5173', proxied: false, base: endpointBases(decoy.address) }}
-      />
-      <Capture eventCount={80} policy={policy} />
-    </>,
+    <Decoy listener={{ now, decoy, operator: '127.0.0.1:5173', proxied: false, base: endpointBases(decoy.address) }} />,
   )
   expect(html.replace(/<details.*?<\/details>/s, '')).not.toContain(`${limits.maxBody / 1024} KiB`)
   expect(html).toMatch(/<summary>.*KiB.*<\/summary>/)

@@ -4,7 +4,7 @@ import { Ellipsis, LogOut, Settings } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { authClient } from '../lib/auth-client'
 import type { listenerSnapshot } from '../server/page.server'
-import { Capture, DecoySection, ListenerProvider, MobileStatus } from './SidebarStatus'
+import { DecoySection, ListenerProvider, MobileStatus } from './SidebarStatus'
 
 type Props = {
   children: ReactNode
@@ -12,7 +12,6 @@ type Props = {
   limitsOpen: boolean
   eventCount: number
   stats: { sessions: number; lures: number }
-  policy: { days: number; maxEvents: number; content: boolean }
 }
 
 type SignOut = { pending: boolean; error: string; submit: () => void }
@@ -32,7 +31,6 @@ function SidebarContent({
   limitsOpen,
   eventCount,
   stats,
-  policy,
   signOut,
   container,
   onNavigate,
@@ -71,7 +69,6 @@ function SidebarContent({
         </Link>
       </nav>
       <DecoySection initialOpen={limitsOpen} />
-      <Capture eventCount={eventCount} policy={policy} />
       {signOut.error && (
         <p className="sidebar-error" role="alert">
           {signOut.error}
@@ -110,7 +107,6 @@ export function AppLayout({
   children,
   username,
   eventCount,
-  policy,
   stats,
   limitsOpen,
   initialListener,
@@ -151,7 +147,6 @@ export function AppLayout({
     username,
     limitsOpen,
     eventCount,
-    policy,
     stats,
     signOut: { pending, error, submit: () => void signOut() },
   }
