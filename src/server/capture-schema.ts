@@ -29,7 +29,8 @@ export const storedFields = [
   },
   {
     category: 'Visitor metadata',
-    fields: 'Selected browser, content, transport and MCP headers; protocol fields; country derived from peer address',
+    fields:
+      'Selected browser, content, transport and MCP headers; protocol fields, including requested MCP resource URIs and prompt names; country derived from peer address',
     columns: ['request_meta'],
     metadata: true,
     content: true,

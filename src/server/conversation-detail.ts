@@ -267,6 +267,11 @@ function readConversation(key: string, q: string, now: number, page: number, fil
     AND operation='http_request' AND request_meta IS NOT NULL ORDER BY id LIMIT 1`)
     .get(session.ids)
   const headers: Headers = meta ? (JSON.parse(String(meta.request_meta)).headers ?? {}) : {}
+  const country = db
+    .prepare(`SELECT json_extract(request_meta,'$.country') AS country FROM events
+    WHERE id IN (SELECT value FROM json_each(?)) AND operation='http_request' AND source=?
+    AND json_extract(request_meta,'$.country') IS NOT NULL ORDER BY id LIMIT 1`)
+    .get(session.ids, peer)?.country
   const completions =
     lure === 'openai'
       ? completionTurns(
@@ -342,6 +347,7 @@ function readConversation(key: string, q: string, now: number, page: number, fil
     key,
     lure,
     peer,
+    country: typeof country === 'string' ? country : null,
     ...summary,
     last,
     ...stats,

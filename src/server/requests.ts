@@ -31,6 +31,8 @@ type Facts = {
   server?: { name: string; version: string }
   tools?: string[]
   requestedTool?: string
+  requestedResource?: string
+  requestedPrompt?: string
   toolError?: boolean
   model?: string
   chunks?: number
@@ -110,9 +112,19 @@ function grouped(where: string, includeAll = false) {
   ORDER BY timestamp DESC,firstId DESC`
 }
 
+const rpcErrors: Record<number, string> = {
+  [-32700]: 'parse error',
+  [-32600]: 'invalid request',
+  [-32601]: 'not offered',
+  [-32602]: 'invalid params',
+}
+
 function summary(method: string, f: Facts, events: Raw[], status: number | null, outcome: string | null) {
   if (outcome === 'aborted') return 'aborted'
-  if (f.rpcError != null) return `JSON-RPC error ${f.rpcError}`
+  if (f.rpcError != null)
+    return [rpcErrors[f.rpcError] ?? `JSON-RPC error ${f.rpcError}`, f.requestedResource || f.requestedPrompt]
+      .filter(Boolean)
+      .join(' · ')
   if (f.error) return f.error
   if (status && status >= 400) return `HTTP ${status}`
   const interaction = events.find((e) => e.operation !== 'http_request' && e.operation !== 'request')

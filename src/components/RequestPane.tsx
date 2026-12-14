@@ -34,7 +34,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 // Let long IPv6 addresses wrap between groups, never inside one. <wbr> keeps copied text intact.
-function PeerAddress({ address }: { address: string }) {
+export function PeerAddress({ address }: { address: string }) {
   const groups = address.split(':')
   return (
     <span className="peer-address">
@@ -129,6 +129,8 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           <Field label="Client version">{f.clientVersion}</Field>
           <Field label="Protocol">{f.requestedProtocol}</Field>
           <Field label="Tool">{f.requestedTool}</Field>
+          <Field label="Resource">{f.requestedResource || undefined}</Field>
+          <Field label="Prompt">{f.requestedPrompt || undefined}</Field>
           <Field label="Accept">{f.headers?.Accept}</Field>
           <Field label="User-Agent">{f.headers?.['User-Agent']}</Field>
         </dl>

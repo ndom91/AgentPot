@@ -275,7 +275,7 @@
 .request-pane dd {
   font-family: var(--font-mono);
 }
-.request-pane .peer {
+.peer {
   display: flex;
   align-items: baseline;
 }

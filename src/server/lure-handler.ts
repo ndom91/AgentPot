@@ -85,11 +85,7 @@ function handleMcp(
   const c = d.config
   const data = rpc.safeParse(input).data
   const method = data?.method ?? 'other'
-  log(
-    'request',
-    null,
-    ['initialize', 'notifications/initialized', 'tools/list', 'tools/call', 'ping'].includes(method) ? method : 'other',
-  )
+  log('request', null, bounded.parse(method))
   const media = accept
     .toLowerCase()
     .split(',')
@@ -167,7 +163,13 @@ function handleMcp(
     meta.toolError = t.isError
     result = { content: [{ type: 'text', text: toolReply(t, args) }], isError: t.isError }
     log('tool_call', null, t.name, { arguments: args, response: result })
-  } else return error(-32601, 'Method not found')
+  } else {
+    // Unadvertised, but scanners ask anyway. Keep what they asked for; never resolve it.
+    if (method === 'resources/read' || method === 'resources/subscribe')
+      meta.requestedResource = bounded.parse(params.uri)
+    else if (method === 'prompts/get') meta.requestedPrompt = bounded.parse(params.name)
+    return error(-32601, 'Method not found')
+  }
   meta.rpcResult = true
   return { status: 200, body: { jsonrpc: '2.0', id, result } }
 }

@@ -2,7 +2,9 @@ import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { lures } from '../lib/lures'
 import type { Conversation, Turn } from '../server/conversation-detail'
+import { CountryFlag } from './CountryFlag'
 import { ProvenanceTag } from './Evidence'
+import { PeerAddress } from './RequestPane'
 import { bytes, duration } from './RequestTable'
 import { TextLink } from './TextLink'
 
@@ -280,8 +282,13 @@ function Details({ data: d, actions }: { data: Conversation; actions: ReactNode 
             <bdi>{d.id}</bdi>
           </Observed>
           <Observed label="Peer">
-            {d.peer}
-            {d.peers > 1 ? ` + ${d.peers - 1} more` : ''}
+            <span className="peer">
+              <CountryFlag code={d.country} />
+              <span className="peer-address">
+                <PeerAddress address={d.peer} />
+                {d.peers > 1 ? ` + ${d.peers - 1} more` : ''}
+              </span>
+            </span>
           </Observed>
           {d.found && (
             <Observed label="Found via">

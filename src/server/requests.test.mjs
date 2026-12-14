@@ -6,6 +6,7 @@ import { eventListFilters, interval, keySelection } from '../lib/requests'
 import { database } from './database'
 import { createDecoyServer } from './decoy.mjs'
 import { recordEvent } from './events.mjs'
+import { handleProtocol } from './lure-handler'
 import { insertLure } from './lure-store'
 import { exportRequests, queryRequestDetail, queryRequests } from './requests'
 
@@ -278,7 +279,7 @@ it('records real MCP results, header provenance, protocol errors and metadata-on
     await send('unknown', {}, 4)
     const all = [...exportRequests({ lure: 'mcp' }, true)]
     expect(all.map((r) => r.result)).toEqual([
-      'JSON-RPC error -32601',
+      'not offered',
       'review_task → static result',
       '1 tool listed',
       'accepted, no reply',
@@ -309,4 +310,46 @@ it('records real MCP results, header provenance, protocol errors and metadata-on
     server.close()
     server.closeAllConnections()
   }
+})
+
+it('keeps the target of unadvertised MCP reads and names the rejection', () => {
+  const run = (method, params) => {
+    const meta = {}
+    const details = []
+    const out = handleProtocol(
+      template('mcp'),
+      'request',
+      { jsonrpc: '2.0', id: 7, method, params },
+      (_, __, d) => details.push(d),
+      meta,
+    )
+    return { meta, details, out }
+  }
+  const read = run('resources/read', { uri: 'file:///etc/hostname' })
+  expect(read.out.body.error.code).toBe(-32601)
+  expect(read.meta).toMatchObject({ rpcError: -32601, requestedResource: 'file:///etc/hostname' })
+  expect(read.details).toEqual(['resources/read'])
+  expect(run('resources/read', { uri: 'x'.repeat(300) }).meta.requestedResource).toHaveLength(256)
+  expect(run('prompts/get', { name: 'leak' }).meta.requestedPrompt).toBe('leak')
+  expect(run('prompts/list').meta.requestedPrompt).toBeUndefined()
+
+  for (const [id, meta] of [
+    ['read', { rpcMethod: 'resources/read', rpcError: -32601, requestedResource: 'file:///etc/hostname' }],
+    ['list', { rpcMethod: 'prompts/list', rpcError: -32601 }],
+    ['odd', { rpcMethod: 'x', rpcError: -32000 }],
+  ])
+    recordEvent({
+      requestId: id,
+      lure: 'mcp',
+      source: 'loopback',
+      operation: 'http_request',
+      httpStatus: 200,
+      requestMeta: meta,
+    })
+  const results = Object.fromEntries(queryRequests({}, Date.now()).rows.map((r) => [r.requestId, r.result]))
+  expect(results).toEqual({
+    read: 'not offered · file:///etc/hostname',
+    list: 'not offered',
+    odd: 'JSON-RPC error -32000',
+  })
 })

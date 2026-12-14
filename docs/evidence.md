@@ -50,6 +50,7 @@ By default, AgentPot writes visitor messages, selected model prompts, MCP tool a
 - AgentPot records a request when the response finishes or the connection closes. A finished response means the operating system accepted it, not that the client received it. Parser errors that never reach the request handler don't appear in Events.
 - The decoy accepts 120 requests per source per minute. It records only the first `429` rejection per source per window. Later retries and requests rejected because the source table is full do not add events.
 - Body sizes measure payload bytes. A size may be missing if the body wasn't fully read or the response didn't finish. Unknown historical measurements stay null.
+- The MCP decoy advertises only tools. Other methods get JSON-RPC `-32601`, shown as **not offered**. For `resources/read`, `resources/subscribe` and `prompts/get`, AgentPot keeps the requested URI or prompt name (up to 256 characters) as untrusted metadata and never resolves it.
 - For MCP `tools/list` requests recorded with content capture, expand **Response body** in Events to see the JSON sent by the decoy. Older and metadata-only records can show tool names without the body.
 - AgentPot marks truncation at 4,096 characters per string and 8,192 characters per serialized evidence record. New captures identify the visitor field and distinguish stored bytes, bytes dropped from long strings and bytes cut from the serialized JSON.
 
