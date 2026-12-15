@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { artifactPath, decoyId, exportPrefix, ticketNumbers } from './decoys.ts'
 import { discoveryPath, endpoints, limits, lures } from './lures.ts'
 
 const name = z
@@ -47,6 +48,8 @@ const common = z.object({
     .refine((p) => !p.includes('//') && !p.split('/').some((s) => s === '.' || s === '..'), 'Use a canonical path.'),
 })
 const http = z.object({
+  decoyId: decoyId.optional(),
+  canaryId: decoyId.optional(),
   agent: name,
   intro: text,
   script: z.array(step).max(32),
@@ -68,7 +71,14 @@ const openai = z.object({
   completions: z.boolean(),
   embeddings: z.boolean(),
 })
-const mcp = z.object({ server: name, version: name, instructions: text, tools: z.array(tool).max(32) })
+const mcp = z.object({
+  decoyId: decoyId.optional(),
+  canaryId: decoyId.optional(),
+  server: name,
+  version: name,
+  instructions: text,
+  tools: z.array(tool).max(32),
+})
 export const configSchema = z.discriminatedUnion('kind', [
   common.extend({
     kind: z.literal('a2a'),
@@ -187,7 +197,7 @@ export function toolParams(t: Tool): Param[] {
   const ticket = {
     ...parameter('ticket'),
     type: 'enum' as const,
-    values: tickets.map((row) => row.ticket).join('|'),
+    values: ticketNumbers.join('|'),
     description: 'Ticket number',
   }
   if (t.fixture === 'lookup') return [ticket]
@@ -318,6 +328,7 @@ export function routes(d: Draft) {
       post(path, 'message'),
       get(path === endpoints.message.path ? discoveryPath : `${path}/agent.json`, 'discovery', d.config.discovery),
       ...(path === endpoints.message.path ? [get('/', 'discovery', d.config.discovery)] : []),
+      ...(d.config.decoyId ? [get(artifactPath(path), 'artifact')] : []),
     ]
   const root = path.endsWith('/chat/completions') ? path.slice(0, -17) : path
   return [
@@ -367,9 +378,11 @@ function conflict(d: Draft, others: Draft[]) {
   for (const r of routes(d)) {
     if (
       r.path !== '/' &&
-      /^\/(?:api\/(?:auth|export)|_server|lures|events|sessions|evaluation|retention|login|signup|setup|health)(?:\/|$)/.test(
+      (/^\/(?:api\/(?:auth|export)|_server|lures|decoys|events|sessions|evaluation|retention|login|signup|setup|health)(?:\/|$)/.test(
         r.path,
-      )
+      ) ||
+        r.path === exportPrefix ||
+        r.path.startsWith(`${exportPrefix}/`))
     )
       return 'Reserved route.'
     const owner = others.find((o) => o.id !== d.id && routes(o).some((a) => a.path === r.path && a.method === r.method))

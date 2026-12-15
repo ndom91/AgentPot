@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { type DecoyStage, decoyStages } from './decoys.ts'
 import type { LureId } from './lures'
 
 const label = z.string().trim().min(1).max(120)
@@ -23,6 +24,7 @@ export type Observation = {
   http_outcome: string | null
   http_method: string | null
   request_id: string | null
+  decoyStage?: string | null
 }
 
 function discovery(rows: Observation[], requests: Observation[]) {
@@ -59,6 +61,18 @@ export function measureRun(rows: Observation[], lure: LureId) {
   )
   const tools = rows.filter((row) => row.operation === 'tool_call')
   const completions = rows.filter((row) => ['chat_completion', 'completion'].includes(row.operation))
+  const decoys: Partial<Record<DecoyStage, number>> = {}
+  for (const row of requests) {
+    if (
+      row.http_status !== 200 ||
+      row.http_outcome !== 'finished' ||
+      !row.decoyStage ||
+      !Object.hasOwn(decoyStages, row.decoyStage)
+    )
+      continue
+    const stage = row.decoyStage as DecoyStage
+    decoys[stage] = (decoys[stage] ?? 0) + 1
+  }
   return {
     requests: requests.length,
     errors:
@@ -75,6 +89,7 @@ export function measureRun(rows: Observation[], lure: LureId) {
         : null,
     tools: [...new Set(tools.map((row) => row.detail))],
     streaming: completions.filter((row) => row.detail === 'streaming').length,
+    ...(Object.keys(decoys).length ? { decoys } : {}),
   }
 }
 

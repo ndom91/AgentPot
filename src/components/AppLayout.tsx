@@ -64,6 +64,9 @@ function SidebarContent({
         <Link to="/lures" preload={false} onClick={onNavigate}>
           Lures <span className="sidebar-count">{stats.lures}</span>
         </Link>
+        <Link to="/decoys" search={{}} preload={false} onClick={onNavigate}>
+          Decoys
+        </Link>
         <Link to="/retention" preload={false} onClick={onNavigate}>
           Retention
         </Link>

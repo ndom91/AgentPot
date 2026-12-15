@@ -13,6 +13,7 @@ import {
   unsafeText,
 } from '../lib/lure-config.ts'
 import { enabledLures, lureIds } from '../lib/lures.ts'
+import { readDecoys } from './decoy-store.ts'
 
 export function insertLure(db: DatabaseSync, d: Draft, id: string) {
   const now = new Date().toISOString()
@@ -95,6 +96,17 @@ export function saveLure(db: DatabaseSync, input: Draft) {
   if (!readPersonas(db).some((p) => p.id === d.personaId)) throw new Error('Unknown persona.')
   const error = Object.values(problems(d, all))[0]
   if (error) throw new Error(error)
+  if (d.kind === 'http' || d.kind === 'mcp') {
+    const { decoyId, canaryId } = d.config
+    const decoys = readDecoys(db)
+    if (
+      decoyId &&
+      !decoys.some((item) => item.id === decoyId && item.kind === (d.kind === 'http' ? 'artifact' : 'resource'))
+    )
+      throw new Error('Choose a compatible decoy.')
+    if (canaryId && !decoys.some((item) => item.id === canaryId && item.kind === 'canary'))
+      throw new Error('Choose a saved canary.')
+  }
   const id = d.id || randomUUID()
   if (!old) insertLure(db, d, id)
   else {

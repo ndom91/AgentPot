@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { migrateDecoys } from './decoy-store.ts'
 import { migrateLures } from './lure-store.ts'
 import { backfillTurns } from './mentions.ts'
 import { preparePrivateDatabase } from './private-db.ts'
@@ -96,6 +97,7 @@ export function database() {
     migrateRetention(store)
     backfillTurns(store)
     migrateLures(store)
+    migrateDecoys(store)
     store.exec('CREATE INDEX IF NOT EXISTS events_instance_time ON events(lure_id,timestamp)')
     store.exec('COMMIT')
     // Include existing tables on a new connection, before any query history exists.

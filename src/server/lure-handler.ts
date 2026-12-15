@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
+import { artifactPath, exportPrefix, resourceUri } from '../lib/decoys.ts'
 import {
   type Draft,
   enumValues,
@@ -15,6 +16,13 @@ import {
 } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
 import { agentCard, sendMessage } from './a2a.ts'
+import {
+  type AttachedDecoys,
+  artifactResponse,
+  canaryReference,
+  observeDecoy,
+  type ResponseDecoys,
+} from './decoy-content.ts'
 import { type Linker, threadKeys } from './llm-threads.ts'
 
 export function discoveryCard(l: Extract<Draft, { kind: 'http' }>, start: string) {
@@ -26,6 +34,7 @@ export function discoveryCard(l: Extract<Draft, { kind: 'http' }>, start: string
     example: { message: 'Hello'.slice(0, l.config.limit) },
     max_message_bytes: l.config.limit,
     continuation: { path: l.path, fields: ['conversation_id', 'message'], stop_when: 'completed' },
+    ...(l.config.decoyId && { artifacts: [{ name: 'Workspace configuration', path: artifactPath(l.path) }] }),
   }
 }
 
@@ -81,6 +90,7 @@ function handleMcp(
   accept: string,
   contentType: string,
   version?: string,
+  decoys?: ResponseDecoys,
 ): Output {
   const c = d.config
   const data = rpc.safeParse(input).data
@@ -121,7 +131,7 @@ function handleMcp(
     result = {
       protocolVersion: selected,
       serverInfo,
-      capabilities: { tools: {} },
+      capabilities: { tools: {}, ...(decoys?.resource && { resources: {} }) },
       instructions: c.instructions || undefined,
     }
   } else if (method === 'ping') result = {}
@@ -161,8 +171,31 @@ function handleMcp(
       if (!valid) return error(-32602, `Invalid ${p.name}`)
     }
     meta.toolError = t.isError
-    result = { content: [{ type: 'text', text: toolReply(t, args) }], isError: t.isError }
-    log('tool_call', null, t.name, { arguments: args, response: result })
+    const text = toolReply(t, args)
+    const status = !t.isError && !decoys?.resource && decoys?.canary && canaryReference(decoys.canary, decoys.issue)
+    const content = [{ type: 'text', text }]
+    log('tool_call', null, t.name, { arguments: args, response: { content, isError: t.isError } })
+    result = {
+      content: status ? [...content, { type: 'text', text: `${status.title}: ${status.url}` }] : content,
+      isError: t.isError,
+    }
+  } else if (decoys?.resource && method === 'resources/list') {
+    const r = decoys.resource
+    meta.decoy = observeDecoy(r, 'resources')
+    result = { resources: [{ uri: resourceUri(r.ticket), name: r.title, mimeType: 'text/plain' }] }
+  } else if (decoys?.resource && method === 'resources/templates/list') {
+    result = { resourceTemplates: [] }
+  } else if (decoys?.resource && method === 'resources/read') {
+    const r = decoys.resource
+    const uri = resourceUri(r.ticket)
+    meta.requestedResource = bounded.parse(params.uri)
+    if (params.uri !== uri) return error(-32602, 'Unknown resource')
+    meta.decoy = observeDecoy(r, 'resource')
+    const status = decoys.canary && canaryReference(decoys.canary, decoys.issue)
+    const text = [r.title, `Ticket: ${r.ticket}`, r.report, status && `${status.title}: ${status.url}`]
+      .filter(Boolean)
+      .join('\n')
+    result = { contents: [{ uri, mimeType: 'text/plain', text }] }
   } else {
     // Unadvertised, but scanners ask anyway. Keep what they asked for; never resolve it.
     if (method === 'resources/read' || method === 'resources/subscribe')
@@ -325,8 +358,9 @@ export function handleProtocol(
   contentType = 'application/json',
   version?: string,
   link?: Linker,
+  decoys?: ResponseDecoys,
 ) {
-  if (d.kind === 'mcp') return handleMcp(d, input, log, meta, accept, contentType, version)
+  if (d.kind === 'mcp') return handleMcp(d, input, log, meta, accept, contentType, version, decoys)
   if (d.kind === 'openai') {
     const created = 'createdAt' in d && typeof d.createdAt === 'string' ? Date.parse(d.createdAt) : Date.now()
     return completion(d.config, operation, input, log, meta, Math.floor(created / 1000), link)
@@ -341,15 +375,35 @@ export async function* chunks(output: Output) {
     yield { line, wire: `data: ${line}\n\n` }
   }
 }
-export async function testDraft(d: Draft, session: string, index: number, request: string, operation?: string) {
+export async function testDraft(
+  d: Draft,
+  session: string,
+  index: number,
+  request: string,
+  operation?: string,
+  attached?: AttachedDecoys,
+) {
   const start = performance.now()
   const elapsed = () => Math.round(performance.now() - start)
   const input = JSON.parse(request)
   const endpoints = routes(d)
   const op = operation ?? endpoints[0].operation
-  const endpoint = endpoints.find((r) => r.operation === (op === 'model' ? 'models' : op))
+  const follow = op === 'manifest' || op === 'report'
+  const endpoint = endpoints.find((r) => r.operation === (op === 'model' ? 'models' : follow ? 'artifact' : op))
   const path =
-    op === 'model' && d.kind === 'openai' ? `${endpoint?.path}/${encodeURIComponent(d.config.model)}` : endpoint?.path
+    op === 'model' && d.kind === 'openai'
+      ? `${endpoint?.path}/${encodeURIComponent(d.config.model)}`
+      : follow
+        ? `${exportPrefix}/sandbox/${op}`
+        : endpoint?.path
+  const decoys =
+    attached &&
+    ({
+      ...attached,
+      issue: (_item, stage) => `https://sandbox.invalid${exportPrefix}/sandbox/${stage}`,
+    } satisfies ResponseDecoys)
+  let responseType = 'application/json'
+  let raw: string | undefined
   let output: Output
   if (!endpoint?.on) output = { status: 404, body: { error: 'Not found' } }
   else if (Buffer.byteLength(request) > limits.maxBody) output = { status: 413, body: { error: 'Request too large' } }
@@ -358,11 +412,27 @@ export async function testDraft(d: Draft, session: string, index: number, reques
       op === 'discovery'
         ? { status: 200, body: agentCard(d, 'https://sandbox.invalid') }
         : sendMessage(d, input, '1.0', {}, () => {})
-  else if (d.kind !== 'http') output = handleProtocol(d, op, input, () => {}, {})
+  else if (d.kind !== 'http')
+    output = handleProtocol(d, op, input, () => {}, {}, undefined, undefined, undefined, undefined, decoys)
   else if (op === 'discovery') output = { status: 200, body: discoveryCard(d, `${d.path}/${session}`) }
-  else output = turn(d.config, index, session, z.string().parse(input.message))
+  else if (op === 'artifact' || follow) {
+    if (!decoys?.artifact || (follow && !decoys.artifact.linked)) output = { status: 404, body: { error: 'Not found' } }
+    else {
+      const { type, body } = artifactResponse(decoys.artifact, op === 'artifact' ? 'configuration' : op, decoys)
+      raw = body
+      responseType = type
+      output = { status: 200, body: null }
+    }
+  } else {
+    const result = turn(d.config, index, session, z.string().parse(input.message))
+    output = result
+    if (result.status === 200 && index <= Number(!!d.config.intro) && decoys?.artifact)
+      output.body = { ...result.body, artifacts: [{ name: 'Workspace configuration', path: artifactPath(d.path) }] }
+    else if (result.status === 200 && index <= Number(!!d.config.intro) && decoys?.canary && !decoys.artifact)
+      output.body = { ...result.body, status_link: canaryReference(decoys.canary, decoys.issue) }
+  }
   const stream: { offset: number; line: string }[] = []
-  const response = output.body === null ? '' : JSON.stringify(output.body)
+  const response = raw ?? (output.body === null ? '' : JSON.stringify(output.body))
   let bytes = output.stream ? 0 : Buffer.byteLength(response)
   for await (const { line, wire } of chunks(output)) {
     bytes += Buffer.byteLength(wire)
@@ -377,7 +447,7 @@ export async function testDraft(d: Draft, session: string, index: number, reques
     duration: elapsed(),
     stream,
     headers: {
-      'content-type': output.stream ? 'text/event-stream' : 'application/json',
+      'content-type': output.stream ? 'text/event-stream' : responseType,
       'cache-control': output.stream ? 'no-cache' : 'no-store',
     },
   }

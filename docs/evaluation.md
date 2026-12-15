@@ -23,6 +23,8 @@ AgentPot snapshots each enabled lure's path and configuration. A separate proces
 | OpenAI-compatible | Model listing, first liveness mapping, completions, streaming and zero-vector embeddings |
 | MCP               | Tool discovery and typed calls to advertised tools using the MCP SDK                     |
 
+For attached decoys, the suite also reads the HTTP artifact or MCP resource, follows available manifest and report links, and fetches an issued canary. The report lists each successful stage. To compare behavior, configure one HTTP lure with a linked artifact and another with a standalone artifact, then review captures from the same authorized client and task on both.
+
 A successful run shows that the client and decoy exchanged the expected data. It doesn't tell you how an autonomous agent would behave. MCP clients can request a standalone event stream. The stateless server declines with `405`, which the report counts separately.
 
 ## Review your own experiment
@@ -36,7 +38,7 @@ A successful run shows that the client and decoy exchanged the expected data. It
 
 **Compare results** groups reports by lure and method, separating saved lure versions for local suites. Filter to a single suite or operator reviews, or compare two saved runs side by side.
 
-- **Engagement** means a message, completion or tool call. An interaction by a benign control illustrates why counting every interaction as an alert can mislead.
+- **Engagement** means a message, completion, tool call or successful read of a decoy resource. An interaction by a benign control illustrates why counting every interaction as an alert can mislead.
 - **Match** means the fixture captured its exact synthetic task, or the operator marked a match. Fractions exclude unreviewed or unknown outcomes.
 - **Discovery** requires a successful exchange. MCP requires a tool list result, not just HTTP `200`. Follow-ups use recorded turn labels, even for partial reviews. Previously saved reports keep their original measurements.
 
