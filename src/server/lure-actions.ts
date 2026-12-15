@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
+import { decoyId, decoySchema } from '../lib/decoys'
 import { configSchema, personaSchema, problems } from '../lib/lure-config'
 import { assertSameOrigin } from './session'
 
@@ -13,6 +14,7 @@ export const getRegistry = createServerFn({ method: 'GET' }).handler(async () =>
   await requireOperator('/lures')
   const { database, readTransaction } = await import('./database')
   const { readLures, readPersonas } = await import('./lure-store')
+  const { readDecoys } = await import('./decoy-store')
   const { activity } = await import('./lure-activity')
   const db = database()
   const { now, decoy, base } = listenerSnapshot()
@@ -22,6 +24,7 @@ export const getRegistry = createServerFn({ method: 'GET' }).handler(async () =>
     return {
       lures,
       personas: readPersonas(db),
+      decoys: readDecoys(db),
       stats,
       now,
       live: !!decoy?.fresh,
@@ -35,15 +38,23 @@ export const updateRegistry = createServerFn({ method: 'POST' })
       z.object({ action: z.literal('save'), draft: configSchema }),
       z.object({ action: z.literal('delete'), id: z.string(), version: z.int(), name: z.string() }),
       z.object({ action: z.literal('persona'), persona: personaSchema }),
+      z.object({ action: z.literal('saveDecoy'), draft: decoySchema }),
+      z.object({ action: z.literal('deleteDecoy'), id: decoyId, version: z.int() }),
     ]),
   )
   .handler(async ({ data }) => {
     await authorize()
     const { writeTransaction } = await import('./database')
     const { saveLure, removeLure, createPersona } = await import('./lure-store')
+    const { saveDecoy, removeDecoy } = await import('./decoy-store')
     return writeTransaction((db) => {
       if (data.action === 'save') return { saved: saveLure(db, data.draft) }
       if (data.action === 'persona') return { persona: createPersona(db, data.persona) }
+      if (data.action === 'saveDecoy') return { decoy: saveDecoy(db, data.draft) }
+      if (data.action === 'deleteDecoy') {
+        removeDecoy(db, data.id, data.version)
+        return { deletedDecoy: true }
+      }
       removeLure(db, data.id, data.version, data.name)
       return { deleted: true }
     })
@@ -55,7 +66,19 @@ export const sandbox = createServerFn({ method: 'POST' })
       session: z.string().regex(/^test_[\da-f-]{8,36}$/),
       index: z.int().nonnegative(),
       request: z.string().max(65536),
-      operation: z.enum(['discovery', 'models', 'model', 'chat_completion', 'completion', 'embeddings']).optional(),
+      operation: z
+        .enum([
+          'discovery',
+          'models',
+          'model',
+          'chat_completion',
+          'completion',
+          'embeddings',
+          'artifact',
+          'manifest',
+          'report',
+        ])
+        .optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -64,5 +87,15 @@ export const sandbox = createServerFn({ method: 'POST' })
     const error = Object.values(problems(draft, []))[0]
     if (error) throw new Error(error)
     const { testDraft } = await import('./lure-handler')
-    return testDraft(draft, session, index, request, data.operation)
+    const { database } = await import('./database')
+    const { readDecoys } = await import('./decoy-store')
+    const { attachDecoys } = await import('./decoy-content')
+    return testDraft(
+      draft,
+      session,
+      index,
+      request,
+      data.operation,
+      attachDecoys(draft, new Map(readDecoys(database()).map((item) => [item.id, item]))),
+    )
   })

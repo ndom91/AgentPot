@@ -9,6 +9,7 @@ import { ListError, ListRouteError } from '../components/ListError'
 import { PageSkeleton } from '../components/PageSkeleton'
 import { Select } from '../components/Select'
 import { TextLink } from '../components/TextLink'
+import { decoyCounts } from '../lib/decoys'
 import { reviewSchema, type SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
 import { refreshOperator } from '../lib/operator-cache'
@@ -258,6 +259,12 @@ function RunData({ run }: { run: SavedRun }) {
       </dd>
       <dt>Interactions</dt>
       <dd>{metrics.interactions}</dd>
+      {metrics.decoys && (
+        <>
+          <dt>Decoy activity</dt>
+          <dd>{decoyCounts(metrics.decoys)}</dd>
+        </>
+      )}
       {run.lure === 'agent' && (
         <>
           <dt>Follow-up turns</dt>

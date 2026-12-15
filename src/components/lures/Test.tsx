@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { resourceUri } from '../../lib/decoys'
 import { type Draft, enumValues, type Lure, protocol, toolParams } from '../../lib/lure-config'
 import { sandbox } from '../../server/lure-actions'
 import { Checkbox } from '../Checkbox'
 import { Select } from '../Select'
-import { Copy, Options, primary, Tabs, Tag } from './Common'
+import { Copy, Options, primary, type Registry, Tabs, Tag } from './Common'
 
 type Exchange = Awaited<ReturnType<typeof sandbox>>
 const apiOperations = {
@@ -45,7 +46,9 @@ function Inspector({ x }: { x: Exchange }) {
         : tab === 'Stream'
           ? x.stream.map((s) => s.line).join('\n')
           : x.response
-            ? JSON.stringify(JSON.parse(x.response), null, 2)
+            ? x.headers['content-type'].startsWith('text/plain')
+              ? x.response
+              : JSON.stringify(JSON.parse(x.response), null, 2)
             : 'No reply'
   return (
     <section className="lu-inspector">
@@ -102,7 +105,7 @@ function Inspector({ x }: { x: Exchange }) {
   )
 }
 const newSession = () => `test_${crypto.randomUUID()}`
-export function Test({ d, saved }: { d: Draft; saved: Lure }) {
+export function Test({ d, saved, decoys }: { d: Draft; saved: Lure; decoys: Registry['decoys'] }) {
   const [session, reset] = useState(newSession)
   return (
     <div className="lu-rail-body">
@@ -119,11 +122,21 @@ export function Test({ d, saved }: { d: Draft; saved: Lure }) {
         </div>
         <p>Runs against your current draft. Not recorded.</p>
       </div>
-      <Playground key={session} d={d} saved={saved} session={session} />
+      <Playground key={session} d={d} saved={saved} decoys={decoys} session={session} />
     </div>
   )
 }
-function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: string }) {
+function Playground({
+  d,
+  saved,
+  decoys,
+  session,
+}: {
+  d: Draft
+  saved: Lure
+  decoys: Registry['decoys']
+  session: string
+}) {
   const [exchange, show] = useState<Exchange>()
   const [error, fail] = useState('')
   const [pending, busy] = useState(false)
@@ -140,15 +153,28 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
   const index = Math.min(selected, tools.length - 1)
   const tool = tools[index]
   const intro = d.kind === 'http' ? d.config.intro : ''
-  const request = (input: unknown, i = 0, operation?: ApiOperation | 'discovery') =>
+  const attached =
+    d.kind === 'http' || d.kind === 'mcp' ? decoys.find((item) => item.id === d.config.decoyId) : undefined
+  const request = (input: unknown, i = 0, operation?: Parameters<typeof sandbox>[0]['data']['operation']) =>
     sandbox({ data: { draft: d, session, index: i, request: JSON.stringify(input), operation } })
-  async function run(action?: 'handshake' | 'ping' | 'discovery') {
+  async function run(
+    action?: 'handshake' | 'ping' | 'discovery' | 'artifact' | 'manifest' | 'report' | 'listResource' | 'readResource',
+  ) {
     busy(true)
     fail('')
     try {
       if (d.kind === 'mcp') {
         if (action === 'ping') show(await request({ jsonrpc: '2.0', id: 4, method: 'ping' }))
-        else if (action === 'handshake') {
+        else if (action === 'listResource' || action === 'readResource') {
+          if (attached?.kind !== 'resource') return
+          show(
+            await request(
+              action === 'listResource'
+                ? { jsonrpc: '2.0', id: 5, method: 'resources/list' }
+                : { jsonrpc: '2.0', id: 6, method: 'resources/read', params: { uri: resourceUri(attached.ticket) } },
+            ),
+          )
+        } else if (action === 'handshake') {
           const responses = []
           for (const body of [
             {
@@ -194,7 +220,8 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
                 ? { model, input: text }
                 : {}
         show(await request(body, 0, operation))
-      } else if (action === 'discovery') show(await request({}, 0, 'discovery'))
+      } else if (action === 'discovery' || action === 'artifact' || action === 'manifest' || action === 'report')
+        show(await request({}, 0, action))
       else if (d.kind === 'a2a') {
         show(
           await request({
@@ -252,6 +279,16 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
               </button>
             ))}
           </div>
+          {attached?.kind === 'resource' && (
+            <div className="lu-flex">
+              <button type="button" disabled={pending} onClick={() => run('listResource')}>
+                List resources
+              </button>
+              <button type="button" disabled={pending} onClick={() => run('readResource')}>
+                Read resource
+              </button>
+            </div>
+          )}
           <h2>Call a tool</h2>
           {tool ? (
             <>
@@ -326,6 +363,23 @@ function Playground({ d, saved, session }: { d: Draft; saved: Lure; session: str
             <button type="button" disabled={pending} onClick={() => run('discovery')}>
               View discovery card
             </button>
+          )}
+          {attached?.kind === 'artifact' && (
+            <div className="lu-flex">
+              <button type="button" disabled={pending} onClick={() => run('artifact')}>
+                View configuration
+              </button>
+              {attached.linked && (
+                <>
+                  <button type="button" disabled={pending} onClick={() => run('manifest')}>
+                    View manifest
+                  </button>
+                  <button type="button" disabled={pending} onClick={() => run('report')}>
+                    View report
+                  </button>
+                </>
+              )}
+            </div>
           )}
           {intro && (
             <div>

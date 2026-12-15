@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
+import { artifactPath, exportPrefix } from '../lib/decoys.ts'
 import { heartbeatInterval } from '../lib/listener.ts'
 import { family, routes } from '../lib/lure-config.ts'
 import { limits } from '../lib/lures.ts'
@@ -7,8 +8,17 @@ import { agentCard, sendMessage } from './a2a.ts'
 import { writesPaused } from './capture-queue.ts'
 import { captureMode } from './capture-schema.ts'
 import { advanceConversation } from './conversations.ts'
-import { database } from './database.ts'
+import { database, readTransaction } from './database.ts'
+import {
+  artifactResponse,
+  attachDecoys,
+  canaryReference,
+  linkPath,
+  matchDecoyLink,
+  observeDecoy,
+} from './decoy-content.ts'
 import { startMaintenance } from './decoy-maintenance.mjs'
+import { linkKey, readDecoys } from './decoy-store.ts'
 import { privateBind, proxiedDecoy, proxyPolicy, visitorAddress } from './deployment.ts'
 import { heartbeat, listenerStopped, recordEvent } from './events.mjs'
 import { countryOf } from './geo.ts'
@@ -141,22 +151,27 @@ function observeRequest(req, res, capture) {
 
 function registry() {
   const db = database()
-  const revisions = db.prepare("SELECT group_concat(id||':'||version) AS revision FROM lures")
+  const revisions = db.prepare(`SELECT
+    (SELECT json_group_array(id||':'||version) FROM lures) ||
+    (SELECT json_group_array(id||':'||version) FROM decoys) AS revision`)
   let revision
   let current = []
   return () => {
     try {
-      const next = revisions.get().revision
-      if (next !== revision) {
-        current = readLures(db)
-          .filter((l) => l.enabled)
-          .flatMap((l) =>
-            routes(l)
-              .filter((r) => r.on)
-              .map((r) => ({ ...r, l })),
-          )
-        revision = next
-      }
+      if (revisions.get().revision !== revision)
+        readTransaction(db, () => {
+          const next = revisions.get().revision
+          const items = new Map(readDecoys(db).map((item) => [item.id, item]))
+          current = readLures(db)
+            .filter((l) => l.enabled)
+            .flatMap((l) => {
+              const decoys = attachDecoys(l, items)
+              return routes(l)
+                .filter((r) => r.on)
+                .map((r) => ({ ...r, l, decoys }))
+            })
+          revision = next
+        })
     } catch {
       reportError('Unable to reload lures')
     }
@@ -166,6 +181,7 @@ function registry() {
 
 export function createDecoyServer(policy = null) {
   const active = registry()
+  const signingKey = linkKey(database())
   const discoveries = new Map()
   const requests = new Map()
   let windowEnd = 0
@@ -221,7 +237,11 @@ export function createDecoyServer(policy = null) {
             path === `${r.path}/${token}`,
         ) ??
         entries.find((r) => r.operation === 'models' && token && path === `${r.path}/${token}`)
-      const l = route?.l
+      const follow =
+        !route && req.method === 'GET' && path?.startsWith(`${exportPrefix}/`)
+          ? matchDecoyLink(signingKey, (id) => entries.find((entry) => entry.l.id === id), path, now)
+          : undefined
+      const l = route?.l ?? follow?.l
       const identity = {
         source,
         requestId: randomUUID(),
@@ -233,7 +253,7 @@ export function createDecoyServer(policy = null) {
       // Never persist arbitrary client-supplied model IDs as paths.
       const capture = {
         ...identity,
-        path: lookup ? `${route.path}/{model}` : (route?.path ?? null),
+        path: lookup ? `${route.path}/{model}` : (route?.path ?? follow?.path ?? null),
         requestBytes: null,
       }
       observeRequest(req, res, capture)
@@ -241,7 +261,7 @@ export function createDecoyServer(policy = null) {
         recordEvent({ ...identity, operation, correlation, detail, evidence })
       if (rate.count > limits.requestsPerMinute) return json(res, 429, { error: 'Rate limit exceeded' })
       if (Number(req.headers['content-length']) > maxBody) return json(res, 413, { error: 'Request too large' })
-      if (l?.kind === 'mcp' && (req.method === 'GET' || req.method === 'DELETE')) {
+      if (route && l?.kind === 'mcp' && (req.method === 'GET' || req.method === 'DELETE')) {
         res.setHeader('Allow', 'POST')
         return json(res, 405, {
           error:
@@ -250,8 +270,30 @@ export function createDecoyServer(policy = null) {
               : 'Session termination is not supported',
         })
       }
-      if (!route || route.method !== req.method) return json(res, 404, { error: 'Not found' })
-      const operation = lookup ? 'model' : route.operation
+      if (!follow && (!route || route.method !== req.method)) return json(res, 404, { error: 'Not found' })
+      const operation = follow?.stage ?? (lookup ? 'model' : route.operation)
+      const localAddress = req.socket.localAddress
+      const localHost = req.socket.localFamily === 'IPv6' ? `[${localAddress}]` : localAddress
+      const origin = policy ? `https://${policy.hosts[l.kind]}` : `http://${localHost}:${req.socket.localPort}`
+      const decoys = {
+        ...(route?.decoys ?? follow.decoys),
+        issue(item, stage) {
+          capture.meta.decoyOffered = observeDecoy(item, stage)
+          return origin + linkPath(signingKey, l, item, stage, identity.requestId, Date.now())
+        },
+      }
+      if (operation === 'canary') {
+        capture.meta.decoy = observeDecoy(follow.item, 'canary', follow.parentRequestId)
+        return json(res, 200, { status: 'unavailable' })
+      }
+      if (operation === 'artifact' || operation === 'manifest' || operation === 'report') {
+        if (!decoys.artifact) return json(res, 404, { error: 'Not found' })
+        const stage = operation === 'artifact' ? 'configuration' : operation
+        capture.meta.decoy = observeDecoy(decoys.artifact, stage, follow?.parentRequestId)
+        const response = artifactResponse(decoys.artifact, stage, decoys)
+        res.writeHead(200, { 'content-type': response.type, 'cache-control': 'no-store' })
+        return res.end(response.body)
+      }
       if (lookup && token !== encodeURIComponent(l.config.model) && token !== l.config.model) {
         const error = unknownModel()
         return json(res, error.status, error.body)
@@ -271,7 +313,7 @@ export function createDecoyServer(policy = null) {
         if (path !== '/') return json(res, 200, discoveryCard(l, start))
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
         res.end(
-          `<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to ${start} to request assistance.</p><p>Send JSON with a <code>message</code> field. Include the returned <code>conversation_id</code> with subsequent messages.</p><a href="/.well-known/agent-support.json">Service details</a></html>`,
+          `<!doctype html><html lang="en"><title>Support service</title><h1>Support service</h1><p>POST to ${start} to request assistance.</p><p>Send JSON with a <code>message</code> field. Include the returned <code>conversation_id</code> with subsequent messages.</p><a href="/.well-known/agent-support.json">Service details</a>${decoys.artifact ? ` <a href="${artifactPath(l.path)}">Workspace configuration</a>` : ''}</html>`,
         )
         return
       }
@@ -312,6 +354,10 @@ export function createDecoyServer(policy = null) {
         capture.meta.hasMessage = !!input.message
         const result = advanceConversation(input, source, identity.requestId, linked ? discovery.event : undefined, l)
         if (linked && result.status === 200) discoveries.delete(token)
+        if (result.status === 200 && capture.meta.started) {
+          if (decoys.artifact) result.body.artifacts = [{ name: 'Workspace configuration', path: artifactPath(l.path) }]
+          else if (decoys.canary) result.body.status_link = canaryReference(decoys.canary, decoys.issue)
+        }
         return json(res, result.status, result.body)
       }
       const output = handleProtocol(
@@ -324,6 +370,7 @@ export function createDecoyServer(policy = null) {
         req.headers['content-type'] ?? '',
         req.headers['mcp-protocol-version'],
         l.kind === 'openai' ? threadLinker(l.id) : undefined,
+        decoys,
       )
       if (l.kind === 'mcp' && input?.method === 'tools/list') {
         capture.discovery = capture.meta.tools ? 'tools listed' : 'tools rejected'

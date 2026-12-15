@@ -17,7 +17,13 @@ import '../../lures.css'
 export type Registry = Awaited<ReturnType<typeof getRegistry>>
 export const secondary = 'button button-secondary'
 export const primary = 'button lu-primary'
-export function RegistryPage({ children }: { children: (data: Registry) => ReactNode }) {
+export function RegistryPage({
+  children,
+  things = 'lures',
+}: {
+  children: (data: Registry) => ReactNode
+  things?: string
+}) {
   const query = useQuery({
     ...registryQuery,
     retryOnMount: false,
@@ -25,14 +31,14 @@ export function RegistryPage({ children }: { children: (data: Registry) => React
   })
   return (
     <div className="lu">
-      {query.isError && !query.data?.lures.length ? (
-        <ListError things="lures" error={query.error} retry={() => void query.refetch()} />
+      {query.isError && !query.data ? (
+        <ListError things={things} error={query.error} retry={() => void query.refetch()} />
       ) : !query.data ? (
         <div role="status">
           {[1, 2, 3].map((n) => (
             <div key={n} className="lu-skeleton" />
           ))}
-          Loading lures…
+          Loading {things}…
         </div>
       ) : (
         <>
@@ -41,7 +47,9 @@ export function RegistryPage({ children }: { children: (data: Registry) => React
               <strong>Decoy not listening.</strong> Lures are saved. Changes apply when the decoy comes back.
             </div>
           )}
-          {query.isError && <ListError compact things="lures" error={query.error} retry={() => void query.refetch()} />}
+          {query.isError && (
+            <ListError compact things={things} error={query.error} retry={() => void query.refetch()} />
+          )}
           {children(query.data)}
         </>
       )}
@@ -316,6 +324,17 @@ export function Actions({ l, data }: { l: Lure; data: Registry }) {
       >
         <summary aria-label={`Actions for ${l.name}`}>⋯</summary>
         <div>
+          {(l.kind === 'http' || l.kind === 'mcp') && (
+            <button
+              type="button"
+              onClick={() => {
+                if (menu.current) menu.current.open = false
+                void navigate({ to: '/lures/$id', params: { id: l.id }, hash: 'lure-decoys' })
+              }}
+            >
+              Configure decoys
+            </button>
+          )}
           <button type="button" disabled={m.isPending} onClick={duplicate}>
             Duplicate
           </button>

@@ -459,6 +459,11 @@
 .lu-create {
   grid-template-columns: minmax(0, 1fr) 400px;
 }
+.lu-decoy-layout {
+  grid-template-rows: auto;
+  align-content: start;
+  overflow: auto;
+}
 .lu-create > *,
 .lu-settings > fieldset,
 .lu-rail > [role="tabpanel"] {

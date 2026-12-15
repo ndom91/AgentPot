@@ -277,7 +277,7 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
             {!test && <ActivityRail a={a} l={saved} />}
             {(test || tested) && (
               <div hidden={!test}>
-                <Test d={d} saved={saved} />
+                <Test d={d} saved={saved} decoys={data.decoys} />
               </div>
             )}
           </div>

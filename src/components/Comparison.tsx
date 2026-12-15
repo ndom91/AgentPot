@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { groupRuns, metExpectation, summarize } from '../lib/comparison'
+import { decoyCounts } from '../lib/decoys'
 import type { SavedRun } from '../lib/evaluation'
 import { lures } from '../lib/lures'
 import { formatTime } from './Evidence'
@@ -159,6 +160,7 @@ function PairControls({
             {run.metrics.requests} requests · {run.metrics.errors} errors · {run.metrics.interactions} interactions
           </p>
           {run.metrics.followUps !== null && <p>Follow-up turns: {run.metrics.followUps}</p>}
+          {run.metrics.decoys && <p>{decoyCounts(run.metrics.decoys)}</p>}
           {run.lure === 'openai' && <p>Streaming: {run.metrics.streaming}</p>}
           {run.lure === 'mcp' && <p>Tools: {run.metrics.tools.join(', ') || 'None'}</p>}
           <p>

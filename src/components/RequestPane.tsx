@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { Fragment, type ReactNode } from 'react'
+import { decoyStages } from '../lib/decoys'
 import { lureName, parseLure } from '../lib/event-search'
+import { allRequests } from '../lib/requests'
 import type { RequestDetail } from '../server/requests'
 import { CountryFlag, countryName } from './CountryFlag'
 import { Evidence, ProvenanceTag } from './Evidence'
@@ -180,6 +182,32 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
           <p className="caption">Response body not stored{f.policy === 'metadata-only' ? ' · metadata only' : ''}</p>
         ) : null}
       </Section>
+      {(f.decoy || f.decoyOffered) && (
+        <Section title="Decoy activity">
+          <dl>
+            {f.decoy && <Field label={decoyStages[f.decoy.stage]}>{f.decoy.name}</Field>}
+            {f.decoyOffered && (
+              <Field label={f.decoyOffered.stage === 'canary' ? 'Canary offered' : 'Follow-up offered'}>
+                {f.decoyOffered.name}
+              </Field>
+            )}
+            {row.decoyTrail?.previous && (
+              <Field label="Issued by">
+                <Link to="/events" search={{ ...allRequests, request: row.decoyTrail.previous }}>
+                  View issuing request
+                </Link>
+              </Field>
+            )}
+            {row.decoyTrail?.next.map(({ request, label }) => (
+              <Field label="Follow-up" key={request}>
+                <Link to="/events" search={{ ...allRequests, request }}>
+                  {label}
+                </Link>
+              </Field>
+            ))}
+          </dl>
+        </Section>
+      )}
       {content.length > 0 && (
         <Section title={turn ? 'Transcript' : 'Captured fields'} note={capture === 'captured' ? undefined : capture}>
           {content.map((e) => (

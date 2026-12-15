@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import {
   applyPersona,
@@ -70,6 +71,7 @@ export function Settings() {
           <Protocol />
         </div>
       </Section>
+      <DecoySettings />
       {d.kind === 'http' ? (
         <Agent d={d} />
       ) : d.kind === 'openai' ? (
@@ -80,6 +82,65 @@ export function Settings() {
         <Server d={d} />
       )}
     </>
+  )
+}
+
+export function DecoySettings() {
+  const { draft, data, set } = useForm()
+  if (draft.kind !== 'http' && draft.kind !== 'mcp') return null
+  const kind = draft.kind === 'http' ? 'artifact' : 'resource'
+  const fields = [
+    { key: 'decoyId' as const, label: draft.kind === 'http' ? 'HTTP artifact' : 'MCP resource', kind },
+    { key: 'canaryId' as const, label: 'Canary link', kind: 'canary' },
+  ]
+  const { config } = draft
+  return (
+    <div id="lure-decoys">
+      <Section
+        title="Decoys"
+        note={
+          draft.kind === 'http'
+            ? 'Offer a workspace configuration on the discovery card and first reply. A canary appears in the linked report, or in the first reply when no artifact is selected.'
+            : 'Advertise a resource to MCP clients. A canary appears in the resource contents, or in successful tool replies when no resource is selected.'
+        }
+      >
+        <div className="lu-fields">
+          {fields.map((field) => (
+            <label key={field.key}>
+              {field.label} <Mark field={`config.${field.key}`} />
+              <Select
+                value={config[field.key] ?? ''}
+                onChange={(event) => {
+                  set({ ...draft, config: { ...draft.config, [field.key]: event.target.value || undefined } } as Draft)
+                }}
+              >
+                <option value="">None</option>
+                {data.decoys
+                  .filter((item) => item.kind === field.kind)
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+              </Select>
+            </label>
+          ))}
+        </div>
+        {draft.kind === 'http' &&
+          config.canaryId &&
+          data.decoys.some((item) => item.kind === 'artifact' && item.id === config.decoyId && !item.linked) && (
+            <p>The standalone artifact has no report, so it will leave the canary unused.</p>
+          )}
+        {draft.kind === 'mcp' &&
+          config.decoyId &&
+          !draft.config.tools.some((tool) => tool.advertised && tool.fixture === 'lookup' && !tool.isError) && (
+            <p>Enable a ticket lookup tool to let clients look up the ticket referenced in the report.</p>
+          )}
+        <Link to="/decoys" search={{}}>
+          Manage decoys
+        </Link>
+      </Section>
+    </div>
   )
 }
 

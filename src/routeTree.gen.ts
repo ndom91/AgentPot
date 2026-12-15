@@ -16,6 +16,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as OperatorIndexRouteImport } from './routes/_operator.index'
 import { Route as OperatorSplatRouteImport } from './routes/_operator.$'
 import { Route as OperatorAnalyticsRouteImport } from './routes/_operator.analytics'
+import { Route as OperatorDecoysRouteImport } from './routes/_operator.decoys'
 import { Route as OperatorEvaluationRouteImport } from './routes/_operator.evaluation'
 import { Route as OperatorEventsRouteImport } from './routes/_operator.events'
 import { Route as OperatorLuresRouteImport } from './routes/_operator.lures'
@@ -65,6 +66,11 @@ const OperatorSplatRoute = OperatorSplatRouteImport.update({
 const OperatorAnalyticsRoute = OperatorAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => OperatorRoute,
+} as any)
+const OperatorDecoysRoute = OperatorDecoysRouteImport.update({
+  id: '/decoys',
+  path: '/decoys',
   getParentRoute: () => OperatorRoute,
 } as any)
 const OperatorEvaluationRoute = OperatorEvaluationRouteImport.update({
@@ -156,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/$': typeof OperatorSplatRoute
   '/analytics': typeof OperatorAnalyticsRoute
+  '/decoys': typeof OperatorDecoysRoute
   '/evaluation': typeof OperatorEvaluationRoute
   '/events': typeof OperatorEventsRoute
   '/lures': typeof OperatorLuresRoute
@@ -179,6 +186,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/$': typeof OperatorSplatRoute
   '/analytics': typeof OperatorAnalyticsRoute
+  '/decoys': typeof OperatorDecoysRoute
   '/evaluation': typeof OperatorEvaluationRoute
   '/events': typeof OperatorEventsRoute
   '/lures': typeof OperatorLuresRoute
@@ -205,6 +213,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/_operator/$': typeof OperatorSplatRoute
   '/_operator/analytics': typeof OperatorAnalyticsRoute
+  '/_operator/decoys': typeof OperatorDecoysRoute
   '/_operator/evaluation': typeof OperatorEvaluationRoute
   '/_operator/events': typeof OperatorEventsRoute
   '/_operator/lures': typeof OperatorLuresRoute
@@ -232,6 +241,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/$'
     | '/analytics'
+    | '/decoys'
     | '/evaluation'
     | '/events'
     | '/lures'
@@ -255,6 +265,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/$'
     | '/analytics'
+    | '/decoys'
     | '/evaluation'
     | '/events'
     | '/lures'
@@ -280,6 +291,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/_operator/$'
     | '/_operator/analytics'
+    | '/_operator/decoys'
     | '/_operator/evaluation'
     | '/_operator/events'
     | '/_operator/lures'
@@ -360,6 +372,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/analytics'
       preLoaderRoute: typeof OperatorAnalyticsRouteImport
+      parentRoute: typeof OperatorRoute
+    }
+    '/_operator/decoys': {
+      id: '/_operator/decoys'
+      path: '/decoys'
+      fullPath: '/decoys'
+      preLoaderRoute: typeof OperatorDecoysRouteImport
       parentRoute: typeof OperatorRoute
     }
     '/_operator/evaluation': {
@@ -480,6 +499,7 @@ declare module '@tanstack/react-router' {
 interface OperatorRouteChildren {
   OperatorSplatRoute: typeof OperatorSplatRoute
   OperatorAnalyticsRoute: typeof OperatorAnalyticsRoute
+  OperatorDecoysRoute: typeof OperatorDecoysRoute
   OperatorEvaluationRoute: typeof OperatorEvaluationRoute
   OperatorEventsRoute: typeof OperatorEventsRoute
   OperatorLuresRoute: typeof OperatorLuresRoute
@@ -496,6 +516,7 @@ interface OperatorRouteChildren {
 const OperatorRouteChildren: OperatorRouteChildren = {
   OperatorSplatRoute: OperatorSplatRoute,
   OperatorAnalyticsRoute: OperatorAnalyticsRoute,
+  OperatorDecoysRoute: OperatorDecoysRoute,
   OperatorEvaluationRoute: OperatorEvaluationRoute,
   OperatorEventsRoute: OperatorEventsRoute,
   OperatorLuresRoute: OperatorLuresRoute,

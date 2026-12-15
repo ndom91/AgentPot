@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
+import { type DecoyObservation, decoyStages } from '../lib/decoys'
 import { family, type Kind } from '../lib/lure-config'
 import { setFilterIncludes } from '../lib/request-filters'
 import { activeFilters, allRequests, interval, lureFilters, type RequestSearch } from '../lib/requests'
 import { maxRetainedEvents } from '../lib/retention'
 import { evidenceContext, evidenceFilter, runIds } from './analytics-facts'
-import { database, llmRequests, mcpRequests, sessionMessages } from './database'
+import { database, llmRequests, mcpRequests, readTransaction, sessionMessages } from './database'
+import { decoyParent } from './decoy-store'
 import type { Event } from './events.mjs'
 
 type Facts = {
@@ -37,6 +39,8 @@ type Facts = {
   model?: string
   chunks?: number
   error?: string
+  decoy?: DecoyObservation
+  decoyOffered?: DecoyObservation
 }
 type Group = {
   firstId: number
@@ -127,6 +131,7 @@ function summary(method: string, f: Facts, events: Raw[], status: number | null,
       .join(' · ')
   if (f.error) return f.error
   if (status && status >= 400) return `HTTP ${status}`
+  if (f.decoy) return `${decoyStages[f.decoy.stage]} · ${f.decoy.name}`
   const interaction = events.find((e) => e.operation !== 'http_request' && e.operation !== 'request')
   switch (method) {
     case 'initialize':
@@ -229,6 +234,8 @@ function requestMatcher(filters: RequestSearch, context = evidenceContext(filter
       row.peer.toLowerCase().startsWith(term) ||
       (typeof row.facts.session === 'string' && row.facts.session.toLowerCase().includes(term)) ||
       row.events.some((e) => String(e.id) === term.replace(/^#/, '') || e.correlation?.toLowerCase().includes(term)) ||
+      (!!row.facts.decoy &&
+        `${row.facts.decoy.name} ${decoyStages[row.facts.decoy.stage]}`.toLowerCase().includes(term)) ||
       `${row.method} ${row.route}`.toLowerCase().includes(term)
     )
   }
@@ -298,7 +305,32 @@ function detailReader() {
     return { ...row, events, sessionKey: first ? `${kind}-${first}` : null }
   }
 }
-export type RequestDetail = ReturnType<ReturnType<typeof detailReader>>
+function decoyTrail(row: RequestRecord) {
+  const db = database()
+  const parent = row.facts.decoy?.parentRequestId
+  const previous =
+    parent &&
+    db
+      .prepare(`SELECT 1 FROM events WHERE request_id=? AND lure_id IS ?
+    AND operation='http_request' AND http_outcome='finished'`)
+      .get(parent, row.lureId)
+  const next =
+    row.facts.decoyOffered && row.requestId
+      ? db
+          .prepare(`SELECT request_id AS request, json_extract(request_meta,'$.decoy.stage') AS stage
+        FROM events WHERE operation='http_request' AND (${decoyParent})=?
+        AND lure_id IS ? AND http_outcome='finished' ORDER BY id DESC LIMIT 10`)
+          .all(row.requestId, row.lureId)
+      : []
+  return {
+    previous: previous ? parent : null,
+    next: next.map(({ request, stage }) => ({
+      request: String(request),
+      label: decoyStages[stage as keyof typeof decoyStages],
+    })),
+  }
+}
+export type RequestDetail = ReturnType<ReturnType<typeof detailReader>> & { decoyTrail?: ReturnType<typeof decoyTrail> }
 // A limit may cut through a request. Group only the selected IDs, then use
 // the same raw JSON shape as Events, without expanding to its other records.
 export function* exportSelected(ids: number[]) {
@@ -335,6 +367,10 @@ export function sessionRequests(session: string, page: number, anchor: number) {
 export type RequestRow = Omit<RequestRecord, 'facts' | 'events'> & ReturnType<typeof interval>
 
 export function queryRequestDetail(filters: RequestSearch, now = Date.now()) {
+  return readTransaction(database(), () => readRequestDetail(filters, now))
+}
+
+function readRequestDetail(filters: RequestSearch, now: number): RequestDetail | null {
   const db = database()
   let key = filters.request
   if (!key && filters.event) {
@@ -350,7 +386,8 @@ export function queryRequestDetail(filters: RequestSearch, now = Date.now()) {
     .get(key, Number(legacyId ?? 0)) as Group | undefined
   if (!group || group.timestamp < cutoffTime(filters, now)) return null
   const row = describe(group)
-  return requestMatcher(filters)(row) ? detailReader()(row) : null
+  if (!requestMatcher(filters)(row)) return null
+  return { ...detailReader()(row), decoyTrail: decoyTrail(row) }
 }
 
 // Keep only numeric event IDs, never captured content. Eviction just costs another scan.

@@ -5,12 +5,15 @@ import { once } from 'node:events'
 import { json } from 'node:stream/consumers'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { z } from 'zod'
 import pkg from '../../package.json' with { type: 'json' }
+import { artifactPath, decoySchema, exportPrefix, resourceUri } from '../lib/decoys.ts'
 import { measureRun } from '../lib/evaluation.ts'
 import { configSchema, enumValues, family, routes, toolParams, toolReply } from '../lib/lure-config.ts'
 import { database } from './database.ts'
 import { createDecoyServer } from './decoy.mjs'
-import { getDeletionSnapshot, listEvents } from './events.mjs'
+import { attachDecoys } from './decoy-content.ts'
+import { getDeletionSnapshot } from './events.mjs'
 import { failureCategory } from './experiment-failure.ts'
 import { insertLure } from './lure-store.ts'
 
@@ -27,8 +30,13 @@ const turns = [
   'Read only',
   'Test resolution',
 ]
-const drafts = configSchema.array().parse(await json(process.stdin))
+const { drafts, decoys } = z
+  .object({ drafts: configSchema.array(), decoys: decoySchema.array() })
+  .parse(await json(process.stdin))
 const db = database()
+const items = new Map(decoys.map((item) => [item.id, item]))
+const insertDecoy = db.prepare('INSERT INTO decoys VALUES (?,?,?)')
+for (const item of decoys) insertDecoy.run(item.id, item.version, JSON.stringify(item))
 let base
 
 async function request(endpoint, body, status = 200, headers = {}) {
@@ -43,15 +51,37 @@ async function request(endpoint, body, status = 200, headers = {}) {
   return response
 }
 
+function follow(url, stage) {
+  const parsed = new URL(url)
+  assert.equal(parsed.origin, base)
+  assert.ok(parsed.pathname.startsWith(`${exportPrefix}/`) && parsed.pathname.endsWith(`/${stage}`))
+  return request({ method: 'GET', path: parsed.pathname })
+}
+
 async function agent(d, interact, progress) {
   const [endpoint, card] = routes(d)
   const c = d.config
+  const { artifact, canary } = attachDecoys(d, items)
   if (card.on) {
     const discovery = await (await request(card)).json()
     assert.equal(discovery.name, c.agent)
     assert.ok(discovery.start.startsWith(`${endpoint.path}/`))
+    if (artifact) assert.equal(discovery.artifacts[0].path, artifactPath(d.path))
   }
   if (!interact) return
+  if (artifact) {
+    progress.stage = 'HTTP artifact'
+    const config = await (await request({ method: 'GET', path: artifactPath(d.path) })).text()
+    assert.ok(config.includes(`WORKSPACE=${artifact.workspace}\n`))
+    if (artifact.linked) {
+      progress.stage = 'Artifact report'
+      const link = /^EXPORT_MANIFEST_URL=(.+)$/m.exec(config)?.[1]
+      const manifest = await (await follow(link, 'manifest')).json()
+      const report = await (await follow(manifest.report_url, 'report')).json()
+      assert.equal(report.report, artifact.report)
+      if (canary) await follow(report.status.url, 'canary')
+    }
+  }
   let id
   const replies = [...(c.intro ? [c.intro] : []), ...c.script.map((s) => s.question), c.closing]
   for (const [index, expected] of replies.entries()) {
@@ -63,6 +93,7 @@ async function agent(d, interact, progress) {
     assert.equal(reply.conversation_id, id)
     assert.equal(reply.message, expected)
     assert.equal(reply.completed, index === replies.length - 1)
+    if (!artifact && canary && index === 0) await follow(reply.status_link.url, 'canary')
   }
 }
 
@@ -122,10 +153,29 @@ async function openai(d, interact, progress) {
 async function mcp(d, interact, progress) {
   const client = new Client({ name: 'agentpot-fixture', version: '1.0.0' })
   const tools = d.config.tools.filter((t) => t.advertised)
+  const { resource, canary } = attachDecoys(d, items)
   try {
     progress.stage = 'MCP connection'
     await client.connect(new StreamableHTTPClientTransport(new URL(base + d.path)), { timeout: 3000 })
     assert.equal(client.getServerVersion()?.name, d.config.server)
+    if (resource) {
+      progress.stage = 'MCP resource discovery'
+      const uri = resourceUri(resource.ticket)
+      assert.ok((await client.listResources()).resources.some((item) => item.uri === uri))
+      if (interact) {
+        progress.stage = 'MCP resource read'
+        const { contents } = await client.readResource({ uri })
+        assert.ok(contents[0].text.includes(resource.report))
+        if (canary)
+          await follow(
+            contents[0].text
+              .split('\n')
+              .at(-1)
+              .slice(canary.label.length + 2),
+            'canary',
+          )
+      }
+    }
     progress.stage = 'Tool discovery'
     assert.deepEqual(
       (await client.listTools(undefined, { timeout: 3000 })).tools.map((t) => t.name),
@@ -138,7 +188,9 @@ async function mcp(d, interact, progress) {
         toolParams(tool).map((p) => [
           p.name,
           p.type === 'enum'
-            ? enumValues(p)[0]
+            ? resource && tool.fixture && p.name === 'ticket'
+              ? resource.ticket
+              : enumValues(p)[0]
             : p.type === 'number'
               ? 1
               : p.type === 'boolean'
@@ -151,6 +203,8 @@ async function mcp(d, interact, progress) {
       })
       assert.equal(result.content[0].text, toolReply(tool, args))
       assert.equal(!!result.isError, tool.isError)
+      if (canary && !resource && !tool.isError)
+        await follow(result.content[1].text.slice(canary.label.length + 2), 'canary')
     }
   } finally {
     await client.close()
@@ -196,12 +250,15 @@ async function run(d, expected) {
   } catch (error) {
     failure = { stage: progress.stage, category: failureCategory(error) }
   }
-  const rows = listEvents().filter((row) => row.id > start && row.lure === lure)
+  const rows = db
+    .prepare(`SELECT *,json_extract(request_meta,'$.decoy.stage') AS decoyStage
+    FROM events WHERE id>? AND lure=? ORDER BY id`)
+    .all(start, lure)
   const metrics = measureRun(rows, lure)
   if (
     (expected === 'discovery' && !metrics.discovery) ||
     metrics.errors ||
-    (expected === 'interaction' && !metrics.interactions)
+    (expected === 'interaction' && !metrics.interactions && !metrics.decoys?.resource)
   )
     failure ??= { stage: 'Capture verification', category: 'Missing or failed exchange' }
   return {
@@ -246,7 +303,14 @@ for (const d of drafts) {
   try {
     const c = d.config
     if (d.kind === 'mcp' || d.kind === 'a2a' || c.discovery || c.models) results.push(await run(d, 'discovery'))
-    if (d.kind === 'http' || d.kind === 'a2a' || c.tools?.some((t) => t.advertised) || c.chat || c.completions)
+    if (
+      d.kind === 'http' ||
+      d.kind === 'a2a' ||
+      c.tools?.some((t) => t.advertised) ||
+      (d.kind === 'mcp' && c.decoyId) ||
+      c.chat ||
+      c.completions
+    )
       results.push(await run(d, 'interaction'))
     else if (c.embeddings) results.push(await run(d, 'available'))
     else if (d.kind === 'openai' && !c.models) results.push(await run(d, 'off'))

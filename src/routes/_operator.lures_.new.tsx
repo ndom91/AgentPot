@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { primary, type Registry, RegistryPage, Tag } from '../components/lures/Common'
 import { Field, FormContext, firstError, PathField, Section } from '../components/lures/Fields'
+import { DecoySettings } from '../components/lures/Settings'
 import { useRegistryMutation } from '../components/lures/useRegistryMutation'
 import { PageSkeleton } from '../components/PageSkeleton'
 import { Select } from '../components/Select'
@@ -153,6 +154,7 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
               </dl>
             </div>
           </Section>
+          <DecoySettings />
         </div>
         <aside className="lu-rail">
           <Section title="3 · Review and create">
