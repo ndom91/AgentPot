@@ -168,8 +168,6 @@ export function AccountForm({ mode }: Props) {
       </form>
       <footer className="auth-footer">
         <dl className="auth-facts">
-          <dt>Stored</dt>
-          <dd>As an Argon2id hash in the console server’s SQLite database.</dd>
           <dt>Lost it?</dt>
           <dd>
             Run <code>pnpm agentpot reset-password</code> on this machine.

@@ -27,7 +27,16 @@ export function readDecoys(db: DatabaseSync): Decoy[] {
 
 export function saveDecoy(db: DatabaseSync, input: Decoy) {
   const d = decoySchema.parse(input)
-  const saved = { ...d, id: d.id || randomUUID(), version: d.id ? d.version + 1 : 1 }
+  const saved: Decoy = { ...d, id: d.id || randomUUID(), version: d.id ? d.version + 1 : 1 }
+  // The edit version still advances on renames for optimistic locking and registry refresh.
+  if (d.id && d.kind !== 'resource') {
+    const row = db.prepare('SELECT config FROM decoys WHERE id=? AND version=?').get(d.id, d.version)
+    if (row) {
+      const previous: Decoy = JSON.parse(String(row.config))
+      const renamed = decoySchema.parse({ ...previous, name: d.name })
+      if (JSON.stringify(renamed) === JSON.stringify(d)) saved.linkVersion = previous.linkVersion ?? previous.version
+    }
+  }
   const config = JSON.stringify(saved)
   if (!d.id) db.prepare('INSERT INTO decoys VALUES (?,?,?)').run(saved.id, saved.version, config)
   else if (

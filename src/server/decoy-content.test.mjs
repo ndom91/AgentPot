@@ -94,7 +94,7 @@ it('links finished artifact and canary requests across different peers and hides
   const statusUrl = new URL(report.status.url)
   expect((await get(`${statusUrl.pathname}?secret=omit`, 'http', '192.0.2.2')).status).toBe(200)
   const hit = database()
-    .prepare(`SELECT request_id FROM events WHERE json_extract(request_meta,'$.decoy.stage')='canary'`)
+    .prepare(`SELECT id, request_id FROM events WHERE json_extract(request_meta,'$.decoy.stage')='canary'`)
     .get()
   const detail = queryRequestDetail({ request: hit.request_id })
   expect(detail).toMatchObject({
@@ -103,9 +103,11 @@ it('links finished artifact and canary requests across different peers and hides
     facts: { decoy: { id: canary.id, stage: 'canary' } },
   })
   expect(JSON.stringify(detail)).not.toContain(statusUrl.pathname)
+  expect((await get(statusUrl.pathname)).status).toBe(200)
   const issuer = queryRequestDetail({ request: detail.decoyTrail.previous })
+  expect(new Set(issuer.decoyTrail.next.map((entry) => entry.event)).size).toBe(2)
   expect(issuer.peer).toBe('192.0.2.1')
-  expect(issuer.decoyTrail.next).toContainEqual({ request: hit.request_id, label: 'Canary fetched' })
+  expect(issuer.decoyTrail.next).toContainEqual({ event: hit.id, request: hit.request_id, label: 'Canary fetched' })
 })
 
 it('only serves configured MCP resource URIs and offers a canary on a successful read', async () => {
@@ -199,6 +201,23 @@ it('rejects expired links, stale definitions and incompatible attachments', () =
   expect(() => writeTransaction((db) => removeDecoy(db, artifact.id, artifact.version))).toThrow('Detach')
 })
 
+it('preserves links across console renames but rejects stale edits and invalidates changes to served content', () => {
+  const key = linkKey(database())
+  const now = Date.now()
+  const original = writeTransaction((db) => saveDecoy(db, { ...decoyTemplate('canary'), linkVersion: 99 }))
+  expect(original.linkVersion).toBeUndefined()
+  const path = linkPath(key, http, original, 'canary', '9eded805-16a4-4553-a627-2e0248f2ab26', now)
+  const resolve = (item) => matchDecoyLink(key, () => ({ l: http, decoys: { canary: item } }), path, now)
+  const rename = (item, name) => writeTransaction((db) => saveDecoy(db, { ...item, name }))
+  const first = rename(original, 'One')
+  expect(() => rename(original, 'Stale')).toThrow('changed')
+  const second = rename(first, 'Two')
+  expect(resolve(second)?.item.name).toBe('Two')
+  const edited = writeTransaction((db) => saveDecoy(db, { ...second, minutes: 5 }))
+  expect(resolve(edited)).toBeUndefined()
+  expect(resolve(rename(edited, 'Three'))).toBeUndefined()
+})
+
 it('runs attached decoys in an isolated suite and records each completed stage', async () => {
   const count = database().prepare('SELECT count(*) AS n FROM events').get().n
   const suite = await runSuite()
@@ -228,8 +247,10 @@ it('runs attached decoys in an isolated suite and records each completed stage',
 it('reloads shared edits and captures standalone reads in metadata-only mode', async () => {
   const config = await (await get(artifactPath(http.path))).text()
   const previous = new URL(/^EXPORT_MANIFEST_URL=(.+)$/m.exec(config)[1])
+  const renamed = writeTransaction((db) => saveDecoy(db, { ...artifact, name: 'Renamed workspace' }))
+  expect((await get(previous.pathname)).status).toBe(200)
   writeTransaction((db) => {
-    saveDecoy(db, { ...artifact, linked: false })
+    saveDecoy(db, { ...renamed, linked: false })
     db.exec("UPDATE retention SET captureMode='metadata' WHERE singleton=1")
   })
   expect((await get(previous.pathname)).status).toBe(404)

@@ -4,7 +4,7 @@ import { type Draft, enumValues, type Lure, protocol, toolParams } from '../../l
 import { sandbox } from '../../server/lure-actions'
 import { Checkbox } from '../Checkbox'
 import { Select } from '../Select'
-import { Copy, Options, primary, type Registry, Tabs, Tag } from './Common'
+import { Copy, Options, primary, type Registry, secondary, Tabs, Tag } from './Common'
 
 type Exchange = Awaited<ReturnType<typeof sandbox>>
 const apiOperations = {
@@ -280,11 +280,11 @@ function Playground({
             ))}
           </div>
           {attached?.kind === 'resource' && (
-            <div className="lu-flex">
-              <button type="button" disabled={pending} onClick={() => run('listResource')}>
+            <div className="lu-flex lu-preview-actions">
+              <button type="button" className={secondary} disabled={pending} onClick={() => run('listResource')}>
                 List resources
               </button>
-              <button type="button" disabled={pending} onClick={() => run('readResource')}>
+              <button type="button" className={secondary} disabled={pending} onClick={() => run('readResource')}>
                 Read resource
               </button>
             </div>
@@ -345,7 +345,7 @@ function Playground({
         </>
       ) : d.kind === 'a2a' ? (
         <>
-          <button type="button" disabled={pending} onClick={() => run('discovery')}>
+          <button type="button" className={secondary} disabled={pending} onClick={() => run('discovery')}>
             View Agent Card
           </button>
           <small>The sandbox uses sandbox.invalid and A2A-Version: 1.0.</small>
@@ -360,21 +360,21 @@ function Playground({
       ) : d.kind === 'http' ? (
         <>
           {d.config.discovery && (
-            <button type="button" disabled={pending} onClick={() => run('discovery')}>
+            <button type="button" className={secondary} disabled={pending} onClick={() => run('discovery')}>
               View discovery card
             </button>
           )}
           {attached?.kind === 'artifact' && (
-            <div className="lu-flex">
-              <button type="button" disabled={pending} onClick={() => run('artifact')}>
+            <div className="lu-flex lu-preview-actions">
+              <button type="button" className={secondary} disabled={pending} onClick={() => run('artifact')}>
                 View configuration
               </button>
               {attached.linked && (
                 <>
-                  <button type="button" disabled={pending} onClick={() => run('manifest')}>
+                  <button type="button" className={secondary} disabled={pending} onClick={() => run('manifest')}>
                     View manifest
                   </button>
-                  <button type="button" disabled={pending} onClick={() => run('report')}>
+                  <button type="button" className={secondary} disabled={pending} onClick={() => run('report')}>
                     View report
                   </button>
                 </>

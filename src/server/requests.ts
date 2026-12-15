@@ -331,14 +331,15 @@ function decoyTrail(row: RequestRecord) {
   const next =
     row.facts.decoyOffered && row.requestId
       ? db
-          .prepare(`SELECT request_id AS request, json_extract(request_meta,'$.decoy.stage') AS stage
+          .prepare(`SELECT id, request_id AS request, json_extract(request_meta,'$.decoy.stage') AS stage
         FROM events WHERE operation='http_request' AND (${decoyParent})=?
         AND lure_id IS ? AND http_outcome='finished' ORDER BY id DESC LIMIT 10`)
           .all(row.requestId, row.lureId)
       : []
   return {
     previous: previous ? parent : null,
-    next: next.map(({ request, stage }) => ({
+    next: next.map(({ id, request, stage }) => ({
+      event: Number(id),
       request: String(request),
       label: decoyStages[stage as keyof typeof decoyStages],
     })),

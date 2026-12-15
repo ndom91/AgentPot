@@ -1,9 +1,8 @@
-import { createFileRoute, Link, useBlocker } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import {
   Actions,
   Copy,
-  DiscardChanges,
   EventsLink,
   primary,
   type Registry,
@@ -18,9 +17,10 @@ import { FormContext, firstError } from '../components/lures/Fields'
 import { endpointNote, relative, stamp } from '../components/lures/format'
 import { Settings } from '../components/lures/Settings'
 import { Test } from '../components/lures/Test'
+import { UnsavedChanges } from '../components/lures/UnsavedChanges'
 import { useRegistryMutation } from '../components/lures/useRegistryMutation'
 import { PageSkeleton } from '../components/PageSkeleton'
-import { type Draft, type Lure, problems } from '../lib/lure-config'
+import { type Draft, type Lure, problems, withDecoy } from '../lib/lure-config'
 import { registryLoader } from '../lib/registry-query'
 import type { Activity } from '../server/lure-activity'
 
@@ -28,7 +28,8 @@ export const Route = createFileRoute('/_operator/lures_/$id')({
   preloadStaleTime: 0,
   loader: registryLoader,
   pendingComponent: PageSkeleton,
-  validateSearch: (s: Record<string, unknown>): { panel?: 'activity' | 'test' } => ({
+  validateSearch: (s: Record<string, unknown>): { panel?: 'activity' | 'test'; attach?: string } => ({
+    attach: typeof s.attach === 'string' ? s.attach : undefined,
     panel: s.panel === 'test' ? 'test' : 'activity',
   }),
   component: Page,
@@ -64,25 +65,37 @@ function changes(old: Draft, draft: Draft) {
   compare(old, draft, '')
   return result
 }
+function changeLabel(draft: Draft, key: string, change: string) {
+  if (key === 'config.decoyId' || key === 'config.canaryId') {
+    const name = key === 'config.canaryId' ? 'Canary link' : draft.kind === 'http' ? 'HTTP artifact' : 'MCP resource'
+    return `${name} ${change === 'new' ? 'added' : change === 'edited' ? 'changed' : change}`
+  }
+  return `${key.replace(/^config\./, '').replace(/^script\.(\d+)/, (_, i) => `q${Number(i) + 1}`)} ${change}`
+}
 function Editor({ initial, data }: { initial: Lure; data: Registry }) {
   const [saved, save] = useState(initial)
-  const [d, set] = useState<Draft>(initial)
+  const { attach, panel } = Route.useSearch()
+  const [d, set] = useState<Draft>(() =>
+    withDecoy(
+      initial,
+      data.decoys.find((item) => item.id === attach),
+    ),
+  )
   const [undo, remember] = useState<Lure>()
   const [tested, keep] = useState(false)
   const m = useRegistryMutation()
   const a = data.stats[saved.id]
-  const test = Route.useSearch().panel === 'test'
+  const test = panel === 'test'
   const navigate = Route.useNavigate()
   const changed = changes(saved, d)
   const fields = Object.keys(changed)
   const dirty = fields.length > 0
   const errors = problems(d, data.lures)
   const issues = Object.keys(errors)
-  const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => dirty && current.pathname !== next.pathname,
-    enableBeforeUnload: dirty,
-    withResolver: true,
-  })
+  // Consume the preselection once so a refresh after Discard cannot restore it.
+  useEffect(() => {
+    if (attach) void navigate({ search: { panel }, hash: 'lure-decoys', replace: true, resetScroll: false })
+  }, [attach, navigate, panel])
   useEffect(() => {
     if (!undo) return
     const timer = setTimeout(() => remember(undefined), 8000)
@@ -225,10 +238,7 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
                       <small>
                         {fields
                           .slice(0, 3)
-                          .map(
-                            (k) =>
-                              `${k.replace(/^config\./, '').replace(/^script\.(\d+)/, (_, i) => `q${Number(i) + 1}`)} ${changed[k]}`,
-                          )
+                          .map((key) => changeLabel(d, key, changed[key]))
                           .join(' · ')}
                       </small>
                     </>
@@ -283,7 +293,7 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
           </div>
         </aside>
       </div>
-      {blocker.status === 'blocked' && <DiscardChanges stay={blocker.reset} discard={blocker.proceed} />}
+      <UnsavedChanges dirty={dirty} />
     </FormContext.Provider>
   )
 }

@@ -1,12 +1,14 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { primary, type Registry, RegistryPage, Tag } from '../components/lures/Common'
 import { Field, FormContext, firstError, PathField, Section } from '../components/lures/Fields'
 import { DecoySettings } from '../components/lures/Settings'
+import { UnsavedChanges } from '../components/lures/UnsavedChanges'
 import { useRegistryMutation } from '../components/lures/useRegistryMutation'
 import { PageSkeleton } from '../components/PageSkeleton'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
+import { decoyKinds } from '../lib/decoys'
 import { applyPersona, type Kind, kinds, problems, protocol, template } from '../lib/lure-config'
 import { registryConfigLoader } from '../lib/registry-query'
 
@@ -21,7 +23,11 @@ export const Route = createFileRoute('/_operator/lures_/new')({
 })
 function NewPage() {
   const { kind } = Route.useSearch()
-  return <RegistryPage activity={false}>{(data) => <Create initial={kind ?? 'http'} data={data} />}</RegistryPage>
+  return (
+    <RegistryPage activity={false}>
+      {(data) => <Create key={kind ?? 'http'} initial={kind ?? 'http'} data={data} />}
+    </RegistryPage>
+  )
 }
 const starts = {
   http: 'Agent card, 5 intake questions, 30 min timeout.',
@@ -31,6 +37,9 @@ const starts = {
 }
 function Create({ initial, data }: { initial: Kind; data: Registry }) {
   const [d, set] = useState(() => template(initial))
+  const dirty = JSON.stringify(d) !== JSON.stringify(template(initial))
+  const config = d.kind === 'http' || d.kind === 'mcp' ? d.config : undefined
+  const selected = data.decoys.filter((item) => item.id === config?.decoyId || item.id === config?.canaryId)
   const m = useRegistryMutation()
   const navigate = useNavigate()
   const errors = problems(d, data.lures)
@@ -41,7 +50,13 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
       { action: 'save', draft: d },
       {
         onSuccess: (r) => {
-          if (r.saved) void navigate({ to: '/lures/$id', params: { id: r.saved.id }, search: { panel: 'test' } })
+          if (r.saved)
+            void navigate({
+              to: '/lures/$id',
+              params: { id: r.saved.id },
+              search: { panel: 'test' },
+              ignoreBlocker: true,
+            })
         },
       },
     )
@@ -64,7 +79,14 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
               {(Object.keys(kinds) as Kind[]).map((k) => (
                 <label key={k} className="lu-box">
                   <span className="lu-flex">
-                    <input type="radio" name="kind" checked={d.kind === k} onChange={() => set(template(k))} />
+                    <input
+                      type="radio"
+                      name="kind"
+                      checked={d.kind === k}
+                      onChange={() =>
+                        void navigate({ to: '/lures/new', search: { kind: k }, replace: true, resetScroll: false })
+                      }
+                    />
                     <strong className="lu-grow">{kinds[k]}</strong>
                     <Tag>{k}</Tag>
                   </span>
@@ -165,6 +187,14 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
               <dd>{kinds[d.kind]}</dd>
               <dt>Persona</dt>
               <dd>{p?.name}</dd>
+              {selected.map((item) => (
+                <Fragment key={item.id}>
+                  <dt>{decoyKinds[item.kind]}</dt>
+                  <dd>
+                    {item.name} · {data.decoyDetails[item.id]}
+                  </dd>
+                </Fragment>
+              ))}
               {d.kind === 'mcp' && (
                 <>
                   <dt>Tools</dt>
@@ -200,6 +230,7 @@ function Create({ initial, data }: { initial: Kind; data: Registry }) {
           </Section>
         </aside>
       </div>
+      <UnsavedChanges dirty={dirty} />
     </FormContext.Provider>
   )
 }

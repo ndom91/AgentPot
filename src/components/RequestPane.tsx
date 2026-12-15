@@ -204,10 +204,10 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
                 </Link>
               </Field>
             )}
-            {row.decoyTrail?.next.map(({ request, label }) => (
+            {row.decoyTrail?.next.map(({ request, label, event }) => (
               <Field label="Follow-up" key={request}>
                 <Link to="/events" search={{ ...allRequests, request }}>
-                  {label}
+                  {label} · #{event}
                 </Link>
               </Field>
             ))}

@@ -405,6 +405,10 @@
 .lu-section > .lu-between {
   margin: 12px 0;
 }
+.lu-decoy-inventory .lu-between {
+  flex-wrap: wrap;
+  gap: 6px;
+}
 #personas {
   padding: 10px 20px;
   border: 0;
@@ -459,11 +463,7 @@
 .lu-create {
   grid-template-columns: minmax(0, 1fr) 400px;
 }
-.lu-decoy-layout {
-  grid-template-rows: auto;
-  align-content: start;
-  overflow: auto;
-}
+.lu-decoy-layout > *,
 .lu-create > *,
 .lu-settings > fieldset,
 .lu-rail > [role="tabpanel"] {
@@ -498,6 +498,25 @@
 .lu-box {
   padding: 16px;
 }
+.lu-decoy-inventory .lu-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+}
+.lu-decoy-inventory .lu-decoy-types {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@container protocols (max-width: 555px) {
+  .lu-decoy-inventory .lu-decoy-types {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lu-decoy-inventory .lu-box > span {
+  color: var(--fg-300);
+}
+.lu-decoy-inventory a:hover {
+  background: var(--bg-300);
+  border-color: var(--line-300);
+}
+.lu-decoy-inventory a[aria-current="page"],
 .lu-box:where(:has(input:checked)) {
   background: var(--accent-subtle);
   border-color: var(--accent);
@@ -522,6 +541,44 @@
     gap: 6px;
     flex-wrap: wrap;
   }
+}
+.lu-decoy-editor form {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lu-decoy-editor input[type="number"] {
+  margin-top: 7px;
+}
+.lu-attachments {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.lu-attachments summary {
+  color: var(--accent-text);
+}
+.lu-attachments :where(details) p {
+  margin: 6px 0;
+}
+.lu-attachments small {
+  display: block;
+}
+.lu-attachments :where(li) + li {
+  margin-top: 6px;
+}
+.lu-manage-decoys {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 12px;
+}
+.lu-preview-actions,
+.lu-decoy-actions {
+  flex-wrap: wrap;
+}
+.lu-preview-actions .button {
+  flex: 1;
+  padding-inline: 8px;
 }
 .lu-fields + .lu-box {
   margin-top: 22px;
@@ -971,6 +1028,21 @@
   }
 }
 @media (max-width: 1000px) {
+  .lu-decoy-layout .lu-decoy-inventory {
+    display: none;
+  }
+  .lu-decoy-layout .lu-decoy-editor {
+    display: block;
+    height: 100%;
+  }
+  .lu-attachments :where(a, summary),
+  .lu-manage-decoys {
+    min-height: 40px;
+    line-height: 40px;
+  }
+  .lu-attachments a {
+    display: block;
+  }
   .lu-layout:not(.lu-create) {
     grid-template-columns: minmax(0, 1fr);
   }

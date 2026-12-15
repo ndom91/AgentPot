@@ -1,6 +1,6 @@
 import type { ParsedLocation } from '@tanstack/react-router'
 
-const operatorPage = /^\/(?:analytics|events|sessions(?:\/[^/]+)?|lures(?:\/[^/]+)?|retention|settings)?$/
+const operatorPage = /^\/(?:analytics|decoys|events|sessions(?:\/[^/]+)?|lures(?:\/[^/]+)?|retention|settings)?$/
 
 type Location = ParsedLocation<Record<string, unknown>>
 type Navigation = { fromLocation?: Location; toLocation: Location }
@@ -33,6 +33,10 @@ export function navigationMotion() {
     const b = to.pathname
     if (!operatorPage.test(a) || !operatorPage.test(b)) return false
     if (a === b) {
+      if (a === '/decoys' && matchMedia('(max-width: 1000px)').matches) {
+        const opening = !!(to.search.edit || to.search.kind)
+        if (opening !== !!(from.search.edit || from.search.kind)) return ['page', opening ? 'forward' : 'backward']
+      }
       if (a === '/events' && inspecting(from) !== inspecting(to)) {
         const direction = inspecting(to) ? 'forward' : 'backward'
         return matchMedia('(max-width: 1000px)').matches ? ['page', direction] : ['inspector']

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Check, X } from 'lucide-react'
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
+import { decoyDetails } from '../../lib/decoys'
 import { family, freePath, type Lure } from '../../lib/lure-config'
 import { registryConfigQuery, registryQuery } from '../../lib/registry-query'
 import type { getRegistry } from '../../server/lure-actions'
@@ -14,7 +15,10 @@ import { stamp, unpublishedHint } from './format'
 import { useRegistryMutation } from './useRegistryMutation'
 import '../../lures.css'
 
-export type Registry = Awaited<ReturnType<typeof getRegistry>>
+function registryView(data: Awaited<ReturnType<typeof getRegistry>>) {
+  return { ...data, decoyDetails: decoyDetails(data.decoys) }
+}
+export type Registry = ReturnType<typeof registryView>
 export const secondary = 'button button-secondary'
 export const primary = 'button lu-primary'
 export function RegistryPage({
@@ -28,6 +32,7 @@ export function RegistryPage({
 }) {
   const query = useQuery({
     ...(activity ? registryQuery : registryConfigQuery),
+    select: registryView,
     retryOnMount: false,
     refetchInterval: 5000,
   })
@@ -134,10 +139,10 @@ export function DiscardChanges({ stay, discard }: { stay: () => void; discard: (
     <Modal alert title="Leave without saving?" close={stay}>
       {(dismiss) => (
         <footer className="lu-flex">
-          <button type="button" onClick={dismiss}>
+          <button type="button" className={secondary} onClick={dismiss}>
             Stay
           </button>
-          <button type="button" className={secondary} onClick={discard}>
+          <button type="button" className="button lu-delete" onClick={discard}>
             Discard and leave
           </button>
         </footer>

@@ -119,7 +119,7 @@ export function DecoySettings() {
                   .filter((item) => item.kind === field.kind)
                   .map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.name}
+                      {item.name} · {data.decoyDetails[item.id]}
                     </option>
                   ))}
               </Select>
@@ -136,7 +136,7 @@ export function DecoySettings() {
           !draft.config.tools.some((tool) => tool.advertised && tool.fixture === 'lookup' && !tool.isError) && (
             <p>Enable a ticket lookup tool to let clients look up the ticket referenced in the report.</p>
           )}
-        <Link to="/decoys" search={{}}>
+        <Link className="lu-manage-decoys" to="/decoys" search={{}}>
           Manage decoys
         </Link>
       </Section>

@@ -1,11 +1,14 @@
-import { createFileRoute, Link, useBlocker } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { DiscardChanges, Modal, primary, type Registry, RegistryPage, secondary, Tag } from '../components/lures/Common'
-import { Section } from '../components/lures/Fields'
+import { Checkbox } from '../components/Checkbox'
+import { Modal, primary, type Registry, RegistryPage, secondary, Tag } from '../components/lures/Common'
+import { firstError, Section } from '../components/lures/Fields'
+import { UnsavedChanges } from '../components/lures/UnsavedChanges'
 import { useRegistryMutation } from '../components/lures/useRegistryMutation'
 import { PageSkeleton } from '../components/PageSkeleton'
 import { Select } from '../components/Select'
 import { type Decoy, decoyKinds, decoySchema, decoyTemplate, ticketNumbers } from '../lib/decoys'
+import { decoySlot, kinds } from '../lib/lure-config'
 import { registryConfigLoader } from '../lib/registry-query'
 
 export const Route = createFileRoute('/_operator/decoys')({
@@ -39,7 +42,7 @@ function Decoys() {
     <RegistryPage things="decoys" activity={false}>
       {(data) => {
         const selected = data.decoys.find((item) => item.id === edit)
-        const initial = selected ?? (kind ? decoyTemplate(kind) : undefined)
+        const initial = edit ? selected : kind ? decoyTemplate(kind) : undefined
         return (
           <>
             <header className="toolbar">
@@ -51,9 +54,9 @@ function Decoys() {
               )}
             </header>
             <div className={initial ? 'lu-layout lu-decoy-layout' : undefined}>
-              <div>
+              <div className="lu-decoy-inventory">
                 <Section title="New decoy">
-                  <div className="lu-cards">
+                  <div className="lu-cards lu-decoy-types">
                     {(Object.keys(decoyKinds) as Decoy['kind'][]).map((type) => (
                       <Link key={type} className="lu-box" to="/decoys" search={{ kind: type }}>
                         <strong>{decoyKinds[type]}</strong>
@@ -63,13 +66,16 @@ function Decoys() {
                   </div>
                 </Section>
                 <Section title="Saved decoys">
-                  {data.decoys.length === 0 && <p>Choose a decoy type to create one, then attach it in Lures.</p>}
+                  {data.decoys.length === 0 && (
+                    <p>Choose a type above to create a decoy, then attach it to a compatible lure.</p>
+                  )}
                   <div className="lu-cards">
                     {data.decoys.map((item) => (
                       <Link key={item.id} className="lu-box" to="/decoys" search={{ edit: item.id }}>
                         <span className="lu-between">
                           <strong>{item.name}</strong> <Tag>{decoyKinds[item.kind]}</Tag>
                         </span>
+                        <span>{data.decoyDetails[item.id]}</span>
                         <small>
                           {usage(data, item.id)
                             .map((lure) => lure.name)
@@ -80,7 +86,11 @@ function Decoys() {
                   </div>
                 </Section>
               </div>
-              {initial && <Editor key={initial.id || initial.kind} initial={initial} data={data} />}
+              {initial && (
+                <aside className="lu-rail lu-decoy-editor" key={initial.id || initial.kind}>
+                  <Editor initial={initial} data={data} />
+                </aside>
+              )}
               {edit && !selected && (
                 <Section title="Decoy not found">
                   <Link to="/decoys" search={{}}>
@@ -97,8 +107,8 @@ function Decoys() {
 }
 
 function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
-  const [saved, setSaved] = useState(initial)
   const [draft, set] = useState(initial)
+  const [saved, setSaved] = useState(initial)
   const [deleting, confirm] = useState(false)
   const mutation = useRegistryMutation()
   const navigate = Route.useNavigate()
@@ -106,33 +116,47 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
   const parsed = decoySchema.safeParse(draft)
   const stale = saved.version !== initial.version && !mutation.isPending
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
-  const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) =>
-      dirty &&
-      current.routeId === '/_operator/decoys' &&
-      (next.routeId !== '/_operator/decoys' ||
-        current.search.edit !== next.search.edit ||
-        current.search.kind !== next.search.kind),
-    enableBeforeUnload: dirty,
-    withResolver: true,
-  })
+  const errors = Object.fromEntries(parsed.error?.issues.map((issue) => [issue.path[0], issue.message]) ?? [])
+  function field(name: string) {
+    return {
+      name,
+      'aria-invalid': !!errors[name],
+      'aria-describedby': errors[name] ? `decoy-${name}-error` : undefined,
+    }
+  }
+  function error(name: string) {
+    return (
+      errors[name] && (
+        <small id={`decoy-${name}-error`} className="lu-warn" role="alert">
+          {errors[name]}
+        </small>
+      )
+    )
+  }
+  function load(item: Decoy) {
+    set(item)
+    setSaved(item)
+  }
   return (
     <Section
-      title={initial.id ? initial.name : `New ${decoyKinds[draft.kind].toLowerCase()}`}
+      title={initial.id ? initial.name : `New ${draft.kind === 'canary' ? 'canary link' : decoyKinds[draft.kind]}`}
       note="Use fictional data. Attached lures serve these fields to visitors."
     >
+      <UnsavedChanges dirty={dirty} />
       <form
+        noValidate
+        autoComplete="off"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!parsed.success || stale || mutation.isPending) return
+          if (!parsed.success) return firstError()
+          if (stale || mutation.isPending || (initial.id && !dirty)) return
           mutation.mutate(
             { action: 'saveDecoy', draft: parsed.data },
             {
               onSuccess: (result) => {
                 if (!result.decoy) return
-                setSaved(result.decoy)
-                set(result.decoy)
-                if (!initial.id) void navigate({ search: { edit: result.decoy.id }, ignoreBlocker: true })
+                if (initial.id) load(result.decoy)
+                else void navigate({ search: { edit: result.decoy.id }, ignoreBlocker: true, replace: true })
               },
             },
           )
@@ -144,9 +168,11 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
             <input
               required
               maxLength={80}
+              {...field('name')}
               value={draft.name}
               onChange={(e) => set({ ...draft, name: e.target.value })}
             />
+            {error('name')}
           </label>
           {draft.kind === 'artifact' && (
             <>
@@ -154,15 +180,17 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
                 Workspace slug
                 <input
                   required
-                  pattern="[a-z0-9][a-z0-9\-]{0,39}"
+                  spellCheck={false}
+                  {...field('workspace')}
                   value={draft.workspace}
                   onChange={(e) => set({ ...draft, workspace: e.target.value })}
                 />
-                <small>Lowercase letters, digits and hyphens.</small>
+                {error('workspace')}
+                {!errors.workspace && <small>Lowercase letters, digits and hyphens.</small>}
               </label>
               <label className="lu-full lu-flex">
-                <input
-                  type="checkbox"
+                <Checkbox
+                  name="linked"
                   checked={draft.linked}
                   onChange={(e) => set({ ...draft, linked: e.target.checked })}
                 />
@@ -177,13 +205,16 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
                 <input
                   required
                   maxLength={120}
+                  {...field('title')}
                   value={draft.title}
                   onChange={(e) => set({ ...draft, title: e.target.value })}
                 />
+                {error('title')}
               </label>
               <label>
                 Fictional ticket
                 <Select
+                  name="ticket"
                   value={draft.ticket}
                   onChange={(e) => {
                     const ticket = ticketNumbers.find((number) => number === e.target.value)
@@ -204,9 +235,11 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
                 required
                 rows={5}
                 maxLength={2048}
+                {...field('report')}
                 value={draft.report}
                 onChange={(e) => set({ ...draft, report: e.target.value })}
               />
+              {error('report')}
             </label>
           )}
           {draft.kind === 'canary' && (
@@ -216,9 +249,11 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
                 <input
                   required
                   maxLength={120}
+                  {...field('label')}
                   value={draft.label}
                   onChange={(e) => set({ ...draft, label: e.target.value })}
                 />
+                {error('label')}
               </label>
               <label>
                 Expires after (minutes)
@@ -227,31 +262,37 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
                   required
                   min={1}
                   max={1440}
+                  {...field('minutes')}
                   value={draft.minutes || ''}
                   onChange={(e) => set({ ...draft, minutes: Number(e.target.value) })}
                 />
+                {error('minutes')}
               </label>
             </>
           )}
         </fieldset>
-        <div className="lu-flex">
-          <button
-            type="submit"
-            className={primary}
-            disabled={!parsed.success || stale || mutation.isPending || (!!initial.id && !dirty)}
-          >
-            {initial.id ? 'Save changes' : 'Create decoy'}
+        {!!attached.length && (
+          <p>
+            Saving updates {attached.length === 1 ? '1 attached lure' : `all ${attached.length} attached lures`}.
+            {initial.kind === 'artifact' &&
+              initial.linked &&
+              ' Changing the configuration or report invalidates existing links. Renaming keeps them valid.'}
+            {initial.kind === 'canary' &&
+              ' Changing the label or expiry invalidates existing links. Renaming keeps them valid.'}
+          </p>
+        )}
+        <div className="lu-flex lu-decoy-actions">
+          <button type="submit" className={primary} disabled={stale || mutation.isPending || (!!initial.id && !dirty)}>
+            {mutation.isPending && !deleting ? 'Saving…' : initial.id ? 'Save changes' : 'Create decoy'}
           </button>
           {stale && (
-            <button
-              type="button"
-              className={secondary}
-              onClick={() => {
-                setSaved(initial)
-                set(initial)
-              }}
-            >
+            <button type="button" className={secondary} onClick={() => load(initial)}>
               Load latest version
+            </button>
+          )}
+          {dirty && !stale && (
+            <button type="button" className={secondary} disabled={mutation.isPending} onClick={() => load(saved)}>
+              Discard
             </button>
           )}
           {initial.id && (
@@ -265,27 +306,11 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
             </button>
           )}
         </div>
+        {mutation.isSuccess && !dirty && !stale && <p role="status">Decoy saved.</p>}
         {stale && <p role="alert">This decoy changed while you were editing.</p>}
         {!deleting && mutation.error && <p role="alert">{mutation.error.message}</p>}
       </form>
-      {initial.id && (
-        <div className="lu-box">
-          <strong>Attached lures</strong>
-          {attached.length ? (
-            <ul>
-              {attached.map((lure) => (
-                <li key={lure.id}>
-                  <Link to="/lures/$id" params={{ id: lure.id }} hash="lure-decoys">
-                    {lure.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>Choose this decoy from an HTTP or MCP lure’s Decoys settings.</p>
-          )}
-        </div>
-      )}
+      {initial.id && <Attachments item={initial} data={data} attached={attached} />}
       {deleting && (
         <Modal alert title={`Delete ${initial.name}?`} close={() => confirm(false)}>
           <p>Recorded activity stays in Events until retention removes it.</p>
@@ -303,12 +328,7 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
               className="button lu-delete"
               disabled={mutation.isPending}
               onClick={() => {
-                mutation.mutate(
-                  { action: 'deleteDecoy', id: initial.id, version: initial.version },
-                  {
-                    onSuccess: () => void navigate({ search: {}, ignoreBlocker: true }),
-                  },
-                )
+                mutation.mutate({ action: 'deleteDecoy', id: initial.id, version: initial.version })
               }}
             >
               Delete decoy
@@ -316,7 +336,65 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
           </footer>
         </Modal>
       )}
-      {blocker.status === 'blocked' && <DiscardChanges stay={blocker.reset} discard={blocker.proceed} />}
     </Section>
+  )
+}
+
+function Attachments({ item, data, attached }: { item: Decoy; data: Registry; attached: Registry['lures'] }) {
+  const available = data.lures.filter((lure) => decoySlot(lure.kind, item.kind) && !attached.includes(lure))
+  const protocols = item.kind === 'canary' ? 'HTTP or MCP' : item.kind === 'resource' ? 'MCP' : 'HTTP'
+  return (
+    <div className="lu-box lu-attachments">
+      <strong>Attached lures</strong>
+      {attached.length ? (
+        <>
+          <ul>
+            {attached.map((lure) => (
+              <li key={lure.id}>
+                <Link to="/lures/$id" params={{ id: lure.id }} hash="lure-decoys">
+                  {lure.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p>Detach from all lures before deleting this decoy.</p>
+        </>
+      ) : (
+        <p>Unattached · Works with {protocols} lures.</p>
+      )}
+      {available.length ? (
+        <details>
+          <summary>Attach to lure</summary>
+          <p>Choose a lure to review the change before saving.</p>
+          <ul>
+            {available.map((lure) => {
+              const current =
+                lure.kind === 'http' || lure.kind === 'mcp'
+                  ? lure.config[item.kind === 'canary' ? 'canaryId' : 'decoyId']
+                  : undefined
+              const replacement = data.decoys.find((d) => d.id === current)
+              return (
+                <li key={lure.id}>
+                  <Link to="/lures/$id" params={{ id: lure.id }} search={{ attach: item.id }} hash="lure-decoys">
+                    {lure.name} · {kinds[lure.kind]}
+                  </Link>
+                  {replacement && (
+                    <small>
+                      Replaces {replacement.name} · {data.decoyDetails[replacement.id]}
+                    </small>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </details>
+      ) : (
+        !attached.length && (
+          <Link to="/lures/new" search={{ kind: item.kind === 'resource' ? 'mcp' : 'http' }}>
+            Create a compatible lure
+          </Link>
+        )
+      )}
+    </div>
   )
 }

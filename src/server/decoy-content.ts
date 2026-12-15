@@ -24,7 +24,7 @@ export function attachDecoys(lure: Draft, items: ReadonlyMap<string, Decoy>): At
 
 function signature(key: Buffer, lure: Draft, item: Decoy, stage: LinkStage, request: string, expires: string) {
   return createHmac('sha256', key)
-    .update(JSON.stringify([lure.id, lure.version, item.id, item.version, stage, request, expires]))
+    .update(JSON.stringify([lure.id, lure.version, item.id, item.linkVersion ?? item.version, stage, request, expires]))
     .digest('base64url')
 }
 

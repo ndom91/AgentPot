@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { artifactPath, decoyId, exportPrefix, ticketNumbers } from './decoys.ts'
+import { artifactPath, type Decoy, decoyId, exportPrefix, ticketNumbers } from './decoys.ts'
 import { discoveryPath, endpoints, limits, lures } from './lures.ts'
 
 const name = z
@@ -96,6 +96,19 @@ export type Param = z.infer<typeof param>
 export type Http = z.infer<typeof http>
 export type OpenAI = z.infer<typeof openai>
 export const kinds = { http: 'HTTP agent', openai: 'OpenAI-compatible', mcp: 'MCP server', a2a: 'A2A agent' }
+export function decoySlot(kind: Kind, decoy: Decoy['kind']) {
+  if (kind !== 'http' && kind !== 'mcp') return
+  if (decoy === 'canary') return 'canaryId'
+  if (decoy === (kind === 'http' ? 'artifact' : 'resource')) return 'decoyId'
+}
+
+export function withDecoy(draft: Draft, item: Decoy | undefined): Draft {
+  if (!item || (draft.kind !== 'http' && draft.kind !== 'mcp')) return draft
+  const slot = decoySlot(draft.kind, item.kind)
+  if (!slot) return draft
+  return { ...draft, config: { ...draft.config, [slot]: item.id } } as Draft
+}
+
 export const protocol = '2025-06-18'
 export const protocols = ['2025-11-25', protocol, '2025-03-26']
 export { family } from './protocols.ts'

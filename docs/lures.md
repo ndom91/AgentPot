@@ -103,13 +103,13 @@ For custom endpoints, the card lives below the endpoint, e.g. `/desk/.well-known
 
 ## Attach a decoy to a lure
 
-Create a reusable configuration in **Decoys**. On a compatible lure, choose **⋯ → Configure decoys**, select the configuration, then save the lure. You can reuse the same decoy on several lures. Editing a shared decoy applies to each of its attachments.
+Create a reusable configuration in **Decoys**. Choose **Attach to lure**, pick a compatible lure, then review and save the change in its settings. You can also start from a lure. Choose **⋯ → Configure decoys**, select the configuration, then save the lure. You can reuse the same decoy on several lures. Editing a shared decoy applies to each of its attachments.
 
 - **HTTP artifact.** The default HTTP agent serves a synthetic `/.env`. Custom HTTP agents serve `.env` below their endpoint. The discovery card and first conversation reply advertise it. Enable the linked manifest and report to record follow-up requests. Disable that option to create a standalone comparison fixture.
 - **MCP resource.** The lure advertises `resources/list` and `resources/read` for one fictional incident report. Its ticket number can also be used with an advertised ticket lookup tool. The resource URI identifies stored fixture content.
 - **Canary link.** Select this separately on an HTTP or MCP lure. An HTTP artifact chain includes it in the report. An MCP resource includes it in the resource contents. With only a canary selected, an HTTP lure puts it in the first conversation reply and an MCP lure includes it in successful tool replies.
 
-Use **Test** to preview your selections without writing events. Live fetches and MCP reads appear in **Events**. A canary fetch links to its issuing response while that request is retained. The fetch records activity from the connecting peer, which could be a previewer, scanner, or client. Links use the decoy listener and expire. Editing or detaching the associated configuration can invalidate outstanding links.
+Use **Test** to preview your selections without writing events. Live fetches and MCP reads appear in **Events**. A canary fetch links to its issuing response while that request is retained. The fetch records activity from the connecting peer, which could be a previewer, scanner, or client. Links use the decoy listener and expire. Changing served content or expiry, editing the lure, or detaching the configuration can invalidate outstanding links. Renaming a decoy in the console keeps its links valid.
 
 ## Change a lure
 
