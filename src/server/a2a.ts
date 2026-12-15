@@ -52,6 +52,7 @@ export function sendMessage(
   const request = rpc.safeParse(input).data
   function error(code: number, message: string, status = 200) {
     meta.rpcError = code
+    meta.rpcErrorMessage = message
     return { status, body: { jsonrpc: '2.0', id: request?.id ?? null, error: { code, message } } }
   }
   if (!request) return error(-32600, 'Invalid request', 400)

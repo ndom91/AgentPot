@@ -66,7 +66,7 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
   const content = row.events.filter((e) => e !== response && e.evidence !== null)
   const rpc = f.rpcError != null ? ` · JSON-RPC error ${f.rpcError}` : f.rpcResult ? ' · JSON-RPC result' : ''
   const capture = row.events.find((e) =>
-    ['message', 'chat_completion', 'tool_call'].includes(e.operation),
+    ['message', 'chat_completion', 'tool_call', 'tool_rejected'].includes(e.operation),
   )?.capture_status
   const body = content.length ? 'full body' : 'body'
   const unstored = f.headers ? `Auth and ${body}` : `Headers, auth and ${body}`
@@ -156,7 +156,13 @@ export function RequestPane({ row, close }: { row: RequestDetail; close: () => v
         </p>
       </Section>
       <Section title="Response">
-        {f.tools ? (
+        {f.rpcErrorMessage ? (
+          <dl>
+            <Field label="JSON-RPC error">
+              {f.rpcError} · {f.rpcErrorMessage}
+            </Field>
+          </dl>
+        ) : f.tools ? (
           <dl>
             <Field label="Tools">{f.tools.join(', ') || 'None'}</Field>
           </dl>

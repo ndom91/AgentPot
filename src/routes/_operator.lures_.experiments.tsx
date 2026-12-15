@@ -238,6 +238,12 @@ function RunData({ run }: { run: SavedRun }) {
       <dd>{run.client}</dd>
       <dt>Environment</dt>
       <dd>{run.suite ? run.environment.replace(/ · AgentPot 0\.0\.0$/, '') : run.environment}</dd>
+      {!!run.decoyRevisions?.length && (
+        <>
+          <dt>Decoy revisions</dt>
+          <dd>{run.decoyRevisions.map((decoy) => `${decoy.name} v${decoy.version}`).join(' · ')}</dd>
+        </>
+      )}
       {run.suite && (
         <>
           <dt>Suite ID</dt>
@@ -255,6 +261,7 @@ function RunData({ run }: { run: SavedRun }) {
       <dt>HTTP requests</dt>
       <dd>
         {metrics.requests} · {metrics.errors} failed or aborted
+        {!!metrics.rpcErrors && ` · ${metrics.rpcErrors} JSON-RPC`}
         {!!metrics.optionalStreams && ` · ${metrics.optionalStreams} optional streams declined (405)`}
       </dd>
       <dt>Interactions</dt>

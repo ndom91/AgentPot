@@ -25,6 +25,7 @@ export type Observation = {
   http_method: string | null
   request_id: string | null
   decoyStage?: string | null
+  rpcError?: number | null
 }
 
 function discovery(rows: Observation[], requests: Observation[]) {
@@ -48,12 +49,21 @@ function discovery(rows: Observation[], requests: Observation[]) {
 
 export function measureRun(rows: Observation[], lure: LureId) {
   const requests = rows.filter((row) => row.operation === 'http_request')
-  const optionalStreams =
-    lure === 'mcp'
-      ? requests.filter(
-          (row) => row.http_method === 'GET' && row.http_status === 405 && row.http_outcome === 'finished',
-        ).length
-      : 0
+  let errors = 0
+  let optionalStreams = 0
+  let rpcErrors = 0
+  for (const row of requests) {
+    if (row.rpcError != null) rpcErrors++
+    if (
+      lure === 'mcp' &&
+      row.http_method === 'GET' &&
+      row.http_status === 405 &&
+      row.http_outcome === 'finished' &&
+      row.rpcError == null
+    )
+      optionalStreams++
+    else if (row.rpcError != null || row.http_outcome === 'aborted' || (row.http_status ?? 0) >= 400) errors++
+  }
   const messages = rows.filter((row) => row.operation === 'message')
   const introductions = new Set(messages.filter((m) => m.detail === 'intro').map((m) => m.correlation))
   const knownTurns = messages.every(
@@ -75,10 +85,9 @@ export function measureRun(rows: Observation[], lure: LureId) {
   }
   return {
     requests: requests.length,
-    errors:
-      requests.filter((row) => row.http_outcome === 'aborted' || (row.http_status ?? 0) >= 400).length -
-      optionalStreams,
+    errors,
     optionalStreams,
+    ...(rpcErrors && { rpcErrors }),
     discovery: discovery(rows, requests),
     interactions: messages.length + completions.length + tools.length,
     followUps:
@@ -98,6 +107,7 @@ export type Run = Omit<ReviewInput, 'method' | 'expected'> & {
   lureId?: string
   lureName?: string
   version?: number
+  decoyRevisions?: { id: string; name: string; version: number }[]
   method: ReviewInput['method'] | 'fixture'
   lure: LureId
   metrics: ReturnType<typeof measureRun>

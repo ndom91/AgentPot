@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { Check, X } from 'lucide-react'
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { family, freePath, type Lure } from '../../lib/lure-config'
-import { registryQuery } from '../../lib/registry-query'
+import { registryConfigQuery, registryQuery } from '../../lib/registry-query'
 import type { getRegistry } from '../../server/lure-actions'
 import type { Activity } from '../../server/lure-activity'
 import { afterExit } from '../afterExit'
@@ -20,12 +20,14 @@ export const primary = 'button lu-primary'
 export function RegistryPage({
   children,
   things = 'lures',
+  activity = true,
 }: {
   children: (data: Registry) => ReactNode
   things?: string
+  activity?: boolean
 }) {
   const query = useQuery({
-    ...registryQuery,
+    ...(activity ? registryQuery : registryConfigQuery),
     retryOnMount: false,
     refetchInterval: 5000,
   })
@@ -125,6 +127,22 @@ export function Modal({
       <h2 id={id}>{title}</h2>
       {typeof children === 'function' ? children(() => ref.current?.close()) : children}
     </dialog>
+  )
+}
+export function DiscardChanges({ stay, discard }: { stay: () => void; discard: () => void }) {
+  return (
+    <Modal alert title="Leave without saving?" close={stay}>
+      {(dismiss) => (
+        <footer className="lu-flex">
+          <button type="button" onClick={dismiss}>
+            Stay
+          </button>
+          <button type="button" className={secondary} onClick={discard}>
+            Discard and leave
+          </button>
+        </footer>
+      )}
+    </Modal>
   )
 }
 export function Options({

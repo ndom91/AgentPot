@@ -332,6 +332,9 @@ it('keeps the target of unadvertised MCP reads and names the rejection', () => {
   expect(run('resources/read', { uri: 'x'.repeat(300) }).meta.requestedResource).toHaveLength(256)
   expect(run('prompts/get', { name: 'leak' }).meta.requestedPrompt).toBe('leak')
   expect(run('prompts/list').meta.requestedPrompt).toBeUndefined()
+  expect(run('prompts/list').out.body.result).toEqual({ prompts: [] })
+  expect(run('resources/list').out.body.result).toEqual({ resources: [] })
+  expect(run('resources/templates/list').out.body.result).toEqual({ resourceTemplates: [] })
 
   for (const [id, meta] of [
     ['read', { rpcMethod: 'resources/read', rpcError: -32601, requestedResource: 'file:///etc/hostname' }],

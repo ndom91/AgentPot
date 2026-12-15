@@ -85,9 +85,13 @@ export function insertEvent(
     http_outcome: httpOutcome,
     request_id: requestId,
     visitor_field: capture
-      ? ({ message: 'visitor_message', chat_completion: 'messages', completion: 'messages', tool_call: 'arguments' }[
-          operation
-        ] ?? null)
+      ? ({
+          message: 'visitor_message',
+          chat_completion: 'messages',
+          completion: 'messages',
+          tool_call: 'arguments',
+          tool_rejected: 'arguments',
+        }[operation] ?? null)
       : null,
     stored_bytes: capture ? Buffer.byteLength(text) : null,
     dropped_string_bytes: capture?.droppedStringBytes ?? null,

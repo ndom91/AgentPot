@@ -70,6 +70,11 @@ export function Comparison({ runs, initialSuite }: { runs: SavedRun[]; initialSu
                   <th scope="row">
                     {group.lureName ?? lures[group.lure].name} {group.version && `v${group.version}`} · {group.method}
                     {group.method === 'control' && (group.synthetic ? ' (suite)' : ' (review)')}
+                    {group.decoyRevisions?.map((decoy) => (
+                      <div className="caption" key={decoy.id}>
+                        {decoy.name} v{decoy.version}
+                      </div>
+                    ))}
                   </th>
                   <td data-label="Runs">{group.count}</td>
                   <td data-label="Discovery">{fraction(group.discovery)}</td>
@@ -161,6 +166,9 @@ function PairControls({
           </p>
           {run.metrics.followUps !== null && <p>Follow-up turns: {run.metrics.followUps}</p>}
           {run.metrics.decoys && <p>{decoyCounts(run.metrics.decoys)}</p>}
+          {!!run.decoyRevisions?.length && (
+            <p>{run.decoyRevisions.map((decoy) => `${decoy.name} v${decoy.version}`).join(' · ')}</p>
+          )}
           {run.lure === 'openai' && <p>Streaming: {run.metrics.streaming}</p>}
           {run.lure === 'mcp' && <p>Tools: {run.metrics.tools.join(', ') || 'None'}</p>}
           <p>

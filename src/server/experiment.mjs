@@ -251,10 +251,12 @@ async function run(d, expected) {
     failure = { stage: progress.stage, category: failureCategory(error) }
   }
   const rows = db
-    .prepare(`SELECT *,json_extract(request_meta,'$.decoy.stage') AS decoyStage
+    .prepare(`SELECT *,json_extract(request_meta,'$.decoy.stage') AS decoyStage,
+      json_extract(request_meta,'$.rpcError') AS rpcError
     FROM events WHERE id>? AND lure=? ORDER BY id`)
     .all(start, lure)
   const metrics = measureRun(rows, lure)
+  const { artifact, resource, canary } = attachDecoys(d, items)
   if (
     (expected === 'discovery' && !metrics.discovery) ||
     metrics.errors ||
@@ -271,6 +273,9 @@ async function run(d, expected) {
     lureId: d.id,
     lureName: d.name,
     version: d.version,
+    decoyRevisions: [artifact, resource, canary].flatMap((item) =>
+      item ? [{ id: item.id, name: item.name, version: item.version }] : [],
+    ),
     method: interact ? 'fixture' : 'control',
     lure,
     suite,

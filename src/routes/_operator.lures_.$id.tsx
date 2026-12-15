@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import {
   Actions,
   Copy,
+  DiscardChanges,
   EventsLink,
-  Modal,
   primary,
   type Registry,
   RegistryPage,
@@ -283,18 +283,7 @@ function Editor({ initial, data }: { initial: Lure; data: Registry }) {
           </div>
         </aside>
       </div>
-      {blocker.status === 'blocked' && (
-        <Modal alert title="Leave without saving?" close={blocker.reset}>
-          <footer className="lu-flex">
-            <button type="button" onClick={(event) => event.currentTarget.closest('dialog')?.close()}>
-              Stay
-            </button>
-            <button type="button" className={secondary} onClick={blocker.proceed}>
-              Discard and leave
-            </button>
-          </footer>
-        </Modal>
-      )}
+      {blocker.status === 'blocked' && <DiscardChanges stay={blocker.reset} discard={blocker.proceed} />}
     </FormContext.Provider>
   )
 }

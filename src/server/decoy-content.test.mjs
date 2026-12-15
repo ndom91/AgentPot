@@ -8,6 +8,7 @@ import { database, writeTransaction } from './database'
 import { createDecoyServer } from './decoy.mjs'
 import { attachDecoys, linkPath, matchDecoyLink } from './decoy-content'
 import { linkKey, removeDecoy, saveDecoy } from './decoy-store'
+import { listRuns, saveReview } from './evaluation-store'
 import { runSuite } from './experiment.server'
 import { saveLure } from './lure-store'
 import { queryRequestDetail } from './requests'
@@ -119,7 +120,10 @@ it('only serves configured MCP resource URIs and offers a canary on a successful
   ).toEqual({})
   const uri = resourceUri(resource.ticket)
   expect((await rpc('resources/list')).result.resources).toMatchObject([{ uri, name: resource.title }])
-  expect((await rpc('resources/read', { uri: 'https://other.invalid/private' })).error.code).toBe(-32602)
+  expect((await rpc('resources/read', { uri: 'https://other.invalid/private' })).error).toEqual({
+    code: -32002,
+    message: 'Resource not found',
+  })
   const result = await rpc('resources/read', { uri })
   expect(result.result.contents[0].text).toContain(`Ticket: ${resource.ticket}`)
   const tool = await rpc('tools/call', { name: 'lookup_ticket', arguments: { ticket: resource.ticket } })
@@ -132,6 +136,42 @@ it('only serves configured MCP resource URIs and offers a canary on a successful
   )
   expect(statusUrl.origin).toBe(`https://${hosts.mcp}`)
   expect((await get(statusUrl.pathname, 'mcp')).status).toBe(200)
+})
+
+it('retains the validation reason and redacts rejected tool arguments in content mode', async () => {
+  const result = await rpc('tools/call', {
+    name: 'lookup_ticket',
+    arguments: { ticket: resource.ticket, password: 'synthetic-do-not-retain' },
+  })
+  expect(result.error).toEqual({ code: -32602, message: 'Unexpected tool argument' })
+  const event = database()
+    .prepare(`SELECT id,request_id FROM events WHERE operation='tool_rejected' ORDER BY id DESC LIMIT 1`)
+    .get()
+  const detail = queryRequestDetail({ request: event.request_id })
+  expect(detail.facts).toMatchObject({
+    rpcError: -32602,
+    rpcErrorMessage: 'Unexpected tool argument',
+    requestedTool: 'lookup_ticket',
+  })
+  const rejection = detail.events.find((row) => row.operation === 'tool_rejected')
+  expect(JSON.parse(rejection.evidence).arguments).toEqual({ ticket: resource.ticket, password: '[redacted]' })
+  expect(detail.events.some((row) => row.operation === 'tool_call')).toBe(false)
+  const review = saveReview({
+    name: 'Rejected argument',
+    method: 'manual',
+    client: 'Fixture',
+    introduction: 'Direct',
+    scenario: 'Unexpected argument',
+    expected: 'interaction',
+    disclosure: 'unreviewed',
+    compatibility: 'unreviewed',
+    eventIds: [event.id],
+  })
+  expect(listRuns().find((row) => row.id === review).metrics).toMatchObject({
+    errors: 1,
+    rpcErrors: 1,
+    interactions: 0,
+  })
 })
 
 it('rejects expired links, stale definitions and incompatible attachments', () => {
@@ -168,6 +208,10 @@ it('runs attached decoys in an isolated suite and records each completed stage',
     .prepare('SELECT report FROM evaluations')
     .all()
     .map(({ report }) => JSON.parse(report))
+  expect(results.find((run) => run.lureId === http.id && run.method === 'fixture').decoyRevisions).toEqual([
+    { id: artifact.id, name: artifact.name, version: artifact.version },
+    { id: canary.id, name: canary.name, version: canary.version },
+  ])
   expect(results.find((run) => run.lureId === http.id && run.method === 'fixture').metrics.decoys).toEqual({
     configuration: 1,
     manifest: 1,
@@ -200,4 +244,13 @@ it('reloads shared edits and captures standalone reads in metadata-only mode', a
     policy: 'metadata-only',
     decoy: { id: artifact.id, stage: 'configuration' },
   })
+  const result = await rpc('tools/call', { name: 'lookup_ticket', arguments: {} })
+  expect(result.error.message).toBe('Missing required argument ticket')
+  const rejection = database()
+    .prepare(`SELECT request_id,evidence FROM events WHERE operation='tool_rejected' ORDER BY id DESC LIMIT 1`)
+    .get()
+  expect(rejection.evidence).toBeNull()
+  expect(queryRequestDetail({ request: rejection.request_id }).facts.rpcErrorMessage).toBe(
+    'Missing required argument ticket',
+  )
 })

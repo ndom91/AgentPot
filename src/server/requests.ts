@@ -25,6 +25,7 @@ type Facts = {
   rpcMethod?: string
   rpcId?: number | string
   rpcError?: number
+  rpcErrorMessage?: string
   rpcResult?: boolean
   client?: string
   clientVersion?: string
@@ -117,6 +118,7 @@ function grouped(where: string, includeAll = false) {
 }
 
 const rpcErrors: Record<number, string> = {
+  [-32002]: 'resource not found',
   [-32700]: 'parse error',
   [-32600]: 'invalid request',
   [-32601]: 'not offered',
@@ -126,7 +128,10 @@ const rpcErrors: Record<number, string> = {
 function summary(method: string, f: Facts, events: Raw[], status: number | null, outcome: string | null) {
   if (outcome === 'aborted') return 'aborted'
   if (f.rpcError != null)
-    return [rpcErrors[f.rpcError] ?? `JSON-RPC error ${f.rpcError}`, f.requestedResource || f.requestedPrompt]
+    return [
+      rpcErrors[f.rpcError] ?? `JSON-RPC error ${f.rpcError}`,
+      f.requestedResource || f.requestedPrompt || f.requestedTool,
+    ]
       .filter(Boolean)
       .join(' · ')
   if (f.error) return f.error
@@ -150,6 +155,15 @@ function summary(method: string, f: Facts, events: Raw[], status: number | null,
         : interaction?.operation === 'tool_call'
           ? `${interaction.detail} → static result`
           : '—'
+    case 'resources/list':
+      if (f.rpcResult) return 'no resources listed'
+      break
+    case 'resources/templates/list':
+      if (f.rpcResult) return 'no resource templates listed'
+      break
+    case 'prompts/list':
+      if (f.rpcResult) return 'no prompts listed'
+      break
   }
   if (interaction?.operation === 'message') return interaction.detail.replace(/^question (\d+)$/, 'script step q$1')
   if (interaction?.operation === 'discovery')

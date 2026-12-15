@@ -1,16 +1,16 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useBlocker } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Modal, primary, type Registry, RegistryPage, secondary, Tag } from '../components/lures/Common'
+import { DiscardChanges, Modal, primary, type Registry, RegistryPage, secondary, Tag } from '../components/lures/Common'
 import { Section } from '../components/lures/Fields'
 import { useRegistryMutation } from '../components/lures/useRegistryMutation'
 import { PageSkeleton } from '../components/PageSkeleton'
 import { Select } from '../components/Select'
 import { type Decoy, decoyKinds, decoySchema, decoyTemplate, ticketNumbers } from '../lib/decoys'
-import { registryLoader } from '../lib/registry-query'
+import { registryConfigLoader } from '../lib/registry-query'
 
 export const Route = createFileRoute('/_operator/decoys')({
   preloadStaleTime: 0,
-  loader: registryLoader,
+  loader: registryConfigLoader,
   pendingComponent: PageSkeleton,
   head: () => ({ meta: [{ title: 'Decoys · AgentPot' }] }),
   validateSearch: (s: Record<string, unknown>): { edit?: string; kind?: Decoy['kind'] } => ({
@@ -36,7 +36,7 @@ function usage(data: Registry, id: string) {
 function Decoys() {
   const { edit, kind } = Route.useSearch()
   return (
-    <RegistryPage things="decoys">
+    <RegistryPage things="decoys" activity={false}>
       {(data) => {
         const selected = data.decoys.find((item) => item.id === edit)
         const initial = selected ?? (kind ? decoyTemplate(kind) : undefined)
@@ -97,14 +97,25 @@ function Decoys() {
 }
 
 function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
+  const [saved, setSaved] = useState(initial)
   const [draft, set] = useState(initial)
   const [deleting, confirm] = useState(false)
   const mutation = useRegistryMutation()
   const navigate = Route.useNavigate()
   const attached = initial.id ? usage(data, initial.id) : []
   const parsed = decoySchema.safeParse(draft)
-  const stale = draft.version !== initial.version && !mutation.isPending
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
+  const stale = saved.version !== initial.version && !mutation.isPending
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) =>
+      dirty &&
+      current.routeId === '/_operator/decoys' &&
+      (next.routeId !== '/_operator/decoys' ||
+        current.search.edit !== next.search.edit ||
+        current.search.kind !== next.search.kind),
+    enableBeforeUnload: dirty,
+    withResolver: true,
+  })
   return (
     <Section
       title={initial.id ? initial.name : `New ${decoyKinds[draft.kind].toLowerCase()}`}
@@ -119,8 +130,9 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
             {
               onSuccess: (result) => {
                 if (!result.decoy) return
-                if (initial.id) set(result.decoy)
-                else void navigate({ search: { edit: result.decoy.id } })
+                setSaved(result.decoy)
+                set(result.decoy)
+                if (!initial.id) void navigate({ search: { edit: result.decoy.id }, ignoreBlocker: true })
               },
             },
           )
@@ -231,7 +243,14 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
             {initial.id ? 'Save changes' : 'Create decoy'}
           </button>
           {stale && (
-            <button type="button" className={secondary} onClick={() => set(initial)}>
+            <button
+              type="button"
+              className={secondary}
+              onClick={() => {
+                setSaved(initial)
+                set(initial)
+              }}
+            >
               Load latest version
             </button>
           )}
@@ -287,7 +306,7 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
                 mutation.mutate(
                   { action: 'deleteDecoy', id: initial.id, version: initial.version },
                   {
-                    onSuccess: () => void navigate({ search: {} }),
+                    onSuccess: () => void navigate({ search: {}, ignoreBlocker: true }),
                   },
                 )
               }}
@@ -297,6 +316,7 @@ function Editor({ initial, data }: { initial: Decoy; data: Registry }) {
           </footer>
         </Modal>
       )}
+      {blocker.status === 'blocked' && <DiscardChanges stay={blocker.reset} discard={blocker.proceed} />}
     </Section>
   )
 }

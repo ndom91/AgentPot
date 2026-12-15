@@ -326,6 +326,7 @@ export function createDecoyServer(policy = null) {
           if (l.kind === 'openai') return json(res, 400, apiError('Invalid JSON.', null, 'invalid_json').body)
           if (l.kind === 'mcp' || l.kind === 'a2a') {
             capture.meta.rpcError = -32700
+            capture.meta.rpcErrorMessage = 'Parse error'
             return json(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })
           }
           throw error

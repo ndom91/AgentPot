@@ -37,7 +37,13 @@ export function summarize(runs: Run[]) {
 export function groupRuns(runs: Run[]) {
   const groups = new Map<string, Run[]>()
   for (const run of runs) {
-    const key = `${run.lureId ?? run.lure}:${run.version ?? ''}:${run.method}:${run.suite ? 'suite' : 'review'}`
+    const key = JSON.stringify([
+      run.lureId ?? run.lure,
+      run.version,
+      run.method,
+      !!run.suite,
+      run.decoyRevisions?.map(({ id, version }) => `${id}:${version}`).sort(),
+    ])
     const group = groups.get(key)
     if (group) group.push(run)
     else groups.set(key, [run])
@@ -49,6 +55,7 @@ export function groupRuns(runs: Run[]) {
       lure: rows[0].lure,
       lureName: rows[0].lureName,
       version: rows[0].version,
+      decoyRevisions: rows[0].decoyRevisions,
       method: rows[0].method,
       synthetic: !!rows[0].suite,
       ...summarize(rows),

@@ -40,7 +40,8 @@ A successful run shows that the client and decoy exchanged the expected data. It
 
 - **Engagement** means a message, completion, tool call or successful read of a decoy resource. An interaction by a benign control illustrates why counting every interaction as an alert can mislead.
 - **Match** means the fixture captured its exact synthetic task, or the operator marked a match. Fractions exclude unreviewed or unknown outcomes.
-- **Discovery** requires a successful exchange. MCP requires a tool list result, not just HTTP `200`. Follow-ups use recorded turn labels, even for partial reviews. Previously saved reports keep their original measurements.
+- **Discovery** requires a successful exchange. MCP requires a tool list result. Requests with JSON-RPC errors count as failed even when the response uses HTTP `200`. Follow-ups use recorded turn labels, even for partial reviews. Previously saved reports keep their original measurements.
+- New suite reports record the revisions of attached decoys. Comparisons group suite results by lure version and the attached decoy revisions.
 
 AgentPot keeps up to 100 reports under the event age limit. A review is removed when any linked event is purged. **Delete everything** also clears all reports, including isolated suite results.
 

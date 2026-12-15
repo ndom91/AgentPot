@@ -25,7 +25,8 @@ export function saveReview(input: ReviewInput) {
     const rows = db
       .prepare(`WITH selected AS (SELECT id,request_id FROM events WHERE id IN (${placeholders}))
       SELECT id,lure,lure_id,lure_name,operation,detail,correlation,http_status,http_outcome,http_method,request_id,
-        json_extract(request_meta,'$.decoy.stage') AS decoyStage FROM events
+        CASE WHEN json_valid(request_meta) THEN json_extract(request_meta,'$.decoy.stage') END AS decoyStage,
+        CASE WHEN json_valid(request_meta) THEN json_extract(request_meta,'$.rpcError') END AS rpcError FROM events
       WHERE id IN (SELECT id FROM selected) OR request_id IN (SELECT request_id FROM selected WHERE request_id IS NOT NULL)
       ORDER BY id`)
       .all(...ids) as (Observation & { id: number; lure: LureId; lure_id: string | null; lure_name: string | null })[]

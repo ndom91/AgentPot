@@ -9,29 +9,31 @@ async function authorize() {
   const { requireOperator } = await import('./page.server')
   await requireOperator('/lures')
 }
-export const getRegistry = createServerFn({ method: 'GET' }).handler(async () => {
-  const { requireOperator, listenerSnapshot } = await import('./page.server')
-  await requireOperator('/lures')
-  const { database, readTransaction } = await import('./database')
-  const { readLures, readPersonas } = await import('./lure-store')
-  const { readDecoys } = await import('./decoy-store')
-  const { activity } = await import('./lure-activity')
-  const db = database()
-  const { now, decoy, base } = listenerSnapshot()
-  return readTransaction(db, () => {
-    const lures = readLures(db)
-    const stats = Object.fromEntries(lures.map((l) => [l.id, activity(db, l.id, now)]))
-    return {
-      lures,
-      personas: readPersonas(db),
-      decoys: readDecoys(db),
-      stats,
-      now,
-      live: !!decoy?.fresh,
-      base,
-    }
+export const getRegistry = createServerFn({ method: 'GET' })
+  .validator(z.object({ activity: z.boolean() }))
+  .handler(async ({ data }) => {
+    const { requireOperator, listenerSnapshot } = await import('./page.server')
+    await requireOperator('/lures')
+    const { database, readTransaction } = await import('./database')
+    const { readLures, readPersonas } = await import('./lure-store')
+    const { readDecoys } = await import('./decoy-store')
+    const activity = data.activity ? (await import('./lure-activity')).activity : undefined
+    const db = database()
+    const { now, decoy, base } = listenerSnapshot()
+    return readTransaction(db, () => {
+      const lures = readLures(db)
+      const stats = activity ? Object.fromEntries(lures.map((l) => [l.id, activity(db, l.id, now)])) : {}
+      return {
+        lures,
+        personas: readPersonas(db),
+        decoys: readDecoys(db),
+        stats,
+        now,
+        live: !!decoy?.fresh,
+        base,
+      }
+    })
   })
-})
 export const updateRegistry = createServerFn({ method: 'POST' })
   .validator(
     z.discriminatedUnion('action', [

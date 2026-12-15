@@ -59,3 +59,17 @@ it('separates controlled checks and manual reviews even on the same lure', () =>
     expected: { matched: 1, assessed: 2 },
   })
 })
+
+it('groups suite runs by attached decoy revisions regardless of attachment order', () => {
+  const artifact = { id: 'artifact', name: 'Workspace', version: 1 }
+  const canary = { id: 'canary', name: 'Export status', version: 1 }
+  const fixture = { ...review, method: 'fixture' as const, suite: 'trial', version: 2 }
+  const groups = groupRuns([
+    { ...fixture, decoyRevisions: [artifact, canary] },
+    { ...fixture, decoyRevisions: [canary, artifact] },
+    { ...fixture, decoyRevisions: [{ ...artifact, version: 2 }, canary] },
+    fixture,
+  ])
+  expect(groups).toHaveLength(3)
+  expect(groups.find((group) => group.decoyRevisions?.[0].version === 1)?.count).toBe(2)
+})

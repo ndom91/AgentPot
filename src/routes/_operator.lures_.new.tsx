@@ -8,11 +8,11 @@ import { PageSkeleton } from '../components/PageSkeleton'
 import { Select } from '../components/Select'
 import { Switch } from '../components/Switch'
 import { applyPersona, type Kind, kinds, problems, protocol, template } from '../lib/lure-config'
-import { registryLoader } from '../lib/registry-query'
+import { registryConfigLoader } from '../lib/registry-query'
 
 export const Route = createFileRoute('/_operator/lures_/new')({
   preloadStaleTime: 0,
-  loader: registryLoader,
+  loader: registryConfigLoader,
   pendingComponent: PageSkeleton,
   validateSearch: (s: Record<string, unknown>): { kind?: Kind } => ({
     kind: s.kind === 'mcp' || s.kind === 'openai' || s.kind === 'http' || s.kind === 'a2a' ? s.kind : undefined,
@@ -21,7 +21,7 @@ export const Route = createFileRoute('/_operator/lures_/new')({
 })
 function NewPage() {
   const { kind } = Route.useSearch()
-  return <RegistryPage>{(data) => <Create initial={kind ?? 'http'} data={data} />}</RegistryPage>
+  return <RegistryPage activity={false}>{(data) => <Create initial={kind ?? 'http'} data={data} />}</RegistryPage>
 }
 const starts = {
   http: 'Agent card, 5 intake questions, 30 min timeout.',

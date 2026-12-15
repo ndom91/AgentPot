@@ -76,6 +76,7 @@ const rpc = z.object({
   method: z.string(),
   params: z.record(z.string(), z.unknown()).optional(),
 })
+const rpcMethod = rpc.pick({ method: true })
 const initialize = z.object({
   protocolVersion: z.string().min(1),
   capabilities: z.record(z.string(), z.unknown()),
@@ -94,29 +95,36 @@ function handleMcp(
 ): Output {
   const c = d.config
   const data = rpc.safeParse(input).data
-  const method = data?.method ?? 'other'
-  log('request', null, bounded.parse(method))
+  const method = data?.method ?? rpcMethod.safeParse(input).data?.method
+  const reportedMethod = method === undefined ? undefined : bounded.parse(method)
+  meta.rpcMethod = reportedMethod
+  log('request', null, reportedMethod ?? 'other')
   const media = accept
     .toLowerCase()
     .split(',')
     .map((type) => type.split(';')[0].trim())
-  if (!media.includes('application/json') || !media.includes('text/event-stream'))
-    return { status: 406, body: { error: 'Expected JSON and event-stream support' } }
-  if (contentType.split(';')[0].trim().toLowerCase() !== 'application/json')
-    return { status: 415, body: { error: 'Expected JSON' } }
+  if (!media.includes('application/json') || !media.includes('text/event-stream')) {
+    meta.error = 'Expected JSON and event-stream support'
+    return { status: 406, body: { error: meta.error } }
+  }
+  if (contentType.split(';')[0].trim().toLowerCase() !== 'application/json') {
+    meta.error = 'Expected JSON'
+    return { status: 415, body: { error: meta.error } }
+  }
   const id = data?.id
   const error = (code: number, message: string, status = 200) => {
     meta.rpcError = code
+    meta.rpcErrorMessage = message
     return { status, body: { jsonrpc: '2.0', id: id ?? null, error: { code, message } } }
   }
   if (!data) return error(-32600, 'Invalid request', 400)
-  meta.rpcMethod = bounded.parse(method)
+  if (id !== undefined) meta.rpcId = typeof id === 'number' ? id : bounded.parse(id)
   if (version !== undefined && !protocols.includes(version)) return error(-32600, 'Unsupported protocol version', 400)
   if (id === undefined) return { status: 202, body: null }
-  meta.rpcId = typeof id === 'number' ? id : bounded.parse(id)
   const params = data.params ?? {}
   let result: unknown
   if (method === 'initialize') {
+    meta.requestedProtocol = bounded.parse(params.protocolVersion) || undefined
     const init = initialize.safeParse(params).data
     if (!init) return error(-32602, 'Invalid initialization parameters')
     const selected = protocols.includes(init.protocolVersion) ? init.protocolVersion : protocols[0]
@@ -124,7 +132,6 @@ function handleMcp(
     Object.assign(meta, {
       client: bounded.parse(init.clientInfo.name),
       clientVersion: bounded.parse(init.clientInfo.version),
-      requestedProtocol: bounded.parse(params.protocolVersion),
       protocol: selected,
       server: serverInfo,
     })
@@ -157,10 +164,17 @@ function handleMcp(
     if (!t) return error(-32602, 'Unknown tool')
     const args = z.record(z.string(), z.unknown()).safeParse(params.arguments ?? {}).data
     const fields = toolParams(t)
-    if (!args || Object.keys(args).some((k) => !fields.some((p) => p.name === k)))
-      return error(-32602, 'Invalid arguments')
+    if (!args) return error(-32602, 'Tool arguments must be an object')
+    const reject = (message: string) => {
+      log('tool_rejected', null, t.name, { arguments: args })
+      return error(-32602, message)
+    }
+    if (Object.keys(args).some((k) => !fields.some((p) => p.name === k))) return reject('Unexpected tool argument')
     for (const p of fields) {
-      if (!Object.hasOwn(args, p.name) && !p.required) continue
+      if (!Object.hasOwn(args, p.name)) {
+        if (p.required) return reject(`Missing required argument ${p.name}`)
+        continue
+      }
       const v = args[p.name]
       const valid =
         p.type === 'enum'
@@ -168,7 +182,7 @@ function handleMcp(
           : p.type === 'string'
             ? typeof v === 'string' && (!p.required || !!v) && Array.from(v).length <= p.limit
             : typeof v === p.type
-      if (!valid) return error(-32602, `Invalid ${p.name}`)
+      if (!valid) return reject(`Invalid value for argument ${p.name}`)
     }
     meta.toolError = t.isError
     const text = toolReply(t, args)
@@ -179,17 +193,20 @@ function handleMcp(
       content: status ? [...content, { type: 'text', text: `${status.title}: ${status.url}` }] : content,
       isError: t.isError,
     }
-  } else if (decoys?.resource && method === 'resources/list') {
-    const r = decoys.resource
-    meta.decoy = observeDecoy(r, 'resources')
-    result = { resources: [{ uri: resourceUri(r.ticket), name: r.title, mimeType: 'text/plain' }] }
-  } else if (decoys?.resource && method === 'resources/templates/list') {
+  } else if (method === 'resources/list') {
+    const r = decoys?.resource
+    if (r) meta.decoy = observeDecoy(r, 'resources')
+    result = { resources: r ? [{ uri: resourceUri(r.ticket), name: r.title, mimeType: 'text/plain' }] : [] }
+  } else if (method === 'resources/templates/list') {
     result = { resourceTemplates: [] }
+  } else if (method === 'prompts/list') {
+    result = { prompts: [] }
   } else if (decoys?.resource && method === 'resources/read') {
     const r = decoys.resource
     const uri = resourceUri(r.ticket)
     meta.requestedResource = bounded.parse(params.uri)
-    if (params.uri !== uri) return error(-32602, 'Unknown resource')
+    if (typeof params.uri !== 'string' || !params.uri) return error(-32602, 'A resource URI is required')
+    if (params.uri !== uri) return error(-32002, 'Resource not found')
     meta.decoy = observeDecoy(r, 'resource')
     const status = decoys.canary && canaryReference(decoys.canary, decoys.issue)
     const text = [r.title, `Ticket: ${r.ticket}`, r.report, status && `${status.title}: ${status.url}`]

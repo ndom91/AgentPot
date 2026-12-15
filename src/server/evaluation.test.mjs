@@ -30,6 +30,21 @@ it('requires a correlated protocol success even when HTTP returned 200', () => {
   expect(measureRun([call, { ...http, detail: '' }], 'mcp').discovery).toBeNull()
 })
 
+it('counts JSON-RPC failures once per transport request and excludes optional MCP streams', () => {
+  const http = { operation: 'http_request', http_outcome: 'finished', http_method: 'POST' }
+  expect(
+    measureRun(
+      [
+        { ...http, http_status: 200, rpcError: -32002 },
+        { ...http, http_status: 400, rpcError: -32600 },
+        { ...http, http_status: 405, http_method: 'GET' },
+        { ...http, http_status: 500 },
+      ],
+      'mcp',
+    ),
+  ).toMatchObject({ requests: 4, errors: 3, rpcErrors: 2, optionalStreams: 1 })
+})
+
 it('counts later turns without assuming the first selected message started a conversation', () => {
   const message = { operation: 'message', correlation: 'thread', detail: 'question 2' }
   expect(measureRun([message], 'agent').followUps).toBe(1)
