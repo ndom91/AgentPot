@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { template } from '../lib/lure-config'
 import { limits } from '../lib/lures'
 import { eventListFilters, interval, keySelection } from '../lib/requests'
@@ -159,9 +159,14 @@ it('groups interleaved rows only by request ID and resolves legacy event links a
   expect(queryRequests({ q: `#${first + 2}` }).rows.map((row) => row.key)).toEqual(['a'])
 })
 
-it('derives constants, day counts, filtered intervals and downloads across the page boundary', () => {
-  for (let i = 0; i < 53; i++) add(`r${i}`, i ? 'loopback' : 'other', i ? null : 'session-b')
+it('derives constants, day counts, filtered intervals and downloads across the page boundary', ({ onTestFinished }) => {
   const start = Date.UTC(2026, 11, 12, 12)
+  // Keep the fixture within retention when the next insert triggers cleanup.
+  vi.useFakeTimers({ now: start + 1000 })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  for (let i = 0; i < 53; i++) add(`r${i}`, i ? 'loopback' : 'other', i ? null : 'session-b')
   const update = database().prepare('UPDATE events SET timestamp=? WHERE request_id=?')
   for (let i = 0; i < 53; i++) update.run(new Date(start + i * 7).toISOString(), `r${i}`)
   const filters = { lure: 'mcp', method: 'tools/list', status: '2xx', q: '/MCP' }
@@ -296,6 +301,21 @@ it('records real MCP results, header provenance, protocol errors and metadata-on
     expect(JSON.stringify(all)).not.toContain('discard-test')
     expect(queryRequests({ status: 'rpc' }).count).toBe(1)
 
+    for (const [method, result, summary] of [
+      ['resources/list', { resources: [] }, 'no resources listed'],
+      ['resources/templates/list', { resourceTemplates: [] }, 'no resource templates listed'],
+      ['prompts/list', { prompts: [] }, 'no prompts listed'],
+    ]) {
+      expect(JSON.parse(await send(method, {}, method))).toEqual({ jsonrpc: '2.0', id: method, result })
+      expect(queryRequests({ method }).rows[0]).toMatchObject({ status: 200, rpcError: null, result: summary })
+    }
+    const read = JSON.parse(await send('resources/read', { uri: 'example:missing' }, 'read'))
+    expect(read.error).toEqual({ code: -32601, message: 'Method not found' })
+    expect(queryRequests({ method: 'resources/read' }).rows[0]).toMatchObject({
+      status: 200,
+      rpcError: read.error.code,
+    })
+
     process.env.AGENTPOT_CAPTURE = 'content'
     const body = JSON.parse(await send('tools/list', { cursor: 'discard-test' }, 5))
     const [latest] = queryRequests({ method: 'tools/list' }).rows
@@ -332,9 +352,6 @@ it('keeps the target of unadvertised MCP reads and names the rejection', () => {
   expect(run('resources/read', { uri: 'x'.repeat(300) }).meta.requestedResource).toHaveLength(256)
   expect(run('prompts/get', { name: 'leak' }).meta.requestedPrompt).toBe('leak')
   expect(run('prompts/list').meta.requestedPrompt).toBeUndefined()
-  expect(run('prompts/list').out.body.result).toEqual({ prompts: [] })
-  expect(run('resources/list').out.body.result).toEqual({ resources: [] })
-  expect(run('resources/templates/list').out.body.result).toEqual({ resourceTemplates: [] })
 
   for (const [id, meta] of [
     ['read', { rpcMethod: 'resources/read', rpcError: -32601, requestedResource: 'file:///etc/hostname' }],
