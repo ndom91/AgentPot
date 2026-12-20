@@ -28,9 +28,6 @@
       view-transition-name: panel;
     }
   }
-  :root:active-view-transition-type(inspector) .request-list {
-    view-transition-name: event-list;
-  }
   :root:active-view-transition-type(inspector) .request-pane {
     view-transition-name: inspector;
   }
@@ -44,12 +41,6 @@
   ::view-transition-group(panel),
   ::view-transition-group(workspace) {
     animation-duration: var(--motion-fast);
-  }
-  ::view-transition-old(event-list),
-  ::view-transition-new(event-list) {
-    height: 100%;
-    object-fit: none;
-    object-position: left top;
   }
   :root:active-view-transition-type(forward) {
     --page-distance: 12px;
