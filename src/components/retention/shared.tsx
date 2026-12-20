@@ -141,7 +141,7 @@ export function ExportSelection({
       const file = await response.blob().catch(() => {
         throw new Error('Export interrupted. Check the current selection and try again.')
       })
-      downloadBlob(file, 'agentpot-events.json')
+      downloadBlob(file, 'agentpot-events', 'json')
     },
   })
   return (

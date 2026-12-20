@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { exportFilename } from '../../lib/download'
 import { parseLure } from '../../lib/event-search'
 import { requestFilters } from '../../lib/requests'
 
@@ -45,10 +46,8 @@ export const Route = createFileRoute('/api/export')({
           ? (await import('../../server/conversation-detail')).exportConversation(conversation)
           : exportRequests(filters.data, params.get('raw') === '1', now, through)
         const json = format === 'json'
-        headers.set(
-          'Content-Disposition',
-          `attachment; filename="agentpot-${conversation ? 'session' : 'requests'}.${format}"`,
-        )
+        const filename = exportFilename(conversation ? 'agentpot-session' : 'agentpot-requests', format)
+        headers.set('Content-Disposition', `attachment; filename="${filename}"`)
         headers.set('Content-Type', json ? 'application/json' : 'application/x-ndjson')
         const { exportStream } = await import('../../server/export-stream')
         const stream = exportStream(rows, json, request.signal)

@@ -68,7 +68,11 @@ it.each(['days', 'maxEvents', 'maxMiB'])(
     db.exec('PRAGMA query_only=ON')
     const p = await (await api('/preview', selection)).json()
     const previewIds = reviewSelection(db, { kind: 'limits', ...selection }).selection.ids
-    const exported = await (await api('/export', { selection, token: p.token })).json()
+    const response = await api('/export', { selection, token: p.token })
+    expect(response.headers.get('Content-Disposition')).toMatch(
+      /^attachment; filename="agentpot-events-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z\.json"$/,
+    )
+    const exported = await response.json()
     db.exec('PRAGMA query_only=OFF')
     expect(previewIds[0]).toBe(original.at(-1))
     expect(p.deletes).toBe(previewIds.length)

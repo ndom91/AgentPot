@@ -82,7 +82,7 @@ export function exportTables(data: Board) {
         .join(','),
     )
     .join('\r\n')
-  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'agentpot-analytics.csv')
+  downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'agentpot-analytics', 'csv')
 }
 function conversion(step: { converted: number | null; id?: unknown }, unlinked: boolean): string {
   if (step.converted !== null) return `${num(100 * step.converted)}%`

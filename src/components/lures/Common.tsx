@@ -309,7 +309,7 @@ export function RegistryToggle({
   )
 }
 function download(l: Lure) {
-  downloadBlob(new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), `lure-${l.id}.json`)
+  downloadBlob(new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), `lure-${l.id}`, 'json')
 }
 export function Actions({ l, data }: { l: Lure; data: Registry }) {
   const [deleting, set] = useState(false)

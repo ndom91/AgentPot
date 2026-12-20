@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { exportFilename } from '../lib/download'
 import { newErrorId } from '../lib/error-id'
 import { type Limits, limitError, limitFields } from '../lib/retention'
 import { readAuthState } from './auth-guard.server'
@@ -115,7 +116,7 @@ export async function retentionApi(request: Request) {
         headers: {
           ...headers,
           'Content-Type': 'application/json',
-          'Content-Disposition': 'attachment; filename="agentpot-events.json"',
+          'Content-Disposition': `attachment; filename="${exportFilename('agentpot-events', 'json')}"`,
         },
       })
     }
