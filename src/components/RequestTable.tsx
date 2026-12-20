@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Fragment, memo, type Ref, useContext, useEffect, useMemo, useRef } from 'react'
 import { lureName } from '../lib/event-search'
+import { type Protocol, protocolFor } from '../lib/protocols'
 import type { RequestRow } from '../server/requests'
 import { CountryFlag, countryName } from './CountryFlag'
 import { ListenerContext } from './SidebarStatus'
@@ -36,7 +37,7 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
   const current = useRef<HTMLTableRowElement>(null)
   const listener = useContext(ListenerContext)
   // Locally every lure shares one loopback address, so only public hostnames tell lures apart.
-  const hosts: Record<string, string | null | undefined> = listener?.proxied ? listener.base : {}
+  const hosts: Partial<Record<Protocol, string | null>> = listener?.proxied ? listener.base : {}
   const table = useRef<HTMLTableElement>(null)
   const virtual = useVirtualizer({
     count: Math.ceil(rows.length / chunkSize),
@@ -133,7 +134,7 @@ export const RequestTable = memo(function RequestTable({ rows, days, same, lure,
                     choose={choose}
                     same={same}
                     lure={lure}
-                    host={hosts[row.lure]?.replace(/^https?:\/\//, '')}
+                    host={hosts[protocolFor(row.lure)]?.replace(/^https?:\/\//, '')}
                   />
                 </Fragment>
               )
